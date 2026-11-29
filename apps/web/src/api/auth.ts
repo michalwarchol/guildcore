@@ -78,11 +78,20 @@ function normalizeUsername(username: string): string {
   return username.trim().toLowerCase();
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+const CSRF_COOKIE = 'guildcore.csrf';
+
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
   headers.set('Accept', 'application/json');
-  if (init?.body) {
+  if (init?.body && !(init.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
+  }
+  const method = (init?.method ?? 'GET').toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+    const csrf = readCookie(CSRF_COOKIE);
+    if (csrf) {
+      headers.set('X-CSRF-Token', csrf);
+    }
   }
 
   let response: Response;
@@ -115,4 +124,19 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 function unreachable(status = 0): ApiError {
   return parseNestError(status, { message: FORM_MESSAGES.unreachable });
+}
+
+function readCookie(name: string): string | undefined {
+  const parts = document.cookie.split(';');
+  for (const part of parts) {
+    const separator = part.indexOf('=');
+    if (separator === -1) {
+      continue;
+    }
+    const key = part.slice(0, separator).trim();
+    if (key === name) {
+      return decodeURIComponent(part.slice(separator + 1).trim());
+    }
+  }
+  return undefined;
 }

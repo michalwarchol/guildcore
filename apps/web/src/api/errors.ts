@@ -1,4 +1,11 @@
-const FIELD_NAMES = ['displayName', 'email', 'username', 'password'] as const;
+const FIELD_NAMES = [
+  'displayName',
+  'email',
+  'username',
+  'password',
+  'name',
+  'description',
+] as const;
 
 export type FieldName = (typeof FIELD_NAMES)[number];
 
