@@ -9,23 +9,20 @@ import { DataSource, QueryFailedError, Repository } from 'typeorm';
 import { GuildMember } from './guild-member.entity';
 import { Guild } from './guild.entity';
 import { MemberRole } from './member-role.entity';
-import {
-  EVERYONE_PERMISSIONS,
-  Permission,
-  hasPermission,
-} from './permissions';
+import { EVERYONE_PERMISSIONS, Permission, hasPermission } from './permissions';
 import { Role } from './role.entity';
+import { StoredImages } from '../../storage/stored-images.service';
 
 export interface GuildWrite {
   name: string;
   description?: string | null;
-  iconUrl?: string | null;
+  iconKey?: string | null;
 }
 
 export interface GuildPatch {
   name?: string;
   description?: string | null;
-  iconUrl?: string | null;
+  iconKey?: string | null;
 }
 
 @Injectable()
@@ -39,15 +36,28 @@ export class GuildsService {
     private readonly members: Repository<GuildMember>,
     @InjectRepository(Role)
     private readonly roles: Repository<Role>,
+    private readonly images: StoredImages,
   ) {}
 
   async create(ownerId: string, input: GuildWrite): Promise<Guild> {
+    try {
+      return await this.insertGuild(ownerId, input);
+    } catch (error) {
+      await this.discardNewImage(input.iconKey);
+      throw error;
+    }
+  }
+
+  private async insertGuild(
+    ownerId: string,
+    input: GuildWrite,
+  ): Promise<Guild> {
     return this.dataSource.transaction(async (manager) => {
       const guild = await manager.getRepository(Guild).save(
         manager.getRepository(Guild).create({
           name: input.name,
           description: input.description ?? null,
-          iconUrl: input.iconUrl ?? null,
+          iconKey: input.iconKey ?? null,
           ownerId,
         }),
       );
@@ -139,13 +149,45 @@ export class GuildsService {
     if (patch.description !== undefined) {
       guild.description = patch.description;
     }
-    if (patch.iconUrl !== undefined) {
-      guild.iconUrl = patch.iconUrl;
+    const previousKey = guild.iconKey;
+    if (patch.iconKey !== undefined) {
+      guild.iconKey = patch.iconKey;
     }
-    return this.guilds.save(guild);
+    let saved: Guild;
+    try {
+      saved = await this.guilds.save(guild);
+    } catch (error) {
+      await this.discardNewImage(patch.iconKey);
+      throw error;
+    }
+    await this.discardReplacedImage(previousKey, patch.iconKey);
+    return saved;
   }
 
-  async permissionsFor(userId: string, guildId: string): Promise<number | null> {
+  private async discardNewImage(key: string | null | undefined): Promise<void> {
+    if (key) {
+      await this.images.discard(key);
+    }
+  }
+
+  private async discardReplacedImage(
+    previousKey: string | null,
+    nextKey: string | null | undefined,
+  ): Promise<void> {
+    if (nextKey === undefined || !previousKey || previousKey === nextKey) {
+      return;
+    }
+    try {
+      await this.images.discard(previousKey);
+    } catch {
+      // The new key is already saved. Keep it if the previous object cannot be removed.
+    }
+  }
+
+  async permissionsFor(
+    userId: string,
+    guildId: string,
+  ): Promise<number | null> {
     const member = await this.members.findOne({
       where: { guildId, userId },
     });
@@ -213,7 +255,9 @@ export class GuildsService {
       if (!isUniqueViolation(error)) {
         throw error;
       }
-      const existing = await this.members.findOne({ where: { guildId, userId } });
+      const existing = await this.members.findOne({
+        where: { guildId, userId },
+      });
       if (!existing) {
         throw error;
       }

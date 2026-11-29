@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { StorageModule } from '@nestjs/storage';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { validateEnv } from './config/validate-env';
 import { HealthController } from './health/health.controller';
@@ -7,6 +8,8 @@ import { AuthModule } from './modules/auth/auth.module';
 import { ChannelsModule } from './modules/channels/channels.module';
 import { GuildsModule } from './modules/guilds/guilds.module';
 import { UsersModule } from './modules/users/users.module';
+import { ImagesModule } from './storage/images.module';
+import { createStorageOptions } from './storage/storage.config';
 
 @Module({
   imports: [
@@ -26,6 +29,11 @@ import { UsersModule } from './modules/users/users.module';
         migrationsRun: false,
       }),
     }),
+    StorageModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: createStorageOptions,
+    }),
+    ImagesModule,
     AuthModule,
     UsersModule,
     GuildsModule,

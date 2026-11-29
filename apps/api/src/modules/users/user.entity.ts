@@ -20,8 +20,8 @@ export class User {
   @Column({ name: 'display_name', type: 'varchar', length: 64 })
   displayName: string;
 
-  @Column({ name: 'avatar_url', type: 'text', nullable: true })
-  avatarUrl: string | null;
+  @Column({ name: 'avatar_key', type: 'text', nullable: true })
+  avatarKey: string | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

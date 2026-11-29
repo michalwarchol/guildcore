@@ -39,7 +39,7 @@ The backend is shared by the browser and future Electron clients: **there is no 
 - **Chat:** HTTP for commands and history, Socket.IO for push updates. A future WebSocket command API is possible without rewriting message services.
 - **Authentication:** opaque server-side sessions in `HttpOnly` cookies for the browser; a separate secure native login strategy will be designed when Electron is built.
 - **Naming:** user-facing “servers” are represented by `guilds` to avoid confusing them with infrastructure servers.
-- **Files:** object storage for attachments; the database stores metadata and access controls, not file blobs.
+- **Files:** object storage for attachments; the database stores metadata and access controls, not file blobs. Guild icons and user avatars use a private S3 bucket. PostgreSQL stores `icon_key` and `avatar_key`, and API responses expose those objects as short-lived signed `iconUrl` and `avatarUrl` values.
 
 ---
 
@@ -223,7 +223,7 @@ All primary keys are UUIDs unless explicitly stated. Use `timestamptz` for times
 
 | Table | Key columns | Constraints / purpose |
 | --- | --- | --- |
-| `users` | `id`, `username`, `display_name`, `avatar_url`, `created_at`, `updated_at` | Unique normalized username; no provider-dependent primary key |
+| `users` | `id`, `username`, `display_name`, `avatar_key`, `created_at`, `updated_at` | Unique normalized username; no provider-dependent primary key. `avatar_key` is a private object key; responses sign it as `avatarUrl` |
 | `auth_credentials` | `user_id`, `password_hash`, `updated_at` | Only for local password authentication; Argon2id hash |
 | `auth_identities` | `id`, `user_id`, `provider`, `provider_user_id`, `created_at` | Unique `(provider, provider_user_id)`; links external identities |
 | `sessions` | `id`/`session_hash`, `user_id`, `created_at`, `expires_at`, `revoked_at`, `last_seen_at` | Persist opaque-session state; no raw session tokens stored |
@@ -235,7 +235,7 @@ All primary keys are UUIDs unless explicitly stated. Use `timestamptz` for times
 
 | Table | Key columns | Notes |
 | --- | --- | --- |
-| `guilds` | `id`, `name`, `description`, `icon_url`, `owner_id`, timestamps | Community server |
+| `guilds` | `id`, `name`, `description`, `icon_key`, `owner_id`, timestamps | Community server. `icon_key` is a private object key; responses sign it as `iconUrl` |
 | `guild_members` | `guild_id`, `user_id`, `joined_at`, `nickname` | Composite key `(guild_id, user_id)` |
 | `roles` | `id`, `guild_id`, `name`, `permissions`, `position`, `is_default` | Permissions are a bitset. `UNIQUE (id, guild_id)` supports cross-guild assignment checks |
 | `member_roles` | `guild_id`, `user_id`, `role_id` | Composite foreign keys to `guild_members` and `roles` so a role cannot cross guilds |

@@ -16,6 +16,7 @@ import {
   SESSION_COOKIE,
 } from '../src/modules/auth/session-token';
 import { User } from '../src/modules/users/user.entity';
+import { TINY_PNG } from './tiny-png';
 
 const EMAIL_DOMAIN = '@e2e.michalwarchol.com';
 
@@ -26,7 +27,8 @@ describe('Authentication (e2e)', () => {
 
   beforeAll(async () => {
     app = await createApp(false);
-    origin = new URL(app.get(ConfigService).getOrThrow<string>('webUrl')).origin;
+    origin = new URL(app.get(ConfigService).getOrThrow<string>('webUrl'))
+      .origin;
     await app.listen(0);
     server = app.getHttpServer();
   });
@@ -59,7 +61,9 @@ describe('Authentication (e2e)', () => {
       displayName: 'Member',
       avatarUrl: null,
     });
-    expect(JSON.stringify(registered.body)).not.toMatch(/passwordHash|sessionHash/i);
+    expect(JSON.stringify(registered.body)).not.toMatch(
+      /passwordHash|sessionHash/i,
+    );
     const cookies = cookieHeader(registered.headers['set-cookie']);
     const csrf = cookieValue(registered.headers['set-cookie'], CSRF_COOKIE);
 
@@ -74,13 +78,11 @@ describe('Authentication (e2e)', () => {
       .set('Origin', origin)
       .set('Cookie', cookies)
       .set('X-CSRF-Token', csrf)
-      .send({
-        displayName: 'Updated Member',
-        avatarUrl: 'https://cdn.example.com/a.png',
-      })
+      .field('displayName', 'Updated Member')
+      .attach('avatar', TINY_PNG, 'avatar.png')
       .expect(200);
     expect(patched.body.displayName).toBe('Updated Member');
-    expect(patched.body.avatarUrl).toBe('https://cdn.example.com/a.png');
+    expect(signedImageUrl(patched.body.avatarUrl)).toContain('user-avatars/');
 
     const port = httpPort(server);
     await expect(connectSocket(port, cookies)).resolves.toBeUndefined();
@@ -242,7 +244,8 @@ describe('Authentication throttling (e2e)', () => {
 
   beforeAll(async () => {
     app = await createApp(true);
-    origin = new URL(app.get(ConfigService).getOrThrow<string>('webUrl')).origin;
+    origin = new URL(app.get(ConfigService).getOrThrow<string>('webUrl'))
+      .origin;
     await app.init();
   });
 
@@ -292,8 +295,19 @@ function uniqueUsername(label: string): string {
   return `${label}_${Math.random().toString(16).slice(2, 10)}`.slice(0, 32);
 }
 
+function signedImageUrl(value: unknown): string {
+  expect(typeof value).toBe('string');
+  const url = value as string;
+  expect(url).toContain('signature=');
+  return decodeURIComponent(url);
+}
+
 function cookieHeader(setCookie: string | string[] | undefined): string {
-  const list = Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : [];
+  const list = Array.isArray(setCookie)
+    ? setCookie
+    : setCookie
+      ? [setCookie]
+      : [];
   return list.map((value) => value.split(';')[0]).join('; ');
 }
 
@@ -302,9 +316,7 @@ function cookieValue(
   name: string,
 ): string {
   const header = cookieHeader(setCookie);
-  const pair = header
-    .split('; ')
-    .find((value) => value.startsWith(`${name}=`));
+  const pair = header.split('; ').find((value) => value.startsWith(`${name}=`));
   if (!pair) {
     throw new Error(`Missing ${name} cookie`);
   }

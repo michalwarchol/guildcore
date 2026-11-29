@@ -11,6 +11,10 @@ const developmentEnv = {
   LIVEKIT_API_KEY: 'devkey',
   LIVEKIT_API_SECRET: 'secret',
   STEAM_WEB_API_KEY: '',
+  S3_BUCKET: 'guildcore-dev',
+  S3_REGION: 'eu-central-1',
+  AWS_ACCESS_KEY_ID: 'dev-access-key',
+  AWS_SECRET_ACCESS_KEY: 'dev-secret-key',
 };
 
 describe('validateEnv', () => {
@@ -79,12 +83,37 @@ describe('validateEnv', () => {
       REDIS_URL: 'rediss://cache.internal:6379',
       WEB_URL: 'https://guildcore.gg',
       API_URL: 'https://api.guildcore.gg',
+      S3_BUCKET: 'guildcore-prod',
+      S3_REGION: 'eu-central-1',
+      AWS_ACCESS_KEY_ID: 'prod-access-key',
+      AWS_SECRET_ACCESS_KEY: 'prod-secret-key',
     };
 
     expect(validateEnv(env)).toMatchObject({
       nodeEnv: 'production',
       webUrl: 'https://guildcore.gg',
       livekitUrl: undefined,
+      s3Bucket: 'guildcore-prod',
     });
+  });
+
+  it('requires object storage credentials outside of tests', () => {
+    const env: Record<string, string> = { ...developmentEnv };
+    delete env.AWS_ACCESS_KEY_ID;
+
+    expect(() => validateEnv(env)).toThrow('AWS_ACCESS_KEY_ID is required');
+  });
+
+  it('does not require object storage in tests', () => {
+    const env: Record<string, string> = {
+      ...developmentEnv,
+      NODE_ENV: 'test',
+    };
+    delete env.S3_BUCKET;
+    delete env.S3_REGION;
+    delete env.AWS_ACCESS_KEY_ID;
+    delete env.AWS_SECRET_ACCESS_KEY;
+
+    expect(validateEnv(env).s3Bucket).toBeUndefined();
   });
 });

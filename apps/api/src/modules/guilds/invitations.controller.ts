@@ -20,6 +20,7 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { ThrottlerGuard } from '@nestjs/throttler';
+import { StoredImages } from '../../storage/stored-images.service';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { CsrfGuard, CsrfMode } from '../auth/csrf.guard';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
@@ -38,7 +39,10 @@ import { InvitationsService } from './invitations.service';
 @Controller()
 @UseGuards(SessionAuthGuard)
 export class InvitationsController {
-  constructor(private readonly invitations: InvitationsService) {}
+  constructor(
+    private readonly invitations: InvitationsService,
+    private readonly images: StoredImages,
+  ) {}
 
   @Post('guilds/:guildId/invitations')
   @UseGuards(ThrottlerGuard, CsrfGuard)
@@ -119,6 +123,6 @@ export class InvitationsController {
     @Param('token') token: string,
   ): Promise<GuildResponseDto> {
     const guild = await this.invitations.accept(user.id, token);
-    return toGuildResponse(guild);
+    return toGuildResponse(guild, this.images);
   }
 }

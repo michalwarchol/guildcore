@@ -9,6 +9,7 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/configure-app';
 import { CSRF_COOKIE } from '../src/modules/auth/session-token';
 import { User } from '../src/modules/users/user.entity';
+import { TINY_PNG } from './tiny-png';
 
 const EMAIL_DOMAIN = '@guilds.e2e.michalwarchol.com';
 
@@ -26,7 +27,8 @@ describe('Guilds and channels (e2e)', () => {
       .compile();
     app = moduleFixture.createNestApplication();
     configureApp(app);
-    origin = new URL(app.get(ConfigService).getOrThrow<string>('webUrl')).origin;
+    origin = new URL(app.get(ConfigService).getOrThrow<string>('webUrl'))
+      .origin;
     await app.listen(0);
     server = app.getHttpServer();
   });
@@ -48,18 +50,16 @@ describe('Guilds and channels (e2e)', () => {
       .set('Origin', origin)
       .set('Cookie', owner.cookies)
       .set('X-CSRF-Token', owner.csrf)
-      .send({
-        name: 'Night Raid',
-        description: 'Weeknight group',
-        iconUrl: 'https://cdn.example.com/guild.png',
-      })
+      .field('name', 'Night Raid')
+      .field('description', 'Weeknight group')
+      .attach('icon', TINY_PNG, 'icon.png')
       .expect(201);
     expect(created.body).toMatchObject({
       name: 'Night Raid',
       description: 'Weeknight group',
-      iconUrl: 'https://cdn.example.com/guild.png',
       ownerId: owner.id,
     });
+    expect(signedImageUrl(created.body.iconUrl)).toContain('guild-icons/');
     const guildId = created.body.id as string;
 
     const listed = await request(server)
@@ -108,9 +108,9 @@ describe('Guilds and channels (e2e)', () => {
       .set('X-CSRF-Token', owner.csrf)
       .send({ name: 'Text', channelIds: [channel1.body.id] })
       .expect(201);
-    expect(section.body.channels.map((channel: { id: string }) => channel.id)).toEqual([
-      channel1.body.id,
-    ]);
+    expect(
+      section.body.channels.map((channel: { id: string }) => channel.id),
+    ).toEqual([channel1.body.id]);
 
     await request(server)
       .patch(`/api/v1/channels/${channel2.body.id}`)
@@ -126,10 +126,11 @@ describe('Guilds and channels (e2e)', () => {
       .expect(200);
     expect(tree.body.channels).toEqual([]);
     expect(tree.body.sections).toHaveLength(1);
-    expect(tree.body.sections[0].channels.map((channel: { name: string }) => channel.name)).toEqual([
-      'general',
-      'raid',
-    ]);
+    expect(
+      tree.body.sections[0].channels.map(
+        (channel: { name: string }) => channel.name,
+      ),
+    ).toEqual(['general', 'raid']);
 
     await request(server)
       .get(`/api/v1/guilds/${guildId}/channels`)
@@ -148,10 +149,11 @@ describe('Guilds and channels (e2e)', () => {
       .set('Cookie', owner.cookies)
       .expect(200);
     expect(afterDelete.body.sections).toEqual([]);
-    expect(afterDelete.body.channels.map((channel: { name: string }) => channel.name)).toEqual([
-      'general',
-      'raid',
-    ]);
+    expect(
+      afterDelete.body.channels.map(
+        (channel: { name: string }) => channel.name,
+      ),
+    ).toEqual(['general', 'raid']);
   });
 
   it('rejects unauthenticated and invalid guild writes', async () => {
@@ -164,6 +166,14 @@ describe('Guilds and channels (e2e)', () => {
       .set('X-CSRF-Token', owner.csrf)
       .send({ name: '' })
       .expect(400);
+    const plain = await request(server)
+      .post('/api/v1/guilds')
+      .set('Origin', origin)
+      .set('Cookie', owner.cookies)
+      .set('X-CSRF-Token', owner.csrf)
+      .send({ name: 'Plain Guild' })
+      .expect(201);
+    expect(plain.body.iconUrl).toBeNull();
     await request(server)
       .get('/api/v1/guilds/not-a-uuid')
       .set('Cookie', owner.cookies)
@@ -180,7 +190,10 @@ describe('Guilds and channels (e2e)', () => {
       .set('Origin', origin)
       .send({
         email: `${label}-${Date.now()}-${Math.random().toString(16).slice(2)}${EMAIL_DOMAIN}`,
-        username: `${label}_${Math.random().toString(16).slice(2, 10)}`.slice(0, 32),
+        username: `${label}_${Math.random().toString(16).slice(2, 10)}`.slice(
+          0,
+          32,
+        ),
         password: 'password123',
       })
       .expect(201);
@@ -192,12 +205,26 @@ describe('Guilds and channels (e2e)', () => {
   }
 });
 
+function signedImageUrl(value: unknown): string {
+  expect(typeof value).toBe('string');
+  const url = value as string;
+  expect(url).toContain('signature=');
+  return decodeURIComponent(url);
+}
+
 function cookieHeader(setCookie: string | string[] | undefined): string {
-  const list = Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : [];
+  const list = Array.isArray(setCookie)
+    ? setCookie
+    : setCookie
+      ? [setCookie]
+      : [];
   return list.map((value) => value.split(';')[0]).join('; ');
 }
 
-function cookieValue(setCookie: string | string[] | undefined, name: string): string {
+function cookieValue(
+  setCookie: string | string[] | undefined,
+  name: string,
+): string {
   const header = cookieHeader(setCookie);
   const pair = header.split('; ').find((value) => value.startsWith(`${name}=`));
   if (!pair) {

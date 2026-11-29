@@ -1,5 +1,6 @@
 import { ConflictException, UnauthorizedException } from '@nestjs/common';
 import { DataSource, Repository } from 'typeorm';
+import { StoredImages } from '../../storage/stored-images.service';
 import { UsersService } from '../users/users.service';
 import { AuthAuditEvent } from './auth-audit-event.entity';
 import { AuthCredential } from './auth-credential.entity';
@@ -33,6 +34,9 @@ describe('AuthService', () => {
   const dataSource = {
     transaction: jest.fn(),
   };
+  const images = {
+    sign: jest.fn(async (key: string | null) => key),
+  };
 
   let service: AuthService;
 
@@ -44,13 +48,13 @@ describe('AuthService', () => {
       sessions as unknown as SessionService,
       credentials as unknown as Repository<AuthCredential>,
       audits as unknown as Repository<AuthAuditEvent>,
+      images as unknown as StoredImages,
     );
   });
 
   it('rejects a duplicate username from profile creation', async () => {
     dataSource.transaction.mockImplementation(
-      async (callback: (manager: object) => Promise<unknown>) =>
-        callback({}),
+      async (callback: (manager: object) => Promise<unknown>) => callback({}),
     );
     users.insertProfile.mockRejectedValue(
       new ConflictException('Username is already taken'),

@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, QueryFailedError, Repository } from 'typeorm';
+import { StoredImages } from '../../storage/stored-images.service';
 import { toUserResponse, UserResponseDto } from '../users/user.dto';
 import { UsersService } from '../users/users.service';
 import { AuthAuditAction, AuthAuditEvent } from './auth-audit-event.entity';
@@ -32,6 +33,7 @@ export class AuthService {
     private readonly credentials: Repository<AuthCredential>,
     @InjectRepository(AuthAuditEvent)
     private readonly audits: Repository<AuthAuditEvent>,
+    private readonly images: StoredImages,
   ) {
     this.dummyHash = hashPassword('not-a-real-password');
   }
@@ -57,7 +59,7 @@ export class AuthService {
       });
       await this.record('register', user.id, ip);
       const session = await this.sessions.issue(user.id);
-      return { profile: toUserResponse(user), session };
+      return { profile: await toUserResponse(user, this.images), session };
     } catch (error) {
       if (error instanceof ConflictException) {
         throw error;
@@ -85,7 +87,7 @@ export class AuthService {
     }
     await this.record('login_success', user.id, ip);
     const session = await this.sessions.issue(user.id);
-    return { profile: toUserResponse(user), session };
+    return { profile: await toUserResponse(user, this.images), session };
   }
 
   async logout(rawToken: string | undefined, ip: string | null): Promise<void> {

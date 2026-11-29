@@ -1,11 +1,14 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import {
+  IsBoolean,
   IsOptional,
   IsString,
-  IsUrl,
   Length,
   ValidateIf,
 } from 'class-validator';
+import { parseFormBoolean } from '../../storage/images';
+import { StoredImages } from '../../storage/stored-images.service';
 import { Guild } from './guild.entity';
 import { GuildMember } from './guild-member.entity';
 
@@ -21,12 +24,6 @@ export class CreateGuildRequestDto {
   @IsString()
   @Length(1, 500)
   description?: string | null;
-
-  @ApiPropertyOptional({ nullable: true, example: 'https://example.com/icon.png' })
-  @IsOptional()
-  @ValidateIf((_, value: unknown) => value !== null)
-  @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
-  iconUrl?: string | null;
 }
 
 export class UpdateGuildRequestDto {
@@ -43,11 +40,15 @@ export class UpdateGuildRequestDto {
   @Length(1, 500)
   description?: string | null;
 
-  @ApiPropertyOptional({ nullable: true, example: 'https://example.com/icon.png' })
+  @ApiPropertyOptional({
+    type: 'boolean',
+    description:
+      'Remove the stored icon. Cannot be combined with an icon file.',
+  })
   @IsOptional()
-  @ValidateIf((_, value: unknown) => value !== null)
-  @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
-  iconUrl?: string | null;
+  @Transform(({ value }: { value: unknown }) => parseFormBoolean(value))
+  @IsBoolean()
+  clearIcon?: boolean;
 }
 
 export class GuildMembershipResponseDto {
@@ -86,25 +87,35 @@ export class GuildDetailResponseDto extends GuildResponseDto {
   membership: GuildMembershipResponseDto;
 }
 
-export function toGuildResponse(guild: Guild): GuildResponseDto {
+export async function toGuildResponse(
+  guild: Guild,
+  images: StoredImages,
+): Promise<GuildResponseDto> {
   return {
     id: guild.id,
     name: guild.name,
     description: guild.description,
-    iconUrl: guild.iconUrl,
+    iconUrl: await images.sign(guild.iconKey),
     ownerId: guild.ownerId,
     createdAt: guild.createdAt.toISOString(),
     updatedAt: guild.updatedAt.toISOString(),
   };
 }
 
-export function toGuildDetail(
+export async function toGuildDetail(
   guild: Guild,
   member: GuildMember,
-): GuildDetailResponseDto {
-  const response = toGuildResponse(guild);
+  images: StoredImages,
+): Promise<GuildDetailResponseDto> {
+  const response = await toGuildResponse(guild, images);
   return {
-    ...response,
+    id: response.id,
+    name: response.name,
+    description: response.description,
+    iconUrl: response.iconUrl,
+    ownerId: response.ownerId,
+    createdAt: response.createdAt,
+    updatedAt: response.updatedAt,
     membership: {
       joinedAt: member.joinedAt.toISOString(),
       nickname: member.nickname,

@@ -17,8 +17,8 @@ export class Guild {
   @Column({ type: 'varchar', length: 500, nullable: true })
   description: string | null;
 
-  @Column({ name: 'icon_url', type: 'text', nullable: true })
-  iconUrl: string | null;
+  @Column({ name: 'icon_key', type: 'text', nullable: true })
+  iconKey: string | null;
 
   @Column({ name: 'owner_id', type: 'uuid' })
   ownerId: string;
