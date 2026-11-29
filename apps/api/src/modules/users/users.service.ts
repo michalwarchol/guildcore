@@ -1,9 +1,7 @@
-import {
-  ConflictException,
-  Injectable,
-} from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, QueryFailedError, Repository } from 'typeorm';
+import { StoredImages } from '../../storage/stored-images.service';
 import { User } from './user.entity';
 
 export interface NewProfile {
@@ -14,7 +12,7 @@ export interface NewProfile {
 
 export interface ProfilePatch {
   displayName?: string;
-  avatarUrl?: string | null;
+  avatarKey?: string | null;
 }
 
 @Injectable()
@@ -22,6 +20,7 @@ export class UsersService {
   constructor(
     @InjectRepository(User)
     private readonly users: Repository<User>,
+    private readonly images: StoredImages,
   ) {}
 
   findById(id: string): Promise<User | null> {
@@ -54,7 +53,7 @@ export class UsersService {
         email: input.email,
         username: input.username,
         displayName: input.displayName,
-        avatarUrl: null,
+        avatarKey: null,
       });
       return await repository.save(user);
     } catch (error) {
@@ -65,15 +64,45 @@ export class UsersService {
   async updateProfile(userId: string, patch: ProfilePatch): Promise<User> {
     const user = await this.users.findOne({ where: { id: userId } });
     if (!user) {
+      await this.discardNewImage(patch.avatarKey);
       throw new ConflictException('User no longer exists');
     }
     if (patch.displayName !== undefined) {
       user.displayName = patch.displayName;
     }
-    if (patch.avatarUrl !== undefined) {
-      user.avatarUrl = patch.avatarUrl;
+    const previousKey = user.avatarKey;
+    if (patch.avatarKey !== undefined) {
+      user.avatarKey = patch.avatarKey;
     }
-    return this.users.save(user);
+    let saved: User;
+    try {
+      saved = await this.users.save(user);
+    } catch (error) {
+      await this.discardNewImage(patch.avatarKey);
+      throw error;
+    }
+    await this.discardReplacedImage(previousKey, patch.avatarKey);
+    return saved;
+  }
+
+  private async discardNewImage(key: string | null | undefined): Promise<void> {
+    if (key) {
+      await this.images.discard(key);
+    }
+  }
+
+  private async discardReplacedImage(
+    previousKey: string | null,
+    nextKey: string | null | undefined,
+  ): Promise<void> {
+    if (nextKey === undefined || !previousKey || previousKey === nextKey) {
+      return;
+    }
+    try {
+      await this.images.discard(previousKey);
+    } catch {
+      // The new key is already saved. Keep it if the previous object cannot be removed.
+    }
   }
 }
 

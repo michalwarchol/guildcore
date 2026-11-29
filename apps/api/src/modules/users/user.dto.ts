@@ -1,12 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import {
-  IsOptional,
-  IsString,
-  IsUrl,
-  Length,
-  ValidateIf,
-} from 'class-validator';
+import { IsBoolean, IsOptional, IsString, Length } from 'class-validator';
+import { parseFormBoolean } from '../../storage/images';
+import { StoredImages } from '../../storage/stored-images.service';
 import { User } from './user.entity';
 
 export class UserResponseDto {
@@ -26,13 +22,16 @@ export class UserResponseDto {
   avatarUrl: string | null;
 }
 
-export function toUserResponse(user: User): UserResponseDto {
+export async function toUserResponse(
+  user: User,
+  images: StoredImages,
+): Promise<UserResponseDto> {
   return {
     id: user.id,
     username: user.username,
     email: user.email,
     displayName: user.displayName,
-    avatarUrl: user.avatarUrl,
+    avatarUrl: await images.sign(user.avatarKey),
   };
 }
 
@@ -43,12 +42,13 @@ export class UpdateProfileRequestDto {
   @Length(1, 64)
   displayName?: string;
 
-  @ApiPropertyOptional({ nullable: true, example: 'https://example.com/a.png' })
+  @ApiPropertyOptional({
+    type: 'boolean',
+    description:
+      'Remove the stored avatar. Cannot be combined with an avatar file.',
+  })
   @IsOptional()
-  @Transform(({ value }: { value: unknown }) =>
-    value === '' ? null : value,
-  )
-  @ValidateIf((_, value: unknown) => value !== null && value !== undefined)
-  @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
-  avatarUrl?: string | null;
+  @Transform(({ value }: { value: unknown }) => parseFormBoolean(value))
+  @IsBoolean()
+  clearAvatar?: boolean;
 }

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -6,9 +7,15 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Req,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
+  ApiBody,
+  ApiConsumes,
   ApiCookieAuth,
   ApiCreatedResponse,
   ApiForbiddenResponse,
@@ -18,7 +25,15 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import type { StoredUpload } from '@nestjs/storage';
 import { ThrottlerGuard } from '@nestjs/throttler';
+import type { Request } from 'express';
+import {
+  commitUpload,
+  DiscardFailedUploadInterceptor,
+} from '../../storage/discard-failed-upload.interceptor';
+import { imageUpload } from '../../storage/images';
+import { StoredImages } from '../../storage/stored-images.service';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { CsrfGuard, CsrfMode } from '../auth/csrf.guard';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
@@ -38,11 +53,30 @@ import { GuildsService } from './guilds.service';
 @Controller('guilds')
 @UseGuards(SessionAuthGuard)
 export class GuildsController {
-  constructor(private readonly guilds: GuildsService) {}
+  constructor(
+    private readonly guilds: GuildsService,
+    private readonly images: StoredImages,
+  ) {}
 
   @Post()
   @UseGuards(ThrottlerGuard, CsrfGuard)
   @CsrfMode('token')
+  @UseInterceptors(
+    DiscardFailedUploadInterceptor,
+    FileInterceptor('icon', imageUpload('guild-icons')),
+  )
+  @ApiConsumes('multipart/form-data', 'application/json')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['name'],
+      properties: {
+        name: { type: 'string' },
+        description: { type: 'string', nullable: true },
+        icon: { type: 'string', format: 'binary' },
+      },
+    },
+  })
   @ApiOperation({ summary: 'Create a guild' })
   @ApiCreatedResponse({ type: GuildResponseDto })
   @ApiUnauthorizedResponse()
@@ -50,9 +84,16 @@ export class GuildsController {
   async create(
     @CurrentUser() user: User,
     @Body() body: CreateGuildRequestDto,
+    @UploadedFile() icon: StoredUpload | undefined,
+    @Req() request: Request,
   ): Promise<GuildResponseDto> {
-    const guild = await this.guilds.create(user.id, body);
-    return toGuildResponse(guild);
+    const guild = await this.guilds.create(user.id, {
+      name: body.name,
+      description: body.description,
+      iconKey: icon?.key ?? null,
+    });
+    commitUpload(request);
+    return toGuildResponse(guild, this.images);
   }
 
   @Get()
@@ -61,7 +102,9 @@ export class GuildsController {
   @ApiUnauthorizedResponse()
   async list(@CurrentUser() user: User): Promise<GuildResponseDto[]> {
     const guilds = await this.guilds.listForUser(user.id);
-    return guilds.map(toGuildResponse);
+    return Promise.all(
+      guilds.map((guild) => toGuildResponse(guild, this.images)),
+    );
   }
 
   @Get(':id')
@@ -74,12 +117,28 @@ export class GuildsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<GuildDetailResponseDto> {
     const { guild, member } = await this.guilds.getForMember(user.id, id);
-    return toGuildDetail(guild, member);
+    return toGuildDetail(guild, member, this.images);
   }
 
   @Patch(':id')
-  @UseGuards(CsrfGuard)
+  @UseGuards(ThrottlerGuard, CsrfGuard)
   @CsrfMode('token')
+  @UseInterceptors(
+    DiscardFailedUploadInterceptor,
+    FileInterceptor('icon', imageUpload('guild-icons')),
+  )
+  @ApiConsumes('multipart/form-data', 'application/json')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        description: { type: 'string', nullable: true },
+        icon: { type: 'string', format: 'binary' },
+        clearIcon: { type: 'boolean' },
+      },
+    },
+  })
   @ApiOperation({ summary: 'Update a guild' })
   @ApiOkResponse({ type: GuildResponseDto })
   @ApiUnauthorizedResponse()
@@ -89,8 +148,18 @@ export class GuildsController {
     @CurrentUser() user: User,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: UpdateGuildRequestDto,
+    @UploadedFile() icon: StoredUpload | undefined,
+    @Req() request: Request,
   ): Promise<GuildResponseDto> {
-    const guild = await this.guilds.update(user.id, id, body);
-    return toGuildResponse(guild);
+    if (icon && body.clearIcon) {
+      throw new BadRequestException('Send either an icon file or clearIcon');
+    }
+    const guild = await this.guilds.update(user.id, id, {
+      name: body.name,
+      description: body.description,
+      iconKey: icon ? icon.key : body.clearIcon ? null : undefined,
+    });
+    commitUpload(request);
+    return toGuildResponse(guild, this.images);
   }
 }

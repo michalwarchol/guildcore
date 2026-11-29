@@ -11,6 +11,9 @@ export interface AppConfig {
   livekitApiKey?: string;
   livekitApiSecret?: string;
   steamWebApiKey?: string;
+  s3Bucket?: string;
+  s3Region?: string;
+  s3Endpoint?: string;
 }
 
 export const DEVELOPMENT_DATABASE_URL =
@@ -41,6 +44,13 @@ export function validateEnv(env: Record<string, unknown>): AppConfig {
   const livekitApiKey = readOptionalString(env, 'LIVEKIT_API_KEY');
   const livekitApiSecret = readOptionalString(env, 'LIVEKIT_API_SECRET');
   const steamWebApiKey = readOptionalString(env, 'STEAM_WEB_API_KEY');
+  const s3Bucket = readStorageSetting(env, nodeEnv, 'S3_BUCKET');
+  const s3Region = readStorageSetting(env, nodeEnv, 'S3_REGION');
+  const s3Endpoint = readOptionalUrl(env, 'S3_ENDPOINT', ['http:', 'https:']);
+  if (nodeEnv !== 'test') {
+    readRequiredString(env, 'AWS_ACCESS_KEY_ID');
+    readRequiredString(env, 'AWS_SECRET_ACCESS_KEY');
+  }
 
   assertLiveKitGroup(livekitUrl, livekitApiKey, livekitApiSecret);
 
@@ -66,7 +76,21 @@ export function validateEnv(env: Record<string, unknown>): AppConfig {
     livekitApiKey,
     livekitApiSecret,
     steamWebApiKey,
+    s3Bucket,
+    s3Region,
+    s3Endpoint,
   };
+}
+
+function readStorageSetting(
+  env: Record<string, unknown>,
+  nodeEnv: NodeEnv,
+  key: string,
+): string | undefined {
+  if (nodeEnv === 'test') {
+    return readOptionalString(env, key);
+  }
+  return readRequiredString(env, key);
 }
 
 function readNodeEnv(env: Record<string, unknown>): NodeEnv {
