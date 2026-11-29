@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppHomePage } from './AppHomePage';
@@ -10,6 +10,16 @@ const user = {
   email: 'rowan@example.com',
   displayName: 'Rowan Ash',
   avatarUrl: null,
+};
+
+const ashenKeep = {
+  id: 'ashen-keep',
+  name: 'Ashen Keep',
+  description: null,
+  iconUrl: null,
+  ownerId: user.id,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
 };
 
 function renderPage(): void {
@@ -25,15 +35,44 @@ function renderPage(): void {
   );
 }
 
+function json(body: unknown, status = 200): Response {
+  return Response.json(body, { status });
+}
+
+function requestUrl(input: RequestInfo): string {
+  if (typeof input === 'string') {
+    return input;
+  }
+  if (input instanceof URL) {
+    return input.href;
+  }
+  return input.url;
+}
+
 describe('AppHomePage', () => {
   beforeEach(() => {
+    document.cookie = 'guildcore.csrf=token-1';
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () =>
-        Response.json(user, {
-          status: 200,
-        }),
-      ),
+      vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+        const url = requestUrl(input);
+        if (url.endsWith('/api/v1/guilds') && init?.method === 'POST') {
+          const body = init.body as FormData;
+          return json(
+            {
+              ...ashenKeep,
+              id: 'night-raid',
+              name: body.get('name'),
+              description: body.get('description'),
+            },
+            201,
+          );
+        }
+        if (url.endsWith('/api/v1/guilds')) {
+          return json([ashenKeep]);
+        }
+        return json(user);
+      }),
     );
   });
 
@@ -42,8 +81,35 @@ describe('AppHomePage', () => {
 
     expect(await screen.findByRole('banner')).toHaveTextContent('Guildcore');
     expect(
-      screen.getByRole('button', { name: 'Current guild: Ashen Keep' }),
+      await screen.findByRole('button', { name: 'Current guild: Ashen Keep' }),
     ).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: 'Rowan Ash' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: 'Rowan Ash' }),
+    ).toBeInTheDocument();
+  });
+
+  it('opens the create guild dialog and selects the created guild', async () => {
+    renderPage();
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Create a guild' }),
+    );
+    expect(
+      screen.getByRole('dialog', { name: 'Create a guild' }),
+    ).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Guild name'), {
+      target: { value: 'Night Raid' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create guild' }));
+
+    expect(
+      await screen.findByRole('button', { name: 'Current guild: Night Raid' }),
+    ).toBeInTheDocument();
+    const dialog = document.querySelector('dialog');
+    expect(dialog).toBeInstanceOf(HTMLDialogElement);
+    if (dialog instanceof HTMLDialogElement) {
+      expect(dialog.open).toBe(false);
+    }
   });
 });

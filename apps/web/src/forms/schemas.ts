@@ -39,5 +39,22 @@ export const registerSchema = z.object({
   displayName: displayNameSchema,
 });
 
+const guildNameSchema = z
+  .string()
+  .trim()
+  .min(1, 'Enter a guild name.')
+  .max(100, 'Guild name must be 100 characters or fewer.');
+
+const guildDescriptionSchema = z
+  .string()
+  .trim()
+  .max(500, 'Description must be 500 characters or fewer.');
+
+export const createGuildSchema = z.object({
+  name: guildNameSchema,
+  description: guildDescriptionSchema,
+});
+
 export type LoginValues = z.infer<typeof loginSchema>;
 export type RegisterValues = z.infer<typeof registerSchema>;
+export type CreateGuildValues = z.infer<typeof createGuildSchema>;

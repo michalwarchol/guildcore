@@ -1,0 +1,120 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.label {
+  color: var(--color-text);
+  font-size: var(--font-size-14);
+}
+
+.zone {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: 88px;
+  padding: var(--space-16);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-8);
+  background: var(--color-bg);
+  color: var(--color-text-muted);
+  cursor: pointer;
+
+  &:focus-within {
+    border-color: var(--color-primary);
+    outline: var(--space-4) solid var(--color-primary);
+    outline-offset: var(--space-4);
+  }
+}
+
+.dragging {
+  border-color: var(--color-primary);
+  background: var(--color-primary-muted);
+  color: var(--color-text);
+}
+
+.invalid {
+  border-color: var(--color-danger);
+}
+
+.disabled {
+  cursor: not-allowed;
+  color: var(--color-text-muted);
+}
+
+.prompt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: var(--radius-4);
+  object-fit: cover;
+}
+
+.file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.remove {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-primary);
+  font: inherit;
+  font-size: var(--font-size-14);
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: var(--space-4) solid var(--color-primary-hover);
+    outline-offset: var(--space-4);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    color: var(--color-text-muted);
+  }
+}
+
+.hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-14);
+}
+
+.error {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-size-14);
+}
+
+.marker {
+  width: var(--space-8);
+  height: var(--space-8);
+  flex: none;
+  border-radius: var(--radius-4);
+  background: var(--color-danger);
+}
+
+.field:has(.file:disabled) .label {
+  color: var(--color-text-muted);
+}

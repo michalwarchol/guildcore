@@ -1,0 +1,25 @@
+.dialog {
+  width: min(28rem, calc(100vw - var(--space-32)));
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-8);
+  background: var(--color-surface);
+  color: var(--color-text);
+
+  &::backdrop {
+    background: rgb(0 0 0 / 64%);
+  }
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  padding: var(--space-24);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-size-20);
+}

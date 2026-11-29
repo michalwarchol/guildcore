@@ -14,6 +14,8 @@ export interface AppConfig {
   s3Bucket?: string;
   s3Region?: string;
   s3Endpoint?: string;
+  awsAccessKeyId?: string;
+  awsSecretAccessKey?: string;
 }
 
 export const DEVELOPMENT_DATABASE_URL =
@@ -47,10 +49,14 @@ export function validateEnv(env: Record<string, unknown>): AppConfig {
   const s3Bucket = readStorageSetting(env, nodeEnv, 'S3_BUCKET');
   const s3Region = readStorageSetting(env, nodeEnv, 'S3_REGION');
   const s3Endpoint = readOptionalUrl(env, 'S3_ENDPOINT', ['http:', 'https:']);
-  if (nodeEnv !== 'test') {
-    readRequiredString(env, 'AWS_ACCESS_KEY_ID');
-    readRequiredString(env, 'AWS_SECRET_ACCESS_KEY');
-  }
+  const awsAccessKeyId =
+    nodeEnv === 'test'
+      ? readOptionalString(env, 'AWS_ACCESS_KEY_ID')
+      : readRequiredString(env, 'AWS_ACCESS_KEY_ID');
+  const awsSecretAccessKey =
+    nodeEnv === 'test'
+      ? readOptionalString(env, 'AWS_SECRET_ACCESS_KEY')
+      : readRequiredString(env, 'AWS_SECRET_ACCESS_KEY');
 
   assertLiveKitGroup(livekitUrl, livekitApiKey, livekitApiSecret);
 
@@ -79,6 +85,8 @@ export function validateEnv(env: Record<string, unknown>): AppConfig {
     s3Bucket,
     s3Region,
     s3Endpoint,
+    awsAccessKeyId,
+    awsSecretAccessKey,
   };
 }
 
