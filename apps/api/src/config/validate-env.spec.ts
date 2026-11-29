@@ -25,6 +25,7 @@ describe('validateEnv', () => {
       databaseUrl: DEVELOPMENT_DATABASE_URL,
       livekitApiKey: 'devkey',
       steamWebApiKey: undefined,
+      awsAccessKeyId: 'dev-access-key',
     });
   });
 

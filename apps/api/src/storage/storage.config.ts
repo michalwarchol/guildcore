@@ -32,6 +32,10 @@ export function createStorageOptions(
       [IMAGES_DISK]: new S3Disk({
         bucket: config.getOrThrow<string>('s3Bucket'),
         region: config.getOrThrow<string>('s3Region'),
+        credentials: {
+          accessKeyId: config.getOrThrow<string>('awsAccessKeyId'),
+          secretAccessKey: config.getOrThrow<string>('awsSecretAccessKey'),
+        },
         ...(endpoint ? { endpoint, forcePathStyle: true } : {}),
       }),
     },
