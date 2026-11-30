@@ -1,0 +1,268 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Channel, ChannelTree } from '../../api/channels';
+import { ChannelSidebar } from './ChannelSidebar';
+
+const guildId = 'guild-1';
+const raidsId = '11111111-1111-4111-8111-111111111111';
+const tacticsId = '22222222-2222-4222-8222-222222222222';
+
+function channel(
+  id: string,
+  name: string,
+  type: Channel['type'],
+  sectionId: string | null,
+): Channel {
+  return {
+    id,
+    guildId,
+    sectionId,
+    name,
+    type,
+    emoji: 'x',
+    gameTag: null,
+    position: 0,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  };
+}
+
+const managedTree: ChannelTree = {
+  canManage: true,
+  sections: [
+    {
+      id: raidsId,
+      guildId,
+      name: 'Raids',
+      position: 0,
+      channels: [
+        channel('channel-general', 'general', 'text', raidsId),
+        channel('channel-voice', 'raid-voice', 'voice', raidsId),
+      ],
+    },
+    {
+      id: tacticsId,
+      guildId,
+      name: 'Tactics',
+      position: 1,
+      channels: [],
+    },
+  ],
+  channels: [channel('channel-lobby', 'lobby', 'text', null)],
+};
+
+const calls: Array<{ url: string; method: string; body: string | null }> = [];
+
+function renderSidebar(): void {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <ChannelSidebar guildId={guildId} />
+    </QueryClientProvider>,
+  );
+}
+
+function requestUrl(input: RequestInfo): string {
+  if (typeof input === 'string') {
+    return input;
+  }
+  if (input instanceof URL) {
+    return input.href;
+  }
+  return input.url;
+}
+
+function stubTree(tree: ChannelTree): void {
+  calls.length = 0;
+  document.cookie = 'guildcore.csrf=token-1';
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+      const method = (init?.method ?? 'GET').toUpperCase();
+      const body = typeof init?.body === 'string' ? init.body : null;
+      calls.push({ url: requestUrl(input), method, body });
+      if (
+        method === 'DELETE' ||
+        requestUrl(input).endsWith('/sections/order')
+      ) {
+        return new Response(null, { status: 204 });
+      }
+      if (method === 'POST' || method === 'PATCH') {
+        return Response.json(
+          { id: 'created' },
+          { status: method === 'POST' ? 201 : 200 },
+        );
+      }
+      return Response.json(tree);
+    }),
+  );
+}
+
+function dataTransfer(): DataTransfer {
+  const store = new Map<string, string>();
+  return {
+    effectAllowed: 'all',
+    dropEffect: 'none',
+    setData(type: string, value: string) {
+      store.set(type, value);
+    },
+    getData(type: string) {
+      return store.get(type) ?? '';
+    },
+  } as DataTransfer;
+}
+
+describe('ChannelSidebar', () => {
+  beforeEach(() => {
+    stubTree(managedTree);
+  });
+
+  it('lists sections before unsectioned channels, with type icons', async () => {
+    renderSidebar();
+
+    const general = await screen.findByRole('button', {
+      name: 'general, text channel',
+    });
+    const voice = screen.getByRole('button', {
+      name: 'raid-voice, voice channel',
+    });
+    const lobby = screen.getByRole('button', { name: 'lobby, text channel' });
+    const raids = screen.getByRole('heading', { name: 'Raids' });
+    const tactics = screen.getByRole('heading', { name: 'Tactics' });
+
+    expect(general.querySelector('rect')).toBeNull();
+    expect(general.querySelector('path')?.getAttribute('d')).toContain('M9 4');
+    expect(voice.querySelector('rect')).not.toBeNull();
+    expect(
+      raids.compareDocumentPosition(tactics) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      tactics.compareDocumentPosition(lobby) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      general.compareDocumentPosition(voice) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('shows manager actions and keeps new channel from posting', async () => {
+    renderSidebar();
+
+    expect(
+      await screen.findByRole('button', { name: 'New section' }),
+    ).toBeInTheDocument();
+    const create = screen.getByRole('button', { name: 'New channel' });
+    fireEvent.click(create);
+    expect(calls.some((call) => call.method === 'POST')).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for lobby' }));
+    fireEvent.click(
+      screen.getByRole('menuitem', { name: 'Move to a section' }),
+    );
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Raids' }));
+
+    await waitFor(() => {
+      expect(
+        calls.find(
+          (call) =>
+            call.method === 'PATCH' &&
+            call.url.endsWith('/channels/channel-lobby'),
+        )?.body,
+      ).toBe(JSON.stringify({ sectionId: raidsId }));
+    });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Actions for general' }),
+    );
+    fireEvent.click(
+      screen.getByRole('menuitem', { name: 'Move to a section' }),
+    );
+    fireEvent.click(screen.getByRole('menuitem', { name: 'No section' }));
+    await waitFor(() => {
+      expect(
+        calls.find(
+          (call) =>
+            call.method === 'PATCH' &&
+            call.url.endsWith('/channels/channel-general'),
+        )?.body,
+      ).toBe(JSON.stringify({ sectionId: null }));
+    });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Actions for general' }),
+    );
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove channel' }));
+    await waitFor(() => {
+      expect(
+        calls.some(
+          (call) =>
+            call.method === 'DELETE' &&
+            call.url.endsWith('/channels/channel-general'),
+        ),
+      ).toBe(true);
+    });
+  });
+
+  it('reorders sections when one is dropped on another', async () => {
+    renderSidebar();
+    const raids = await screen.findByRole('heading', { name: 'Raids' });
+    const tactics = screen.getByRole('heading', { name: 'Tactics' });
+    const transfer = dataTransfer();
+    fireEvent.dragStart(raids, { dataTransfer: transfer });
+    fireEvent.dragOver(tactics, { dataTransfer: transfer });
+    fireEvent.drop(tactics, { dataTransfer: transfer });
+
+    await waitFor(() => {
+      expect(
+        calls.find(
+          (call) =>
+            call.method === 'PATCH' && call.url.endsWith('/sections/order'),
+        )?.body,
+      ).toBe(JSON.stringify({ sectionIds: [tacticsId, raidsId] }));
+    });
+  });
+
+  it('hides management controls from members', async () => {
+    stubTree({ ...managedTree, canManage: false });
+    renderSidebar();
+    await screen.findByRole('button', { name: 'general, text channel' });
+    expect(
+      screen.queryByRole('button', { name: 'New channel' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Actions for general' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('hides the new section button until a channel exists', async () => {
+    stubTree({ sections: [], channels: [], canManage: true });
+    renderSidebar();
+    expect(
+      await screen.findByRole('button', { name: 'New channel' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'New section' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('No channels yet')).toBeInTheDocument();
+  });
+
+  it('creates a section from the name dialog', async () => {
+    renderSidebar();
+    fireEvent.click(await screen.findByRole('button', { name: 'New section' }));
+    fireEvent.change(screen.getByLabelText('Section name'), {
+      target: { value: 'Weekend' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create section' }));
+
+    await waitFor(() => {
+      expect(
+        calls.find(
+          (call) => call.method === 'POST' && call.url.endsWith('/sections'),
+        )?.body,
+      ).toBe(JSON.stringify({ name: 'Weekend' }));
+    });
+  });
+});

@@ -23,10 +23,7 @@ describe('ChannelAccessService', () => {
     const guilds = {
       permissionsFor: jest.fn().mockResolvedValue(granted),
     };
-    return new ChannelAccessService(
-      channels as never,
-      guilds as never,
-    );
+    return new ChannelAccessService(channels as never, guilds as never);
   }
 
   it('denies voice join for a text channel', async () => {
@@ -53,8 +50,12 @@ describe('ChannelAccessService', () => {
 
   it('denies a missing permission and a missing channel', async () => {
     const denied = serviceFor(channel, Permission.VIEW_CHANNEL);
-    await expect(denied.canSendMessage('user', channel.id)).resolves.toBe(false);
+    await expect(denied.canSendMessage('user', channel.id)).resolves.toBe(
+      false,
+    );
     const missing = serviceFor(null, Permission.ADMINISTRATOR);
-    await expect(missing.canViewChannel('user', channel.id)).resolves.toBe(false);
+    await expect(missing.canViewChannel('user', channel.id)).resolves.toBe(
+      false,
+    );
   });
 });

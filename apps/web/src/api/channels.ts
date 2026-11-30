@@ -1,0 +1,104 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { request } from './auth';
+
+export type ChannelType = 'text' | 'voice';
+
+export interface Channel {
+  id: string;
+  guildId: string;
+  sectionId: string | null;
+  name: string;
+  type: ChannelType;
+  emoji: string;
+  gameTag: string | null;
+  position: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ChannelSection {
+  id: string;
+  guildId: string;
+  name: string;
+  position: number;
+  channels: Channel[];
+}
+
+export interface ChannelTree {
+  sections: ChannelSection[];
+  channels: Channel[];
+  canManage: boolean;
+}
+
+export function channelTreeQueryKey(guildId: string): readonly string[] {
+  return ['guilds', guildId, 'channels'];
+}
+
+export function useChannelTree(guildId: string) {
+  return useQuery({
+    queryKey: channelTreeQueryKey(guildId),
+    queryFn: () => request<ChannelTree>(`/api/v1/guilds/${guildId}/channels`),
+    enabled: guildId !== '',
+  });
+}
+
+export function useMoveChannel(guildId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { channelId: string; sectionId: string | null }) =>
+      request<Channel>(`/api/v1/channels/${input.channelId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ sectionId: input.sectionId }),
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: channelTreeQueryKey(guildId),
+      });
+    },
+  });
+}
+
+export function useDeleteChannel(guildId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (channelId: string) =>
+      request<void>(`/api/v1/channels/${channelId}`, { method: 'DELETE' }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: channelTreeQueryKey(guildId),
+      });
+    },
+  });
+}
+
+export function useCreateSection(guildId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) =>
+      request<ChannelSection>(`/api/v1/guilds/${guildId}/sections`, {
+        method: 'POST',
+        body: JSON.stringify({ name }),
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: channelTreeQueryKey(guildId),
+      });
+    },
+  });
+}
+
+export function useReorderSections(guildId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (sectionIds: string[]) =>
+      request<void>(`/api/v1/guilds/${guildId}/sections/order`, {
+        method: 'PATCH',
+        body: JSON.stringify({ sectionIds }),
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: channelTreeQueryKey(guildId),
+      });
+    },
+  });
+}

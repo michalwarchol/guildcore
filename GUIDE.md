@@ -627,7 +627,7 @@ POST   /api/v1/invitations/:token/accept
 
 `GET /guilds/:guildId/invitations` returns active invites the caller can revoke (their own, or every invite when they have `ADMINISTRATOR`) and never includes the token. Accept assigns the default Everyone role. Declining an invite is not stored.
 
-Channels may sit in a `channel_sections` row or directly under the guild. A section has a name and a position. Creating a section can move existing channels into it. Deleting a section leaves those channels unsectioned.
+Channels may sit in a `channel_sections` row or directly under the guild. A section has a name and a position. Creating a section can move existing channels into it. Deleting a section leaves those channels unsectioned. `GET /api/v1/guilds/:guildId/channels` returns sections, unsectioned channels, and `canManage`, which is true when the caller has `MANAGE_CHANNELS`. `PATCH /api/v1/guilds/:guildId/sections/order` accepts `{ sectionIds }` and rewrites positions to that order. `sectionIds` must list every section in the guild exactly once.
 
 Distinguish absent resource (`404`) from forbidden access (`403`). A non-member receives `404` for that guild so private guilds are not enumerated.
 

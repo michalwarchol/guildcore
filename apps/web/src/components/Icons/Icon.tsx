@@ -29,6 +29,13 @@ const paths: Record<Icons, React.ReactNode> = {
       <path d="M6 11a6 6 0 0 0 12 0M12 17v4M8 21h8" />
     </>
   ),
+  [Icons.More]: (
+    <>
+      <circle cx="12" cy="5" r="1.25" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.25" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="19" r="1.25" fill="currentColor" stroke="none" />
+    </>
+  ),
 };
 
 type IconProps = {

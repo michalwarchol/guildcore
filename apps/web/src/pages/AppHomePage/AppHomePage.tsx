@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 import { useCurrentUser } from '../../api/auth';
 import { ApiError } from '../../api/errors';
 import { useGuilds, type Guild } from '../../api/guilds';
+import { ChannelSidebar } from '../../components/ChannelSidebar/ChannelSidebar';
 import { CreateGuildModal } from '../../components/CreateGuildModal/CreateGuildModal';
 import { Header } from '../../components/Header/Header';
 import { routes } from '../../routes';
@@ -60,15 +61,18 @@ export function AppHomePage(): React.JSX.Element {
           setCreatingGuild(false);
         }}
       />
-      <main className={styles.content}>
-        {isError && !unauthorized ? (
-          <p role="alert">Guildcore could not be reached.</p>
-        ) : guildsQuery.isError ? (
-          <p role="alert">Guilds could not be loaded.</p>
-        ) : (
-          <h1>{data ? `Signed in as ${data.displayName}` : 'Signing in'}</h1>
-        )}
-      </main>
+      <div className={styles.body}>
+        {selectedGuildId ? <ChannelSidebar guildId={selectedGuildId} /> : null}
+        <main className={styles.content}>
+          {isError && !unauthorized ? (
+            <p role="alert">Guildcore could not be reached.</p>
+          ) : guildsQuery.isError ? (
+            <p role="alert">Guilds could not be loaded.</p>
+          ) : (
+            <h1>{data ? `Signed in as ${data.displayName}` : 'Signing in'}</h1>
+          )}
+        </main>
+      </div>
     </div>
   );
 }

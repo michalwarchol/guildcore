@@ -11,6 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
   ApiCookieAuth,
   ApiCreatedResponse,
   ApiForbiddenResponse,
@@ -30,6 +31,7 @@ import {
   ChannelTreeResponseDto,
   CreateChannelRequestDto,
   CreateSectionRequestDto,
+  ReorderSectionsRequestDto,
   SectionResponseDto,
   UpdateChannelRequestDto,
   UpdateSectionRequestDto,
@@ -73,7 +75,10 @@ export class ChannelsController {
     @CurrentUser() user: User,
     @Param('guildId', ParseUUIDPipe) guildId: string,
   ): Promise<ChannelTreeResponseDto> {
-    const { sections, channels } = await this.channels.tree(user.id, guildId);
+    const { sections, channels, canManage } = await this.channels.tree(
+      user.id,
+      guildId,
+    );
     const grouped = new Map<string, Channel[]>();
     const root: Channel[] = [];
     for (const channel of channels) {
@@ -90,6 +95,7 @@ export class ChannelsController {
         toSectionResponse(section, grouped.get(section.id) ?? []),
       ),
       channels: root.map(toChannelResponse),
+      canManage,
     };
   }
 
@@ -137,7 +143,9 @@ export class SectionsController {
   @Post('guilds/:guildId/sections')
   @UseGuards(CsrfGuard)
   @CsrfMode('token')
-  @ApiOperation({ summary: 'Create a section and optionally move channels into it' })
+  @ApiOperation({
+    summary: 'Create a section and optionally move channels into it',
+  })
   @ApiCreatedResponse({ type: SectionResponseDto })
   @ApiUnauthorizedResponse()
   @ApiForbiddenResponse()
@@ -154,6 +162,24 @@ export class SectionsController {
       body.channelIds ?? [],
     );
     return toSectionResponse(section, channels);
+  }
+
+  @Patch('guilds/:guildId/sections/order')
+  @HttpCode(204)
+  @UseGuards(CsrfGuard)
+  @CsrfMode('token')
+  @ApiOperation({ summary: 'Reorder every section in a guild' })
+  @ApiNoContentResponse()
+  @ApiBadRequestResponse()
+  @ApiUnauthorizedResponse()
+  @ApiForbiddenResponse()
+  @ApiNotFoundResponse()
+  async reorder(
+    @CurrentUser() user: User,
+    @Param('guildId', ParseUUIDPipe) guildId: string,
+    @Body() body: ReorderSectionsRequestDto,
+  ): Promise<void> {
+    await this.channels.reorderSections(user.id, guildId, body.sectionIds);
   }
 
   @Patch('sections/:id')
@@ -181,7 +207,9 @@ export class SectionsController {
   @HttpCode(204)
   @UseGuards(CsrfGuard)
   @CsrfMode('token')
-  @ApiOperation({ summary: 'Delete a section and leave its channels unsectioned' })
+  @ApiOperation({
+    summary: 'Delete a section and leave its channels unsectioned',
+  })
   @ApiNoContentResponse()
   @ApiUnauthorizedResponse()
   @ApiForbiddenResponse()
