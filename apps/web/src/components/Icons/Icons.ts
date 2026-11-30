@@ -5,4 +5,5 @@ export enum Icons {
   Search = 'search',
   UserWithPlus = 'user-with-plus',
   Microphone = 'microphone',
+  More = 'more',
 }
