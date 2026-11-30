@@ -1,8 +1,13 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, IsNull, Repository } from 'typeorm';
 import { GuildsService } from '../guilds/guilds.service';
-import { Permission } from '../guilds/permissions';
+import { Permission, hasPermission } from '../guilds/permissions';
 import { ChannelSection } from './channel-section.entity';
 import { Channel, ChannelType } from './channel.entity';
 
@@ -59,8 +64,18 @@ export class ChannelsService {
   async tree(
     userId: string,
     guildId: string,
-  ): Promise<{ sections: ChannelSection[]; channels: Channel[] }> {
-    await this.guilds.assertPermission(userId, guildId, Permission.VIEW_CHANNEL);
+  ): Promise<{
+    sections: ChannelSection[];
+    channels: Channel[];
+    canManage: boolean;
+  }> {
+    const granted = await this.guilds.permissionsFor(userId, guildId);
+    if (granted === null) {
+      throw new NotFoundException('Guild not found');
+    }
+    if (!hasPermission(granted, Permission.VIEW_CHANNEL)) {
+      throw new ForbiddenException('Missing permission');
+    }
     const [sections, channels] = await Promise.all([
       this.sections.find({
         where: { guildId },
@@ -71,7 +86,11 @@ export class ChannelsService {
         order: { position: 'ASC', id: 'ASC' },
       }),
     ]);
-    return { sections, channels };
+    return {
+      sections,
+      channels,
+      canManage: hasPermission(granted, Permission.MANAGE_CHANNELS),
+    };
   }
 
   async updateChannel(
@@ -94,7 +113,10 @@ export class ChannelsService {
     if (patch.gameTag !== undefined) {
       channel.gameTag = patch.gameTag;
     }
-    if (patch.sectionId !== undefined && patch.sectionId !== channel.sectionId) {
+    if (
+      patch.sectionId !== undefined &&
+      patch.sectionId !== channel.sectionId
+    ) {
       if (patch.sectionId !== null) {
         await this.requireSection(channel.guildId, patch.sectionId);
       }
@@ -152,6 +174,51 @@ export class ChannelsService {
         await manager.getRepository(Channel).save(ordered);
       }
       return { section, channels: ordered };
+    });
+  }
+
+  async reorderSections(
+    userId: string,
+    guildId: string,
+    sectionIds: string[],
+  ): Promise<void> {
+    await this.guilds.assertPermission(
+      userId,
+      guildId,
+      Permission.MANAGE_CHANNELS,
+    );
+    if (new Set(sectionIds).size !== sectionIds.length) {
+      throw new BadRequestException(
+        'Section order must list each section once',
+      );
+    }
+    await this.dataSource.transaction(async (manager) => {
+      const sections = await manager.getRepository(ChannelSection).find({
+        where: { guildId },
+      });
+      const known = new Set(sections.map((section) => section.id));
+      const matches =
+        sections.length === sectionIds.length &&
+        sectionIds.every((id) => known.has(id));
+      if (!matches) {
+        throw new BadRequestException(
+          'Section order must include every section once',
+        );
+      }
+      const byId = new Map(sections.map((section) => [section.id, section]));
+      const ordered = sectionIds.map((id, index) => {
+        const section = byId.get(id);
+        if (!section) {
+          throw new BadRequestException(
+            'Section order must include every section once',
+          );
+        }
+        section.position = index;
+        return section;
+      });
+      if (ordered.length > 0) {
+        await manager.getRepository(ChannelSection).save(ordered);
+      }
     });
   }
 
@@ -248,7 +315,9 @@ export class ChannelsService {
     sectionId: string | null,
     manager?: EntityManager,
   ): Promise<number> {
-    const repository = (manager ?? this.dataSource.manager).getRepository(Channel);
+    const repository = (manager ?? this.dataSource.manager).getRepository(
+      Channel,
+    );
     const row = await repository.findOne({
       where: { guildId, sectionId: sectionId === null ? IsNull() : sectionId },
       order: { position: 'DESC' },

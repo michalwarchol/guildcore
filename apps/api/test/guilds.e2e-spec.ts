@@ -124,6 +124,7 @@ describe('Guilds and channels (e2e)', () => {
       .get(`/api/v1/guilds/${guildId}/channels`)
       .set('Cookie', owner.cookies)
       .expect(200);
+    expect(tree.body.canManage).toBe(true);
     expect(tree.body.channels).toEqual([]);
     expect(tree.body.sections).toHaveLength(1);
     expect(
@@ -154,6 +155,102 @@ describe('Guilds and channels (e2e)', () => {
         (channel: { name: string }) => channel.name,
       ),
     ).toEqual(['general', 'raid']);
+  });
+
+  it('reorders sections for a manager and hides management from members', async () => {
+    const owner = await register('reorderowner');
+    const member = await register('reordermember');
+    const guildId = (
+      await request(server)
+        .post('/api/v1/guilds')
+        .set('Origin', origin)
+        .set('Cookie', owner.cookies)
+        .set('X-CSRF-Token', owner.csrf)
+        .send({ name: 'Order Guild' })
+        .expect(201)
+    ).body.id as string;
+
+    const invitation = await request(server)
+      .post(`/api/v1/guilds/${guildId}/invitations`)
+      .set('Origin', origin)
+      .set('Cookie', owner.cookies)
+      .set('X-CSRF-Token', owner.csrf)
+      .expect(201);
+    await request(server)
+      .post(`/api/v1/invitations/${invitation.body.token}/accept`)
+      .set('Origin', origin)
+      .set('Cookie', member.cookies)
+      .set('X-CSRF-Token', member.csrf)
+      .expect(200);
+
+    const alpha = await request(server)
+      .post(`/api/v1/guilds/${guildId}/sections`)
+      .set('Origin', origin)
+      .set('Cookie', owner.cookies)
+      .set('X-CSRF-Token', owner.csrf)
+      .send({ name: 'Alpha' })
+      .expect(201);
+    const beta = await request(server)
+      .post(`/api/v1/guilds/${guildId}/sections`)
+      .set('Origin', origin)
+      .set('Cookie', owner.cookies)
+      .set('X-CSRF-Token', owner.csrf)
+      .send({ name: 'Beta' })
+      .expect(201);
+
+    const memberTree = await request(server)
+      .get(`/api/v1/guilds/${guildId}/channels`)
+      .set('Cookie', member.cookies)
+      .expect(200);
+    expect(memberTree.body.canManage).toBe(false);
+
+    await request(server)
+      .patch(`/api/v1/guilds/${guildId}/sections/order`)
+      .set('Origin', origin)
+      .set('Cookie', member.cookies)
+      .set('X-CSRF-Token', member.csrf)
+      .send({ sectionIds: [beta.body.id, alpha.body.id] })
+      .expect(403);
+
+    await request(server)
+      .patch(`/api/v1/guilds/${guildId}/sections/order`)
+      .set('Origin', origin)
+      .set('Cookie', owner.cookies)
+      .set('X-CSRF-Token', owner.csrf)
+      .send({ sectionIds: [alpha.body.id] })
+      .expect(400);
+    await request(server)
+      .patch(`/api/v1/guilds/${guildId}/sections/order`)
+      .set('Origin', origin)
+      .set('Cookie', owner.cookies)
+      .set('X-CSRF-Token', owner.csrf)
+      .send({ sectionIds: [alpha.body.id, alpha.body.id] })
+      .expect(400);
+
+    await request(server)
+      .patch(`/api/v1/guilds/${guildId}/sections/order`)
+      .set('Origin', origin)
+      .set('Cookie', owner.cookies)
+      .set('X-CSRF-Token', owner.csrf)
+      .send({ sectionIds: [beta.body.id, alpha.body.id] })
+      .expect(204);
+
+    const reordered = await request(server)
+      .get(`/api/v1/guilds/${guildId}/channels`)
+      .set('Cookie', owner.cookies)
+      .expect(200);
+    expect(reordered.body.canManage).toBe(true);
+    expect(
+      reordered.body.sections.map(
+        (section: { name: string; position: number }) => ({
+          name: section.name,
+          position: section.position,
+        }),
+      ),
+    ).toEqual([
+      { name: 'Beta', position: 0 },
+      { name: 'Alpha', position: 1 },
+    ]);
   });
 
   it('rejects unauthenticated and invalid guild writes', async () => {

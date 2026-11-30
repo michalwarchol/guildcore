@@ -86,6 +86,14 @@ export class UpdateSectionRequestDto {
   name: string;
 }
 
+export class ReorderSectionsRequestDto {
+  @ApiProperty({ type: [String], format: 'uuid' })
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsUUID('4', { each: true })
+  sectionIds: string[];
+}
+
 export class ChannelResponseDto {
   @ApiProperty({ format: 'uuid' })
   id: string;
@@ -144,6 +152,9 @@ export class ChannelTreeResponseDto {
   @ApiProperty({ type: ChannelResponseDto, isArray: true })
   @Type(() => ChannelResponseDto)
   channels: ChannelResponseDto[];
+
+  @ApiProperty()
+  canManage: boolean;
 }
 
 export function toChannelResponse(channel: Channel): ChannelResponseDto {
