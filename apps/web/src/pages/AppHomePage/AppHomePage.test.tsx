@@ -71,6 +71,9 @@ describe('AppHomePage', () => {
         if (url.endsWith('/api/v1/guilds')) {
           return json([ashenKeep]);
         }
+        if (url.includes('/channels')) {
+          return json({ sections: [], channels: [], canManage: false });
+        }
         return json(user);
       }),
     );

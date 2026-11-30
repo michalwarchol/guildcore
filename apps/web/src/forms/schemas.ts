@@ -55,6 +55,17 @@ export const createGuildSchema = z.object({
   description: guildDescriptionSchema,
 });
 
+const sectionNameSchema = z
+  .string()
+  .trim()
+  .min(1, 'Enter a section name.')
+  .max(100, 'Section name must be 100 characters or fewer.');
+
+export const createSectionSchema = z.object({
+  name: sectionNameSchema,
+});
+
 export type LoginValues = z.infer<typeof loginSchema>;
 export type RegisterValues = z.infer<typeof registerSchema>;
 export type CreateGuildValues = z.infer<typeof createGuildSchema>;
+export type CreateSectionValues = z.infer<typeof createSectionSchema>;

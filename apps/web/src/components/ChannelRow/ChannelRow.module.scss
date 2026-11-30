@@ -1,0 +1,111 @@
+.draggable {
+  cursor: grab;
+}
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.channel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-8);
+  border: none;
+  border-radius: var(--radius-4);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--font-size-14);
+  text-align: left;
+  cursor: pointer;
+}
+
+.channel:hover,
+.channel:focus-visible {
+  color: var(--color-text);
+  background: rgb(255 255 255 / 4%);
+}
+
+.channel[aria-current='true'] {
+  background: var(--color-primary-muted);
+  color: var(--color-primary);
+}
+
+.channelName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menuButton {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  border: none;
+  border-radius: var(--radius-4);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.menuButton:hover,
+.menuButton:focus-visible,
+.menuButton[aria-expanded='true'] {
+  color: var(--color-text);
+  background: rgb(255 255 255 / 6%);
+}
+
+.menuButton:focus-visible,
+.menuItem:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.menu {
+  position: absolute;
+  z-index: 2;
+  top: 100%;
+  right: 0;
+  min-width: 180px;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-8);
+  background: var(--color-bg);
+}
+
+.menuItem,
+.submenu {
+  display: block;
+  width: 100%;
+  padding: var(--space-8);
+  border: none;
+  border-radius: var(--radius-4);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-14);
+  text-align: left;
+  cursor: pointer;
+}
+
+.menuItem:hover,
+.submenu:hover {
+  background: var(--color-primary-muted);
+}
+
+.menuItem:disabled {
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+.danger {
+  color: var(--color-danger);
+}
