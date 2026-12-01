@@ -90,6 +90,14 @@ function stubTree(tree: ChannelTree): void {
       ) {
         return new Response(null, { status: 204 });
       }
+      if (requestUrl(input).endsWith('/game-tags')) {
+        return Response.json([
+          { slug: 'cs2', name: 'Counter-Strike 2' },
+          { slug: 'dota2', name: 'Dota 2' },
+          { slug: 'leagueoflegends', name: 'League of Legends' },
+          { slug: 'battlefield6', name: 'Battlefield 6' },
+        ]);
+      }
       if (method === 'POST' || method === 'PATCH') {
         return Response.json(
           { id: 'created' },
@@ -155,6 +163,9 @@ describe('ChannelSidebar', () => {
     ).toBeInTheDocument();
     const create = screen.getByRole('button', { name: 'New channel' });
     fireEvent.click(create);
+    expect(
+      screen.getByRole('dialog', { name: 'New channel' }),
+    ).toBeInTheDocument();
     expect(calls.some((call) => call.method === 'POST')).toBe(false);
 
     fireEvent.click(screen.getByRole('button', { name: 'Actions for lobby' }));

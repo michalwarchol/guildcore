@@ -65,7 +65,25 @@ export const createSectionSchema = z.object({
   name: sectionNameSchema,
 });
 
+const channelNameSchema = z
+  .string()
+  .trim()
+  .min(1, 'Enter a channel name.')
+  .max(100, 'Channel name must be 100 characters or fewer.');
+
+export const createChannelSchema = z.object({
+  name: channelNameSchema,
+  type: z.enum(['text', 'voice']),
+  emoji: z
+    .string()
+    .trim()
+    .min(1, 'Choose an emoji.')
+    .max(32, 'Emoji must be 32 characters or fewer.'),
+  gameTag: z.string(),
+});
+
 export type LoginValues = z.infer<typeof loginSchema>;
 export type RegisterValues = z.infer<typeof registerSchema>;
 export type CreateGuildValues = z.infer<typeof createGuildSchema>;
 export type CreateSectionValues = z.infer<typeof createSectionSchema>;
+export type CreateChannelValues = z.infer<typeof createChannelSchema>;

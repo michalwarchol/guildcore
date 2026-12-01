@@ -7,6 +7,7 @@ import {
   type Channel,
 } from '../../api/channels';
 import { Button } from '../Button/Button';
+import { CreateChannelModal } from '../CreateChannelModal/CreateChannelModal';
 import { ChannelRow } from '../ChannelRow/ChannelRow';
 import { Dialog } from '../Dialog/Dialog';
 import { moveBefore } from './channel-order';
@@ -37,6 +38,7 @@ export function ChannelSidebar({
   const [moveOpen, setMoveOpen] = useState(false);
   const [pendingRemove, setPendingRemove] = useState<Channel | null>(null);
   const [creatingSection, setCreatingSection] = useState(false);
+  const [creatingChannel, setCreatingChannel] = useState(false);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -48,6 +50,7 @@ export function ChannelSidebar({
     setMoveOpen(false);
     setPendingRemove(null);
     setCreatingSection(false);
+    setCreatingChannel(false);
     setActionError(null);
   }, [guildId]);
 
@@ -285,7 +288,11 @@ export function ChannelSidebar({
               New section
             </Button>
           ) : null}
-          <Button type="button" variant="outline">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setCreatingChannel(true)}
+          >
             New channel
           </Button>
         </div>
@@ -294,6 +301,11 @@ export function ChannelSidebar({
         guildId={guildId}
         open={creatingSection}
         onClose={() => setCreatingSection(false)}
+      />
+      <CreateChannelModal
+        guildId={guildId}
+        open={creatingChannel}
+        onClose={() => setCreatingChannel(false)}
       />
       <Dialog
         open={pendingRemove !== null}

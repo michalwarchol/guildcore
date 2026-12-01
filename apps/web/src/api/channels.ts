@@ -71,6 +71,29 @@ export function useDeleteChannel(guildId: string) {
   });
 }
 
+export interface NewChannelInput {
+  name: string;
+  type: ChannelType;
+  emoji: string;
+  gameTag?: string;
+}
+
+export function useCreateChannel(guildId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: NewChannelInput) =>
+      request<Channel>(`/api/v1/guilds/${guildId}/channels`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: channelTreeQueryKey(guildId),
+      });
+    },
+  });
+}
+
 export function useCreateSection(guildId: string) {
   const queryClient = useQueryClient();
   return useMutation({
