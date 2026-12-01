@@ -6,6 +6,7 @@ import { validateEnv } from './config/validate-env';
 import { HealthController } from './health/health.controller';
 import { AuthModule } from './modules/auth/auth.module';
 import { ChannelsModule } from './modules/channels/channels.module';
+import { GameTagsModule } from './modules/game-tags/game-tags.module';
 import { GuildsModule } from './modules/guilds/guilds.module';
 import { UsersModule } from './modules/users/users.module';
 import { ImagesModule } from './storage/images.module';
@@ -37,6 +38,7 @@ import { createStorageOptions } from './storage/storage.config';
     AuthModule,
     UsersModule,
     GuildsModule,
+    GameTagsModule,
     ChannelsModule,
   ],
   controllers: [HealthController],

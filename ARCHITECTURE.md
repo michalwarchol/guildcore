@@ -240,7 +240,8 @@ All primary keys are UUIDs unless explicitly stated. Use `timestamptz` for times
 | `roles` | `id`, `guild_id`, `name`, `permissions`, `position`, `is_default` | Permissions are a bitset. `UNIQUE (id, guild_id)` supports cross-guild assignment checks |
 | `member_roles` | `guild_id`, `user_id`, `role_id` | Composite foreign keys to `guild_members` and `roles` so a role cannot cross guilds |
 | `channel_sections` | `id`, `guild_id`, `name`, `position` | Organizes channels. A section is not a channel and has no other fields |
-| `channels` | `id`, `guild_id`, `section_id NULL`, `name`, `type`, `emoji`, `game_tag NULL`, `position`, timestamps | Guild text/voice. `section_id` is null when the channel sits at the guild root |
+| `game_tags` | `slug`, `name`, `position` | Catalog of games a channel can name. Seeded with `cs2`, `dota2`, `leagueoflegends`, and `battlefield6` |
+| `channels` | `id`, `guild_id`, `section_id NULL`, `name`, `type`, `emoji`, `game_tag NULL`, `position`, timestamps | Guild text/voice. `section_id` is null when the channel sits at the guild root. `game_tag` references `game_tags.slug` |
 | `channel_members` | `channel_id`, `user_id`, `joined_at` | Later, for DM/group DM. Not created for guild channels |
 | `channel_permission_overrides` | `channel_id`, `subject_type`, `subject_id`, `allow`, `deny` | Later. Guild roles are enough for the current slice |
 | `guild_invitations` | `id`, `guild_id`, `created_by`, `token_hash`, `created_at`, `expires_at`, `revoked_at` | Multi-use for 24 hours. Store only the SHA-256 of the token. Any member can create one. The creator or an `ADMINISTRATOR` can revoke it |
@@ -386,6 +387,7 @@ Treat the event payloads as versioned public contracts. Prefer consistent names 
 | `PATCH` | `/api/v1/users/me` | Update own profile |
 | `POST` | `/api/v1/guilds` | Create guild |
 | `GET` | `/api/v1/guilds/:id` | Guild details |
+| `GET` | `/api/v1/game-tags` | List games that can be attached to a channel |
 | `POST` | `/api/v1/guilds/:id/channels` | Create guild channel |
 | `GET` | `/api/v1/channels/:id/messages?cursor=...&limit=...` | Message history |
 | `POST` | `/api/v1/channels/:id/messages` | Create message |
