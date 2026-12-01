@@ -653,20 +653,20 @@ PATCH  /api/v1/messages/:id
 DELETE /api/v1/messages/:id
 ```
 
-Example create payload:
+Example create payload. The body is a list of parts so later messages can add an image, attachment, or link preview beside the text. `kind` stays `user` until system events exist:
 
 ```json
 {
   "clientMessageId": "8f2ab5c5-d4a0-4d74-9f72-79b62a1a181e",
-  "content": "Anyone playing tonight?"
+  "parts": [{ "type": "text", "text": "Anyone playing tonight?" }]
 }
 ```
 
 Create flow:
 
 1. Authenticate the session.
-2. Verify channel type and `SEND_MESSAGES` permission.
-3. Validate nonempty content, length, and allowed formatting.
+2. Verify the channel is text and the caller has `SEND_MESSAGES`. Voice channels have no chat.
+3. Validate exactly one text part: 1–2000 characters, not whitespace-only. Store it as untrusted plain text.
 4. Insert the message in a database transaction. Enforce idempotency with `(author_id, client_message_id)`.
 5. Return the committed message and a stable identifier.
 6. Broadcast `message.created` to eligible sockets **after** commit.
@@ -686,7 +686,7 @@ ORDER BY created_at DESC, id DESC
 LIMIT $4;
 ```
 
-The request cursor must be validated and scoped to the channel. Its ordering fields should come from a previously returned message or signed/opaque cursor, not blindly trusted client input. Define response `nextCursor`, ordering direction, and whether soft-deleted rows appear as tombstones. Clamp page size (for example `1..100`).
+The request cursor must be validated and scoped to the channel. Its ordering fields should come from a previously returned message or an opaque cursor, not blindly trusted client input. History is newest first. `nextCursor` is null on the last page. Page size clamps to `1..100` (default 50). A deleted message stays in history as a tombstone: `deletedAt` is set and `parts` is empty, because the stored text is cleared.
 
 ### 9.3 Add Socket.IO as a **delivery channel**
 
@@ -704,14 +704,17 @@ A typed event contract might be:
 interface MessageCreatedEvent {
   id: string;
   channelId: string;
-  authorId: string;
+  author: { id: string; username: string; displayName: string; avatarUrl: string | null };
   clientMessageId: string | null;
-  content: string;
+  kind: 'user';
+  parts: Array<{ type: 'text'; text: string }>;
   createdAt: string;
+  editedAt: string | null;
+  deletedAt: string | null;
 }
 ```
 
-Use event names such as `message.created`, `message.updated`, `message.deleted`, `channel.typing`, and `user.presence_changed`. Put public schemas in `packages/contracts`, not TypeORM entities.
+Use event names such as `message.created`, `message.updated`, and `message.deleted`. Clients join `channel:{channelId}` only after the server checks `VIEW_CHANNEL`. The public message schema lives on the messages module until `packages/contracts` exists. Do not share TypeORM entities.
 
 ### 9.4 Reconnect and duplicate handling
 

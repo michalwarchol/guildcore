@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { GuildsService } from '../guilds/guilds.service';
@@ -12,6 +12,14 @@ export class ChannelAccessService {
     private readonly channels: Repository<Channel>,
     private readonly guilds: GuildsService,
   ) {}
+
+  async requireTextChannel(channelId: string): Promise<Channel> {
+    const channel = await this.channels.findOne({ where: { id: channelId } });
+    if (!channel || channel.type !== 'text') {
+      throw new NotFoundException('Channel not found');
+    }
+    return channel;
+  }
 
   canViewChannel(userId: string, channelId: string): Promise<boolean> {
     return this.allows(userId, channelId, Permission.VIEW_CHANNEL);

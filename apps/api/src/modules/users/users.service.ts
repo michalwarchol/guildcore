@@ -1,6 +1,6 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, QueryFailedError, Repository } from 'typeorm';
+import { EntityManager, In, QueryFailedError, Repository } from 'typeorm';
 import { StoredImages } from '../../storage/stored-images.service';
 import { User } from './user.entity';
 
@@ -25,6 +25,14 @@ export class UsersService {
 
   findById(id: string): Promise<User | null> {
     return this.users.findOne({ where: { id } });
+  }
+
+  findByIds(ids: string[]): Promise<User[]> {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) {
+      return Promise.resolve([]);
+    }
+    return this.users.find({ where: { id: In(unique) } });
   }
 
   findByEmail(email: string): Promise<User | null> {

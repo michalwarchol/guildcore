@@ -8,6 +8,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { ChannelsModule } from './modules/channels/channels.module';
 import { GameTagsModule } from './modules/game-tags/game-tags.module';
 import { GuildsModule } from './modules/guilds/guilds.module';
+import { MessagesModule } from './modules/messages/messages.module';
 import { UsersModule } from './modules/users/users.module';
 import { ImagesModule } from './storage/images.module';
 import { createStorageOptions } from './storage/storage.config';
@@ -40,6 +41,7 @@ import { createStorageOptions } from './storage/storage.config';
     GuildsModule,
     GameTagsModule,
     ChannelsModule,
+    MessagesModule,
   ],
   controllers: [HealthController],
 })
