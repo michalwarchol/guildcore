@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, IsNull, Repository } from 'typeorm';
+import { GameTagsService } from '../game-tags/game-tags.service';
 import { GuildsService } from '../guilds/guilds.service';
 import { Permission, hasPermission } from '../guilds/permissions';
 import { ChannelSection } from './channel-section.entity';
@@ -35,6 +36,7 @@ export class ChannelsService {
     @InjectRepository(ChannelSection)
     private readonly sections: Repository<ChannelSection>,
     private readonly guilds: GuildsService,
+    private readonly gameTags: GameTagsService,
   ) {}
 
   async createChannel(
@@ -47,6 +49,8 @@ export class ChannelsService {
       guildId,
       Permission.MANAGE_CHANNELS,
     );
+    const gameTag = input.gameTag ?? null;
+    await this.gameTags.assertKnown(gameTag);
     const position = await this.nextChannelPosition(guildId, null);
     return this.channels.save(
       this.channels.create({
@@ -55,7 +59,7 @@ export class ChannelsService {
         name: input.name,
         type: input.type,
         emoji: input.emoji,
-        gameTag: input.gameTag ?? null,
+        gameTag,
         position,
       }),
     );
@@ -111,6 +115,7 @@ export class ChannelsService {
       channel.emoji = patch.emoji;
     }
     if (patch.gameTag !== undefined) {
+      await this.gameTags.assertKnown(patch.gameTag);
       channel.gameTag = patch.gameTag;
     }
     if (

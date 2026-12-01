@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from '../auth/auth.module';
+import { GameTagsModule } from '../game-tags/game-tags.module';
 import { GuildsModule } from '../guilds/guilds.module';
 import { ChannelAccessService } from './channel-access.service';
 import { ChannelSection } from './channel-section.entity';
@@ -12,6 +13,7 @@ import { ChannelsService } from './channels.service';
   imports: [
     AuthModule,
     GuildsModule,
+    GameTagsModule,
     TypeOrmModule.forFeature([Channel, ChannelSection]),
   ],
   controllers: [ChannelsController, SectionsController],

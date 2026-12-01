@@ -36,6 +36,24 @@ describe('parseNestError', () => {
     );
   });
 
+  it('maps channel emoji, type, and game tag messages onto fields', () => {
+    const error = parseNestError(400, {
+      message: [
+        'emoji must be longer than or equal to 1 characters',
+        'type must be one of the following values: text, voice',
+        'gameTag must be a known game',
+      ],
+    });
+
+    expect(error.fieldErrors.emoji).toBe(
+      'emoji must be longer than or equal to 1 characters',
+    );
+    expect(error.fieldErrors.type).toBe(
+      'type must be one of the following values: text, voice',
+    );
+    expect(error.fieldErrors.gameTag).toBe('gameTag must be a known game');
+  });
+
   it('uses a form alert for 401, 409, and 429', () => {
     expect(
       parseNestError(401, { message: 'Invalid email or password' }),

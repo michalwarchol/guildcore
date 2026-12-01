@@ -5,6 +5,7 @@ import {
   useState,
   type KeyboardEvent,
   type ReactNode,
+  type Ref,
 } from 'react';
 import styles from './Select.module.scss';
 
@@ -21,6 +22,8 @@ type SelectProps = {
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
+  error?: string;
+  ref?: Ref<HTMLButtonElement>;
 };
 
 export function Select({
@@ -30,6 +33,8 @@ export function Select({
   value,
   onChange,
   disabled = false,
+  error,
+  ref,
 }: SelectProps): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -38,6 +43,7 @@ export function Select({
   const optionRefs = useRef<Array<HTMLLIElement | null>>([]);
   const wasOpen = useRef(false);
   const listId = useId();
+  const errorId = error ? `${id}-error` : undefined;
   const selectedIndex = Math.max(
     0,
     options.findIndex((option) => option.value === value),
@@ -149,66 +155,92 @@ export function Select({
 
   return (
     <div className={styles.root} ref={rootRef}>
-      <button
-        ref={triggerRef}
-        id={id}
-        type="button"
-        className={styles.trigger}
-        disabled={disabled}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={open ? listId : undefined}
-        aria-label={selected ? `${label}: ${selected.label}` : label}
-        onClick={() => {
-          if (open) {
-            closeList();
-          } else {
-            openList();
-          }
-        }}
-        onKeyDown={onTriggerKeyDown}
-      >
-        {selected?.icon ? (
-          <span className={styles.icon}>{selected.icon}</span>
-        ) : null}
-        <span className={styles.value}>{selected?.label}</span>
-        <Chevron />
-      </button>
-      {open ? (
-        <ul
-          id={listId}
-          role="listbox"
-          aria-labelledby={id}
-          className={styles.list}
-          tabIndex={-1}
-          onKeyDown={onListKeyDown}
+      <div className={styles.control}>
+        <button
+          ref={(node) => {
+            triggerRef.current = node;
+            assignRef(ref, node);
+          }}
+          id={id}
+          type="button"
+          className={[styles.trigger, error ? styles.invalid : '']
+            .filter(Boolean)
+            .join(' ')}
+          disabled={disabled}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-controls={open ? listId : undefined}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={errorId}
+          aria-label={selected ? `${label}: ${selected.label}` : label}
+          onClick={() => {
+            if (open) {
+              closeList();
+            } else {
+              openList();
+            }
+          }}
+          onKeyDown={onTriggerKeyDown}
         >
-          {options.map((option, index) => (
-            <li
-              key={option.value}
-              ref={(node) => {
-                optionRefs.current[index] = node;
-              }}
-              role="option"
-              aria-selected={option.value === value}
-              tabIndex={index === activeIndex ? 0 : -1}
-              className={styles.option}
-              onClick={() => {
-                choose(index);
-              }}
-            >
-              {option.icon ? (
-                <span className={styles.icon} aria-hidden="true">
-                  {option.icon}
-                </span>
-              ) : null}
-              <span>{option.label}</span>
-            </li>
-          ))}
-        </ul>
+          {selected?.icon ? (
+            <span className={styles.icon}>{selected.icon}</span>
+          ) : null}
+          <span className={styles.value}>{selected?.label}</span>
+          <Chevron />
+        </button>
+        {open ? (
+          <ul
+            id={listId}
+            role="listbox"
+            aria-labelledby={id}
+            className={styles.list}
+            tabIndex={-1}
+            onKeyDown={onListKeyDown}
+          >
+            {options.map((option, index) => (
+              <li
+                key={option.value}
+                ref={(node) => {
+                  optionRefs.current[index] = node;
+                }}
+                role="option"
+                aria-selected={option.value === value}
+                tabIndex={index === activeIndex ? 0 : -1}
+                className={styles.option}
+                onClick={() => {
+                  choose(index);
+                }}
+              >
+                {option.icon ? (
+                  <span className={styles.icon} aria-hidden="true">
+                    {option.icon}
+                  </span>
+                ) : null}
+                <span>{option.label}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+      {error ? (
+        <p className={styles.error} id={errorId}>
+          <span className={styles.marker} aria-hidden="true" />
+          {error}
+        </p>
       ) : null}
     </div>
   );
+}
+
+function assignRef(
+  ref: Ref<HTMLButtonElement> | undefined,
+  node: HTMLButtonElement | null,
+): void {
+  if (typeof ref === 'function') {
+    ref(node);
+  } else if (ref) {
+    ref.current = node;
+  }
 }
 
 function Chevron(): React.JSX.Element {

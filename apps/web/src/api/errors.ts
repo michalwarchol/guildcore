@@ -5,6 +5,9 @@ const FIELD_NAMES = [
   'password',
   'name',
   'description',
+  'emoji',
+  'type',
+  'gameTag',
 ] as const;
 
 export type FieldName = (typeof FIELD_NAMES)[number];

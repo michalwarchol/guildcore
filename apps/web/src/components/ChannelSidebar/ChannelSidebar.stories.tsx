@@ -6,6 +6,7 @@ import {
   type Channel,
   type ChannelTree,
 } from '../../api/channels';
+import { gameTagsQueryKey, type GameTag } from '../../api/game-tags';
 import { ChannelSidebar } from './ChannelSidebar';
 
 const guildId = 'guild-1';
@@ -31,6 +32,13 @@ function channel(
     updatedAt: '2026-01-01T00:00:00.000Z',
   };
 }
+
+const gameTags: GameTag[] = [
+  { slug: 'cs2', name: 'Counter-Strike 2' },
+  { slug: 'dota2', name: 'Dota 2' },
+  { slug: 'leagueoflegends', name: 'League of Legends' },
+  { slug: 'battlefield6', name: 'Battlefield 6' },
+];
 
 const managedTree: ChannelTree = {
   canManage: true,
@@ -62,6 +70,7 @@ function SeededSidebar({ tree }: { tree: ChannelTree }): React.JSX.Element {
       defaultOptions: { queries: { retry: false, staleTime: Infinity } },
     });
     queryClient.setQueryData(channelTreeQueryKey(guildId), tree);
+    queryClient.setQueryData(gameTagsQueryKey, gameTags);
     return queryClient;
   });
 

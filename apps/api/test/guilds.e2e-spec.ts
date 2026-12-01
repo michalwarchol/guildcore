@@ -97,7 +97,7 @@ describe('Guilds and channels (e2e)', () => {
         name: 'raid',
         type: 'voice',
         emoji: '🎧',
-        gameTag: 'wow',
+        gameTag: 'cs2',
       })
       .expect(201);
 
@@ -251,6 +251,59 @@ describe('Guilds and channels (e2e)', () => {
       { name: 'Beta', position: 0 },
       { name: 'Alpha', position: 1 },
     ]);
+  });
+
+  it('lists seeded game tags and rejects an unknown tag', async () => {
+    await request(server).get('/api/v1/game-tags').expect(401);
+
+    const owner = await register('gametags');
+    const tags = await request(server)
+      .get('/api/v1/game-tags')
+      .set('Cookie', owner.cookies)
+      .expect(200);
+    expect(tags.body).toEqual([
+      { slug: 'cs2', name: 'Counter-Strike 2' },
+      { slug: 'dota2', name: 'Dota 2' },
+      { slug: 'leagueoflegends', name: 'League of Legends' },
+      { slug: 'battlefield6', name: 'Battlefield 6' },
+    ]);
+
+    const guildId = (
+      await request(server)
+        .post('/api/v1/guilds')
+        .set('Origin', origin)
+        .set('Cookie', owner.cookies)
+        .set('X-CSRF-Token', owner.csrf)
+        .send({ name: 'Tagged Guild' })
+        .expect(201)
+    ).body.id as string;
+
+    const unknown = await request(server)
+      .post(`/api/v1/guilds/${guildId}/channels`)
+      .set('Origin', origin)
+      .set('Cookie', owner.cookies)
+      .set('X-CSRF-Token', owner.csrf)
+      .send({ name: 'raid', type: 'voice', emoji: '🎧', gameTag: 'wow' })
+      .expect(400);
+    expect(unknown.body.message).toBe('gameTag must be a known game');
+
+    const channel = await request(server)
+      .post(`/api/v1/guilds/${guildId}/channels`)
+      .set('Origin', origin)
+      .set('Cookie', owner.cookies)
+      .set('X-CSRF-Token', owner.csrf)
+      .send({ name: 'raid', type: 'voice', emoji: '🎧', gameTag: 'cs2' })
+      .expect(201);
+    expect(channel.body.gameTag).toBe('cs2');
+
+    const cleared = await request(server)
+      .patch(`/api/v1/channels/${channel.body.id}`)
+      .set('Origin', origin)
+      .set('Cookie', owner.cookies)
+      .set('X-CSRF-Token', owner.csrf)
+      .send({ gameTag: 'wow' })
+      .expect(400);
+    expect(cleared.body.message).toBe('gameTag must be a known game');
   });
 
   it('rejects unauthenticated and invalid guild writes', async () => {
