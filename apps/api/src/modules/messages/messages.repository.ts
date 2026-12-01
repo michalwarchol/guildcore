@@ -1,0 +1,99 @@
+import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { DataSource, QueryFailedError, Repository } from 'typeorm';
+import { MessageCursor } from './message-cursor';
+import { MESSAGE_KIND_USER, Message, MessagePart } from './message.entity';
+
+export interface NewMessage {
+  channelId: string;
+  authorId: string;
+  clientMessageId: string | null;
+  parts: MessagePart[];
+}
+
+export interface InsertedMessage {
+  message: Message;
+  created: boolean;
+}
+
+@Injectable()
+export class MessagesRepository {
+  constructor(
+    @InjectRepository(Message)
+    private readonly messages: Repository<Message>,
+    private readonly dataSource: DataSource,
+  ) {}
+
+  findById(id: string): Promise<Message | null> {
+    return this.messages.findOne({ where: { id } });
+  }
+
+  findByClientId(
+    authorId: string,
+    clientMessageId: string,
+  ): Promise<Message | null> {
+    return this.messages.findOne({ where: { authorId, clientMessageId } });
+  }
+
+  history(
+    channelId: string,
+    cursor: MessageCursor | null,
+    limit: number,
+  ): Promise<Message[]> {
+    const query = this.messages
+      .createQueryBuilder('message')
+      .where('message.channelId = :channelId', { channelId })
+      .orderBy('message.createdAt', 'DESC')
+      .addOrderBy('message.id', 'DESC')
+      .take(limit);
+    if (cursor) {
+      query.andWhere(
+        '(message.createdAt < :createdAt OR (message.createdAt = :createdAt AND message.id < :id))',
+        { createdAt: new Date(cursor.createdAt), id: cursor.id },
+      );
+    }
+    return query.getMany();
+  }
+
+  save(message: Message): Promise<Message> {
+    return this.messages.save(message);
+  }
+
+  async insert(input: NewMessage): Promise<InsertedMessage> {
+    try {
+      const message = await this.dataSource.transaction(async (manager) => {
+        const repository = manager.getRepository(Message);
+        return repository.save(
+          repository.create({
+            channelId: input.channelId,
+            authorId: input.authorId,
+            clientMessageId: input.clientMessageId,
+            kind: MESSAGE_KIND_USER,
+            parts: input.parts,
+            editedAt: null,
+            deletedAt: null,
+          }),
+        );
+      });
+      return { message, created: true };
+    } catch (error) {
+      if (input.clientMessageId && isUniqueViolation(error)) {
+        const existing = await this.findByClientId(
+          input.authorId,
+          input.clientMessageId,
+        );
+        if (existing) {
+          return { message: existing, created: false };
+        }
+      }
+      throw error;
+    }
+  }
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    error instanceof QueryFailedError &&
+    (error.driverError as { code?: string } | undefined)?.code === '23505'
+  );
+}

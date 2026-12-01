@@ -1,0 +1,248 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { StoredImages } from '../../storage/stored-images.service';
+import { ChannelAccessService } from '../channels/channel-access.service';
+import { Channel } from '../channels/channel.entity';
+import { Permission, hasPermission } from '../guilds/permissions';
+import { GuildsService } from '../guilds/guilds.service';
+import { UsersService } from '../users/users.service';
+import { MessageBroadcaster } from './message-broadcaster';
+import {
+  clampMessageLimit,
+  decodeMessageCursor,
+  encodeMessageCursor,
+} from './message-cursor';
+import {
+  MessagePageResponseDto,
+  MessageResponseDto,
+  toMessageResponse,
+} from './message.dto';
+import { Message } from './message.entity';
+import { assertTextParts } from './message-parts';
+import { MessagesRepository } from './messages.repository';
+
+export interface MessageWriteResult {
+  message: MessageResponseDto;
+  created: boolean;
+}
+
+@Injectable()
+export class MessagesService {
+  constructor(
+    private readonly access: ChannelAccessService,
+    private readonly guilds: GuildsService,
+    private readonly users: UsersService,
+    private readonly images: StoredImages,
+    private readonly messages: MessagesRepository,
+    private readonly broadcaster: MessageBroadcaster,
+  ) {}
+
+  async list(
+    userId: string,
+    channelId: string,
+    cursorRaw: string | undefined,
+    limitRaw: string | undefined,
+  ): Promise<MessagePageResponseDto> {
+    const channel = await this.access.requireTextChannel(channelId);
+    const granted = await this.permissions(
+      userId,
+      channel,
+      'Channel not found',
+    );
+    this.assertView(granted);
+    const limit = clampMessageLimit(limitRaw);
+    const cursor =
+      cursorRaw === undefined ? null : decodeMessageCursor(cursorRaw);
+    if (cursorRaw !== undefined && !cursor) {
+      throw new BadRequestException('Invalid cursor');
+    }
+    const rows = await this.messages.history(channel.id, cursor, limit + 1);
+    const page = rows.slice(0, limit);
+    const last = page.at(-1);
+    return {
+      messages: await this.responses(page),
+      nextCursor:
+        rows.length > limit && last
+          ? encodeMessageCursor(last.createdAt, last.id)
+          : null,
+    };
+  }
+
+  async create(
+    userId: string,
+    channelId: string,
+    input: { clientMessageId?: string; parts: unknown },
+  ): Promise<MessageWriteResult> {
+    const channel = await this.access.requireTextChannel(channelId);
+    const granted = await this.permissions(
+      userId,
+      channel,
+      'Channel not found',
+    );
+    this.assertView(granted);
+    const parts = assertTextParts(input.parts);
+    const clientMessageId = input.clientMessageId ?? null;
+    if (clientMessageId) {
+      const replay = await this.replay(userId, channel.id, clientMessageId);
+      if (replay) {
+        return replay;
+      }
+    }
+    if (!hasPermission(granted, Permission.SEND_MESSAGES)) {
+      throw new ForbiddenException('Missing permission');
+    }
+    const inserted = await this.messages.insert({
+      channelId: channel.id,
+      authorId: userId,
+      clientMessageId,
+      parts,
+    });
+    if (inserted.message.channelId !== channel.id) {
+      throw new ConflictException(
+        'clientMessageId was already used in another channel',
+      );
+    }
+    const [message] = await this.responses([inserted.message]);
+    if (inserted.created) {
+      this.broadcaster.created(message);
+    }
+    return { message, created: inserted.created };
+  }
+
+  async update(
+    userId: string,
+    messageId: string,
+    parts: unknown,
+  ): Promise<MessageResponseDto> {
+    const { message, granted } = await this.loadVisible(userId, messageId);
+    if (message.authorId !== userId) {
+      throw new ForbiddenException('Missing permission');
+    }
+    if (!hasPermission(granted, Permission.SEND_MESSAGES)) {
+      throw new ForbiddenException('Missing permission');
+    }
+    if (message.deletedAt) {
+      throw new ConflictException('Message is deleted');
+    }
+    message.parts = assertTextParts(parts);
+    message.editedAt = new Date();
+    const saved = await this.messages.save(message);
+    const [response] = await this.responses([saved]);
+    this.broadcaster.updated(response);
+    return response;
+  }
+
+  async remove(userId: string, messageId: string): Promise<void> {
+    const { message, granted } = await this.loadVisible(userId, messageId);
+    const isAuthor = message.authorId === userId;
+    const isAdmin = hasPermission(granted, Permission.ADMINISTRATOR);
+    if (!isAuthor && !isAdmin) {
+      throw new ForbiddenException('Missing permission');
+    }
+    if (message.deletedAt) {
+      return;
+    }
+    message.parts = [];
+    message.deletedAt = new Date();
+    const saved = await this.messages.save(message);
+    const [response] = await this.responses([saved]);
+    this.broadcaster.deleted(response);
+  }
+
+  async assertCanRead(userId: string, channelId: string): Promise<string> {
+    const channel = await this.access.requireTextChannel(channelId);
+    const granted = await this.permissions(
+      userId,
+      channel,
+      'Channel not found',
+    );
+    this.assertView(granted);
+    return channel.id;
+  }
+
+  private async replay(
+    userId: string,
+    channelId: string,
+    clientMessageId: string,
+  ): Promise<MessageWriteResult | null> {
+    const existing = await this.messages.findByClientId(
+      userId,
+      clientMessageId,
+    );
+    if (!existing) {
+      return null;
+    }
+    if (existing.channelId !== channelId) {
+      throw new ConflictException(
+        'clientMessageId was already used in another channel',
+      );
+    }
+    const [message] = await this.responses([existing]);
+    return { message, created: false };
+  }
+
+  private async loadVisible(
+    userId: string,
+    messageId: string,
+  ): Promise<{ message: Message; granted: number }> {
+    const message = await this.messages.findById(messageId);
+    if (!message) {
+      throw new NotFoundException('Message not found');
+    }
+    let channel: Channel;
+    try {
+      channel = await this.access.requireTextChannel(message.channelId);
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        throw new NotFoundException('Message not found');
+      }
+      throw error;
+    }
+    const granted = await this.permissions(
+      userId,
+      channel,
+      'Message not found',
+    );
+    this.assertView(granted);
+    return { message, granted };
+  }
+
+  private async permissions(
+    userId: string,
+    channel: Channel,
+    hidden: string,
+  ): Promise<number> {
+    const granted = await this.guilds.permissionsFor(userId, channel.guildId);
+    if (granted === null) {
+      throw new NotFoundException(hidden);
+    }
+    return granted;
+  }
+
+  private assertView(granted: number): void {
+    if (!hasPermission(granted, Permission.VIEW_CHANNEL)) {
+      throw new ForbiddenException('Missing permission');
+    }
+  }
+
+  private async responses(messages: Message[]): Promise<MessageResponseDto[]> {
+    const authors = await this.users.findByIds(
+      messages.map((message) => message.authorId),
+    );
+    const byId = new Map(authors.map((author) => [author.id, author]));
+    return Promise.all(
+      messages.map((message) => {
+        const author = byId.get(message.authorId);
+        if (!author) {
+          throw new NotFoundException('Message not found');
+        }
+        return toMessageResponse(message, author, this.images);
+      }),
+    );
+  }
+}
