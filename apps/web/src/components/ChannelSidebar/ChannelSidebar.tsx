@@ -1,22 +1,29 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type DragEvent } from 'react';
 import {
   useChannelTree,
   useDeleteChannel,
+  useDeleteSection,
   useMoveChannel,
   useReorderSections,
   type Channel,
+  type ChannelSection,
 } from '../../api/channels';
 import { Button } from '../Button/Button';
 import { CreateChannelModal } from '../CreateChannelModal/CreateChannelModal';
 import { ChannelRow } from '../ChannelRow/ChannelRow';
 import { Dialog } from '../Dialog/Dialog';
+import { Icon } from '../Icons/Icon';
+import { Icons } from '../Icons/Icons';
 import { moveBefore } from './channel-order';
 import {
   allowDrop,
   countChannels,
+  insertionFor,
   onSectionKey,
   readDrag,
   writeDrag,
+  type DragPayload,
+  type DropLine,
 } from './ChannelSidebar.utils';
 import { CreateSectionDialog } from './CreateSectionDialog';
 import styles from './ChannelSidebar.module.scss';
@@ -25,37 +32,49 @@ type ChannelSidebarProps = {
   guildId: string;
 };
 
+function InsertLine(): React.JSX.Element {
+  return <div className={styles.insertLine} aria-hidden="true" />;
+}
+
 export function ChannelSidebar({
   guildId,
 }: ChannelSidebarProps): React.JSX.Element {
   const treeQuery = useChannelTree(guildId);
   const moveChannel = useMoveChannel(guildId);
   const deleteChannel = useDeleteChannel(guildId);
+  const deleteSection = useDeleteSection(guildId);
   const reorderSections = useReorderSections(guildId);
   const tree = treeQuery.data;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [menuChannelId, setMenuChannelId] = useState<string | null>(null);
-  const [moveOpen, setMoveOpen] = useState(false);
+  const [menuSectionId, setMenuSectionId] = useState<string | null>(null);
   const [pendingRemove, setPendingRemove] = useState<Channel | null>(null);
+  const [pendingRemoveSection, setPendingRemoveSection] =
+    useState<ChannelSection | null>(null);
   const [creatingSection, setCreatingSection] = useState(false);
   const [creatingChannel, setCreatingChannel] = useState(false);
-  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const [drag, setDrag] = useState<DragPayload | null>(null);
+  const [dropLine, setDropLine] = useState<DropLine | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const removeTitleId = useId();
+  const removeSectionTitleId = useId();
 
   useEffect(() => {
     setSelectedId(null);
     setMenuChannelId(null);
-    setMoveOpen(false);
+    setMenuSectionId(null);
     setPendingRemove(null);
+    setPendingRemoveSection(null);
     setCreatingSection(false);
     setCreatingChannel(false);
+    setDrag(null);
+    setDropLine(null);
     setActionError(null);
   }, [guildId]);
 
   useEffect(() => {
-    if (!menuChannelId) {
+    if (!menuChannelId && !menuSectionId) {
       return;
     }
     function onPointerDown(event: PointerEvent): void {
@@ -63,12 +82,12 @@ export function ChannelSidebar({
         return;
       }
       setMenuChannelId(null);
-      setMoveOpen(false);
+      setMenuSectionId(null);
     }
     function onKeyDown(event: globalThis.KeyboardEvent): void {
       if (event.key === 'Escape') {
         setMenuChannelId(null);
-        setMoveOpen(false);
+        setMenuSectionId(null);
       }
     }
     document.addEventListener('pointerdown', onPointerDown);
@@ -77,7 +96,7 @@ export function ChannelSidebar({
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [menuChannelId]);
+  }, [menuChannelId, menuSectionId]);
 
   function fail(): void {
     setActionError('That change could not be saved.');
@@ -93,12 +112,29 @@ export function ChannelSidebar({
     reorderSections.mutate(sectionIds, { onError: fail });
   }
 
+  function beginDrag(event: DragEvent, payload: DragPayload): void {
+    setDrag(payload);
+    writeDrag(event, payload);
+  }
+
+  function clearDrag(): void {
+    setDrag(null);
+    setDropLine(null);
+  }
+
   const canManage = tree?.canManage ?? false;
   const channelTotal = tree ? countChannels(tree) : 0;
   const sectionIds = tree?.sections.map((section) => section.id) ?? [];
 
+  function showDropLine(event: DragEvent, hoverId: string): void {
+    if (!allowDrop(event, canManage)) {
+      return;
+    }
+    setDropLine(insertionFor(drag, hoverId, sectionIds));
+  }
+
   return (
-    <div className={styles.sidebar} onDragEnd={() => setDropTarget(null)}>
+    <div className={styles.sidebar} onDragEnd={clearDrag}>
       <nav className={styles.list} aria-label="Channels">
         {actionError ? (
           <p className={styles.alert} role="alert">
@@ -117,115 +153,143 @@ export function ChannelSidebar({
           <p className={styles.status}>No channels yet</p>
         ) : null}
         {tree?.sections.map((section) => (
-          <section
-            key={section.id}
-            className={[
-              styles.section,
-              dropTarget === section.id ? styles.dropTarget : '',
-            ]
-              .filter(Boolean)
-              .join(' ')}
-            aria-labelledby={`section-${section.id}`}
-            onDragOver={(event) =>
-              allowDrop(event, canManage, section.id, setDropTarget)
-            }
-            onDrop={(event) => {
-              setDropTarget(null);
-              const payload = readDrag(event);
-              if (!canManage || !payload) {
-                return;
-              }
-              if (payload.kind === 'section') {
-                const next = moveBefore(sectionIds, payload.id, section.id);
-                if (next) {
-                  reorder(next);
-                }
-                return;
-              }
-              if (payload.sectionId !== section.id) {
-                moveTo(payload.id, section.id);
-              }
-            }}
-          >
-            <h2
-              id={`section-${section.id}`}
-              className={[
-                styles.sectionHeader,
-                canManage ? styles.draggable : '',
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              draggable={canManage}
-              tabIndex={canManage ? 0 : undefined}
-              onDragStart={(event) =>
-                writeDrag(event, { kind: 'section', id: section.id })
-              }
-              onKeyDown={(event) => {
-                if (!canManage) {
+          <div key={section.id}>
+            {dropLine?.kind === 'section' &&
+            dropLine.id === section.id &&
+            dropLine.edge === 'before' ? (
+              <InsertLine />
+            ) : null}
+            <section
+              className={styles.section}
+              aria-labelledby={`section-${section.id}`}
+              onDragOver={(event) => showDropLine(event, section.id)}
+              onDrop={(event) => {
+                clearDrag();
+                const payload = readDrag(event);
+                if (!canManage || !payload) {
                   return;
                 }
-                onSectionKey(event, section.id, sectionIds, reorder);
+                if (payload.kind === 'section') {
+                  const next = moveBefore(sectionIds, payload.id, section.id);
+                  if (next) {
+                    reorder(next);
+                  }
+                  return;
+                }
+                if (payload.sectionId !== section.id) {
+                  moveTo(payload.id, section.id);
+                }
               }}
             >
-              {section.name}
-            </h2>
-            <ul className={styles.channels}>
-              {section.channels.map((channel) => (
-                <ChannelRow
-                  key={channel.id}
-                  channel={channel}
-                  tree={tree}
-                  canManage={canManage}
-                  selected={selectedId === channel.id}
-                  menuOpen={menuChannelId === channel.id}
-                  moveOpen={moveOpen && menuChannelId === channel.id}
-                  menuRef={menuChannelId === channel.id ? menuRef : undefined}
-                  onSelect={() => setSelectedId(channel.id)}
-                  onToggleMenu={() => {
-                    setMoveOpen(false);
-                    setMenuChannelId((current) =>
-                      current === channel.id ? null : channel.id,
-                    );
-                  }}
-                  onToggleMove={() => setMoveOpen((open) => !open)}
-                  onMove={(sectionId) => {
-                    setMenuChannelId(null);
-                    setMoveOpen(false);
-                    moveTo(channel.id, sectionId);
-                  }}
-                  onRemove={() => {
-                    setMenuChannelId(null);
-                    setMoveOpen(false);
-                    setPendingRemove(channel);
-                  }}
+              <div className={styles.sectionHeading}>
+                <h2
+                  id={`section-${section.id}`}
+                  className={[
+                    styles.sectionHeader,
+                    canManage ? styles.draggable : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  draggable={canManage}
+                  tabIndex={canManage ? 0 : undefined}
                   onDragStart={(event) =>
-                    writeDrag(event, {
-                      kind: 'channel',
-                      id: channel.id,
-                      sectionId: channel.sectionId,
-                    })
+                    beginDrag(event, { kind: 'section', id: section.id })
                   }
-                />
-              ))}
-            </ul>
-          </section>
+                  onKeyDown={(event) => {
+                    if (!canManage) {
+                      return;
+                    }
+                    onSectionKey(event, section.id, sectionIds, reorder);
+                  }}
+                >
+                  {section.name}
+                </h2>
+                {canManage ? (
+                  <div ref={menuSectionId === section.id ? menuRef : undefined}>
+                    <button
+                      type="button"
+                      className={styles.menuButton}
+                      aria-label={`Actions for ${section.name}`}
+                      aria-haspopup="menu"
+                      aria-expanded={menuSectionId === section.id}
+                      onClick={() => {
+                        setMenuChannelId(null);
+                        setMenuSectionId((current) =>
+                          current === section.id ? null : section.id,
+                        );
+                      }}
+                    >
+                      <Icon name={Icons.More} />
+                    </button>
+                    {menuSectionId === section.id ? (
+                      <div className={styles.menu} role="menu">
+                        <button
+                          type="button"
+                          className={[styles.menuItem, styles.danger].join(' ')}
+                          role="menuitem"
+                          onClick={() => {
+                            setMenuSectionId(null);
+                            setPendingRemoveSection(section);
+                          }}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+              <ul className={styles.channels}>
+                {section.channels.map((channel) => (
+                  <ChannelRow
+                    key={channel.id}
+                    channel={channel}
+                    canManage={canManage}
+                    selected={selectedId === channel.id}
+                    menuOpen={menuChannelId === channel.id}
+                    menuRef={menuChannelId === channel.id ? menuRef : undefined}
+                    onSelect={() => setSelectedId(channel.id)}
+                    onToggleMenu={() => {
+                      setMenuSectionId(null);
+                      setMenuChannelId((current) =>
+                        current === channel.id ? null : channel.id,
+                      );
+                    }}
+                    onRemove={() => {
+                      setMenuChannelId(null);
+                      setPendingRemove(channel);
+                    }}
+                    onDragStart={(event) =>
+                      beginDrag(event, {
+                        kind: 'channel',
+                        id: channel.id,
+                        sectionId: channel.sectionId,
+                      })
+                    }
+                  />
+                ))}
+                {dropLine?.kind === 'channels' &&
+                dropLine.sectionId === section.id ? (
+                  <li className={styles.insertLine} aria-hidden="true" />
+                ) : null}
+              </ul>
+            </section>
+            {dropLine?.kind === 'section' &&
+            dropLine.id === section.id &&
+            dropLine.edge === 'after' ? (
+              <InsertLine />
+            ) : null}
+          </div>
         ))}
         {tree &&
         (tree.channels.length > 0 ||
           (canManage && tree.sections.length > 0)) ? (
           <ul
-            className={[
-              styles.unsectioned,
-              dropTarget === 'root' ? styles.dropTarget : '',
-            ]
-              .filter(Boolean)
-              .join(' ')}
+            className={styles.unsectioned}
             aria-label="Channels without a section"
-            onDragOver={(event) =>
-              allowDrop(event, canManage, 'root', setDropTarget)
-            }
+            onDragOver={(event) => showDropLine(event, 'root')}
             onDrop={(event) => {
-              setDropTarget(null);
+              clearDrag();
               const payload = readDrag(event);
               if (
                 !canManage ||
@@ -241,32 +305,23 @@ export function ChannelSidebar({
               <ChannelRow
                 key={channel.id}
                 channel={channel}
-                tree={tree}
                 canManage={canManage}
                 selected={selectedId === channel.id}
                 menuOpen={menuChannelId === channel.id}
-                moveOpen={moveOpen && menuChannelId === channel.id}
                 menuRef={menuChannelId === channel.id ? menuRef : undefined}
                 onSelect={() => setSelectedId(channel.id)}
                 onToggleMenu={() => {
-                  setMoveOpen(false);
+                  setMenuSectionId(null);
                   setMenuChannelId((current) =>
                     current === channel.id ? null : channel.id,
                   );
                 }}
-                onToggleMove={() => setMoveOpen((open) => !open)}
-                onMove={(sectionId) => {
-                  setMenuChannelId(null);
-                  setMoveOpen(false);
-                  moveTo(channel.id, sectionId);
-                }}
                 onRemove={() => {
                   setMenuChannelId(null);
-                  setMoveOpen(false);
                   setPendingRemove(channel);
                 }}
                 onDragStart={(event) =>
-                  writeDrag(event, {
+                  beginDrag(event, {
                     kind: 'channel',
                     id: channel.id,
                     sectionId: channel.sectionId,
@@ -274,6 +329,9 @@ export function ChannelSidebar({
                 }
               />
             ))}
+            {dropLine?.kind === 'channels' && dropLine.sectionId === null ? (
+              <li className={styles.insertLine} aria-hidden="true" />
+            ) : null}
           </ul>
         ) : null}
       </nav>
@@ -345,6 +403,42 @@ export function ChannelSidebar({
             }}
           >
             Remove channel
+          </Button>
+        </div>
+      </Dialog>
+      <Dialog
+        open={pendingRemoveSection !== null}
+        onClose={() => setPendingRemoveSection(null)}
+        title="Remove section"
+        titleId={removeSectionTitleId}
+      >
+        <p className={styles.confirm}>
+          Remove {pendingRemoveSection?.name}? Channels in this section will
+          stay in the server, outside any section.
+        </p>
+        <div className={styles.confirmActions}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setPendingRemoveSection(null)}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            disabled={deleteSection.isPending}
+            onClick={() => {
+              if (!pendingRemoveSection) {
+                return;
+              }
+              setActionError(null);
+              deleteSection.mutate(pendingRemoveSection.id, {
+                onSuccess: () => setPendingRemoveSection(null),
+                onError: fail,
+              });
+            }}
+          >
+            Remove section
           </Button>
         </div>
       </Dialog>

@@ -1,11 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { Channel, ChannelTree } from '../../api/channels';
+import type { Channel } from '../../api/channels';
 import { ChannelRow } from './ChannelRow';
+import styles from './ChannelRow.module.scss';
 
 const guildId = 'guild-1';
 const raidsId = '11111111-1111-4111-8111-111111111111';
-const tacticsId = '22222222-2222-4222-8222-222222222222';
 
 function channel(
   id: string,
@@ -19,34 +19,13 @@ function channel(
     sectionId,
     name,
     type,
-    emoji: 'x',
+    emoji: '⚔️',
     gameTag: null,
     position: 0,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
   };
 }
-
-const tree: ChannelTree = {
-  canManage: true,
-  sections: [
-    {
-      id: raidsId,
-      guildId,
-      name: 'Raids',
-      position: 0,
-      channels: [],
-    },
-    {
-      id: tacticsId,
-      guildId,
-      name: 'Tactics',
-      position: 1,
-      channels: [],
-    },
-  ],
-  channels: [],
-};
 
 const general = channel('channel-general', 'general', 'text', raidsId);
 const voice = channel('channel-voice', 'raid-voice', 'voice', raidsId);
@@ -58,15 +37,11 @@ function renderRow(
     <ul>
       <ChannelRow
         channel={general}
-        tree={tree}
         canManage
         selected={false}
         menuOpen={false}
-        moveOpen={false}
         onSelect={vi.fn()}
         onToggleMenu={vi.fn()}
-        onToggleMove={vi.fn()}
-        onMove={vi.fn()}
         onRemove={vi.fn()}
         onDragStart={vi.fn()}
         {...props}
@@ -76,42 +51,46 @@ function renderRow(
 }
 
 describe('ChannelRow', () => {
-  it('uses a hash for text and a microphone for voice', () => {
+  it('shows the channel emoji beside the type icon', () => {
     const { rerender } = render(
       <ul>
         <ChannelRow
           channel={general}
-          tree={tree}
           canManage={false}
           selected={false}
           menuOpen={false}
-          moveOpen={false}
           onSelect={vi.fn()}
           onToggleMenu={vi.fn()}
-          onToggleMove={vi.fn()}
-          onMove={vi.fn()}
           onRemove={vi.fn()}
           onDragStart={vi.fn()}
         />
       </ul>,
     );
     const text = screen.getByRole('button', { name: 'general, text channel' });
+    const emoji = text.querySelector(`.${styles.emoji}`);
+    const icon = text.querySelector('svg');
     expect(text.querySelector('rect')).toBeNull();
     expect(text.querySelector('path')?.getAttribute('d')).toContain('M9 4');
+    expect(emoji).toHaveTextContent('⚔️');
+    expect(emoji).toHaveAttribute('aria-hidden', 'true');
+    expect(icon).not.toBeNull();
+    expect(emoji).not.toBeNull();
+    if (!icon || !emoji) {
+      return;
+    }
+    expect(
+      icon.compareDocumentPosition(emoji) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
 
     rerender(
       <ul>
         <ChannelRow
           channel={voice}
-          tree={tree}
           canManage={false}
           selected
           menuOpen={false}
-          moveOpen={false}
           onSelect={vi.fn()}
           onToggleMenu={vi.fn()}
-          onToggleMove={vi.fn()}
-          onMove={vi.fn()}
           onRemove={vi.fn()}
           onDragStart={vi.fn()}
         />
@@ -122,6 +101,7 @@ describe('ChannelRow', () => {
     });
     expect(voiceButton.querySelector('rect')).not.toBeNull();
     expect(voiceButton).toHaveAttribute('aria-current', 'true');
+    expect(voiceButton).toHaveTextContent('⚔️');
   });
 
   it('hides actions when the member cannot manage channels', () => {
@@ -131,35 +111,15 @@ describe('ChannelRow', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('lists other sections and No section from the move menu', () => {
-    const onToggleMove = vi.fn();
-    const onMove = vi.fn();
+  it('removes the channel from its menu', () => {
     const onRemove = vi.fn();
-    renderRow({
-      menuOpen: true,
-      moveOpen: true,
-      onToggleMove,
-      onMove,
-      onRemove,
-    });
+    renderRow({ menuOpen: true, onRemove });
 
     expect(
-      screen.getByRole('menuitem', { name: 'Move to a section' }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('menuitem', { name: 'Tactics' }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('menuitem', { name: 'Raids' }),
+      screen.queryByRole('menuitem', { name: 'Move to a section' }),
     ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('menuitem', { name: 'No section' }));
-    expect(onMove).toHaveBeenCalledWith(null);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }));
     expect(onRemove).toHaveBeenCalledOnce();
-    fireEvent.click(
-      screen.getByRole('menuitem', { name: 'Move to a section' }),
-    );
-    expect(onToggleMove).toHaveBeenCalledOnce();
   });
 
   it('does not start a channel drag from the actions button', () => {

@@ -71,6 +71,19 @@ export function useDeleteChannel(guildId: string) {
   });
 }
 
+export function useDeleteSection(guildId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (sectionId: string) =>
+      request<void>(`/api/v1/sections/${sectionId}`, { method: 'DELETE' }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: channelTreeQueryKey(guildId),
+      });
+    },
+  });
+}
+
 export interface NewChannelInput {
   name: string;
   type: ChannelType;

@@ -1,25 +1,16 @@
 import type { DragEvent, KeyboardEvent } from 'react';
-import type { Channel, ChannelTree } from '../../api/channels';
+import type { ChannelTree } from '../../api/channels';
 import { moveBefore } from './channel-order';
 
 const DRAG_MIME = 'application/x-guildcore-dnd';
 
-type DragPayload =
+export type DragPayload =
   | { kind: 'channel'; id: string; sectionId: string | null }
   | { kind: 'section'; id: string };
 
-export function moveTargets(
-  channel: Channel,
-  tree: ChannelTree,
-): Array<{ id: string | null; label: string }> {
-  const targets: Array<{ id: string | null; label: string }> = tree.sections
-    .filter((section) => section.id !== channel.sectionId)
-    .map((section) => ({ id: section.id, label: section.name }));
-  if (channel.sectionId !== null) {
-    targets.push({ id: null, label: 'No section' });
-  }
-  return targets;
-}
+export type DropLine =
+  | { kind: 'section'; id: string; edge: 'before' | 'after' }
+  | { kind: 'channels'; sectionId: string | null };
 
 export function countChannels(tree: ChannelTree): number {
   return (
@@ -28,18 +19,44 @@ export function countChannels(tree: ChannelTree): number {
   );
 }
 
-export function allowDrop(
-  event: DragEvent,
-  canManage: boolean,
-  target: string,
-  setDropTarget: (target: string) => void,
-): void {
+export function insertionFor(
+  drag: DragPayload | null,
+  hoverId: string,
+  sectionIds: string[],
+): DropLine | null {
+  if (!drag) {
+    return null;
+  }
+  if (drag.kind === 'section') {
+    if (hoverId === 'root') {
+      return null;
+    }
+    const next = moveBefore(sectionIds, drag.id, hoverId);
+    if (!next) {
+      return null;
+    }
+    const sourceIndex = next.indexOf(drag.id);
+    const targetIndex = next.indexOf(hoverId);
+    return {
+      kind: 'section',
+      id: hoverId,
+      edge: sourceIndex < targetIndex ? 'before' : 'after',
+    };
+  }
+  const sectionId = hoverId === 'root' ? null : hoverId;
+  if (drag.sectionId === sectionId) {
+    return null;
+  }
+  return { kind: 'channels', sectionId };
+}
+
+export function allowDrop(event: DragEvent, canManage: boolean): boolean {
   if (!canManage) {
-    return;
+    return false;
   }
   event.preventDefault();
   event.dataTransfer.dropEffect = 'move';
-  setDropTarget(target);
+  return true;
 }
 
 export function writeDrag(event: DragEvent, payload: DragPayload): void {

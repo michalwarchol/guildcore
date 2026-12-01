@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Channel, ChannelTree } from '../../api/channels';
 import { ChannelSidebar } from './ChannelSidebar';
+import styles from './ChannelSidebar.module.scss';
 
 const guildId = 'guild-1';
 const raidsId = '11111111-1111-4111-8111-111111111111';
@@ -20,7 +21,7 @@ function channel(
     sectionId,
     name,
     type,
-    emoji: 'x',
+    emoji: '⚔️',
     gameTag: null,
     position: 0,
     createdAt: '2026-01-01T00:00:00.000Z',
@@ -168,11 +169,16 @@ describe('ChannelSidebar', () => {
     ).toBeInTheDocument();
     expect(calls.some((call) => call.method === 'POST')).toBe(false);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Actions for lobby' }));
-    fireEvent.click(
-      screen.getByRole('menuitem', { name: 'Move to a section' }),
-    );
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Raids' }));
+    const transfer = dataTransfer();
+    const lobby = screen.getByRole('button', { name: 'lobby, text channel' });
+    const raids = screen.getByRole('heading', { name: 'Raids' });
+    fireEvent.dragStart(lobby, { dataTransfer: transfer });
+    fireEvent.dragOver(raids, { dataTransfer: transfer });
+    expect(document.querySelector(`.${styles.insertLine}`)).toBeInTheDocument();
+    expect(
+      document.querySelector(`.${styles.dropTarget}`),
+    ).not.toBeInTheDocument();
+    fireEvent.drop(raids, { dataTransfer: transfer });
 
     await waitFor(() => {
       expect(
@@ -184,13 +190,16 @@ describe('ChannelSidebar', () => {
       ).toBe(JSON.stringify({ sectionId: raidsId }));
     });
 
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Actions for general' }),
-    );
-    fireEvent.click(
-      screen.getByRole('menuitem', { name: 'Move to a section' }),
-    );
-    fireEvent.click(screen.getByRole('menuitem', { name: 'No section' }));
+    const general = screen.getByRole('button', {
+      name: 'general, text channel',
+    });
+    const unsectioned = screen.getByRole('list', {
+      name: 'Channels without a section',
+    });
+    const outTransfer = dataTransfer();
+    fireEvent.dragStart(general, { dataTransfer: outTransfer });
+    fireEvent.dragOver(unsectioned, { dataTransfer: outTransfer });
+    fireEvent.drop(unsectioned, { dataTransfer: outTransfer });
     await waitFor(() => {
       expect(
         calls.find(
@@ -236,6 +245,48 @@ describe('ChannelSidebar', () => {
     });
   });
 
+  it('removes a section and keeps the confirm copy about its channels', async () => {
+    renderSidebar();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Actions for Raids' }),
+    );
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }));
+    expect(
+      screen.getByText(
+        'Remove Raids? Channels in this section will stay in the server, outside any section.',
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove section' }));
+    await waitFor(() => {
+      expect(
+        calls.some(
+          (call) =>
+            call.method === 'DELETE' &&
+            call.url.endsWith(`/sections/${raidsId}`),
+        ),
+      ).toBe(true);
+    });
+  });
+
+  it('draws an insertion line after a section when that section is dragged downward', async () => {
+    renderSidebar();
+    const raids = await screen.findByRole('heading', { name: 'Raids' });
+    const tactics = screen.getByRole('heading', { name: 'Tactics' });
+    const transfer = dataTransfer();
+    fireEvent.dragStart(raids, { dataTransfer: transfer });
+    fireEvent.dragOver(tactics, { dataTransfer: transfer });
+
+    const line = document.querySelector(`.${styles.insertLine}`);
+    expect(line).toBeInTheDocument();
+    expect(
+      tactics.compareDocumentPosition(line as Node) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      document.querySelector(`.${styles.dropTarget}`),
+    ).not.toBeInTheDocument();
+  });
+
   it('hides management controls from members', async () => {
     stubTree({ ...managedTree, canManage: false });
     renderSidebar();
@@ -245,6 +296,9 @@ describe('ChannelSidebar', () => {
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Actions for general' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Actions for Raids' }),
     ).not.toBeInTheDocument();
   });
 

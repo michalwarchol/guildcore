@@ -1,42 +1,32 @@
 import type { DragEvent, Ref } from 'react';
-import type { Channel, ChannelTree } from '../../api/channels';
-import { moveTargets } from '../ChannelSidebar/ChannelSidebar.utils';
+import type { Channel } from '../../api/channels';
 import { Icon } from '../Icons/Icon';
 import { Icons } from '../Icons/Icons';
 import styles from './ChannelRow.module.scss';
 
 export type ChannelRowProps = {
   channel: Channel;
-  tree: ChannelTree;
   canManage: boolean;
   selected: boolean;
   menuOpen: boolean;
-  moveOpen: boolean;
   menuRef?: Ref<HTMLDivElement>;
   onSelect: () => void;
   onToggleMenu: () => void;
-  onToggleMove: () => void;
-  onMove: (sectionId: string | null) => void;
   onRemove: () => void;
   onDragStart: (event: DragEvent<HTMLLIElement>) => void;
 };
 
 export function ChannelRow({
   channel,
-  tree,
   canManage,
   selected,
   menuOpen,
-  moveOpen,
   menuRef,
   onSelect,
   onToggleMenu,
-  onToggleMove,
-  onMove,
   onRemove,
   onDragStart,
 }: ChannelRowProps): React.JSX.Element {
-  const targets = moveTargets(channel, tree);
   return (
     <li
       className={[styles.row, canManage ? styles.draggable : '']
@@ -62,6 +52,9 @@ export function ChannelRow({
         onClick={onSelect}
       >
         <Icon name={channel.type === 'voice' ? Icons.Microphone : Icons.Hash} />
+        <span className={styles.emoji} aria-hidden="true">
+          {channel.emoji}
+        </span>
         <span className={styles.channelName}>{channel.name}</span>
       </button>
       {canManage ? (
@@ -78,31 +71,6 @@ export function ChannelRow({
           </button>
           {menuOpen ? (
             <div className={styles.menu} role="menu">
-              <button
-                type="button"
-                className={styles.menuItem}
-                role="menuitem"
-                aria-expanded={moveOpen}
-                disabled={targets.length === 0}
-                onClick={onToggleMove}
-              >
-                Move to a section
-              </button>
-              {moveOpen ? (
-                <div role="group" aria-label="Sections">
-                  {targets.map((target) => (
-                    <button
-                      key={target.id ?? 'none'}
-                      type="button"
-                      className={styles.submenu}
-                      role="menuitem"
-                      onClick={() => onMove(target.id)}
-                    >
-                      {target.label}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
               <button
                 type="button"
                 className={[styles.menuItem, styles.danger].join(' ')}

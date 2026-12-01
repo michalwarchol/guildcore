@@ -37,6 +37,12 @@
   color: var(--color-primary);
 }
 
+.emoji {
+  flex: none;
+  font-size: var(--font-size-16);
+  line-height: 1;
+}
+
 .channelName {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -81,8 +87,7 @@
   background: var(--color-bg);
 }
 
-.menuItem,
-.submenu {
+.menuItem {
   display: block;
   width: 100%;
   padding: var(--space-8);
@@ -96,8 +101,7 @@
   cursor: pointer;
 }
 
-.menuItem:hover,
-.submenu:hover {
+.menuItem:hover {
   background: var(--color-primary-muted);
 }
 
