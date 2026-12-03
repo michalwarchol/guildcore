@@ -4,6 +4,18 @@ import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppHomePage } from './AppHomePage';
 
+vi.mock('../../realtime/messages-socket', () => ({
+  retainMessagesSocket: () => ({
+    connected: false,
+    connect: vi.fn(),
+    disconnect: vi.fn(),
+    emit: vi.fn(),
+    on: vi.fn(),
+    off: vi.fn(),
+  }),
+  releaseMessagesSocket: vi.fn(),
+}));
+
 const user = {
   id: 'user-1',
   username: 'rowan',
@@ -71,8 +83,40 @@ describe('AppHomePage', () => {
         if (url.endsWith('/api/v1/guilds')) {
           return json([ashenKeep]);
         }
+        if (url.includes('/messages')) {
+          return json({ messages: [], nextCursor: null });
+        }
         if (url.includes('/channels')) {
-          return json({ sections: [], channels: [], canManage: false });
+          return json({
+            sections: [],
+            channels: [
+              {
+                id: 'channel-general',
+                guildId: ashenKeep.id,
+                sectionId: null,
+                name: 'general',
+                type: 'text',
+                emoji: '⚔️',
+                gameTag: null,
+                position: 0,
+                createdAt: ashenKeep.createdAt,
+                updatedAt: ashenKeep.updatedAt,
+              },
+              {
+                id: 'channel-voice',
+                guildId: ashenKeep.id,
+                sectionId: null,
+                name: 'raid-voice',
+                type: 'voice',
+                emoji: '🎙️',
+                gameTag: null,
+                position: 1,
+                createdAt: ashenKeep.createdAt,
+                updatedAt: ashenKeep.updatedAt,
+              },
+            ],
+            canManage: false,
+          });
         }
         return json(user);
       }),
@@ -114,5 +158,33 @@ describe('AppHomePage', () => {
     if (dialog instanceof HTMLDialogElement) {
       expect(dialog.open).toBe(false);
     }
+  });
+
+  it('opens text chat for the selected channel', async () => {
+    renderPage();
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'general, text channel' }),
+    );
+
+    expect(
+      await screen.findByRole('region', { name: 'general chat' }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Message #general')).toBeInTheDocument();
+  });
+
+  it('tells the member when a voice channel has no chat', async () => {
+    renderPage();
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'raid-voice, voice channel' }),
+    );
+
+    expect(
+      await screen.findByText('Voice channels have no chat.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText('Message #raid-voice'),
+    ).not.toBeInTheDocument();
   });
 });

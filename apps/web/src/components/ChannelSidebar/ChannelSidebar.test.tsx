@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Channel, ChannelTree } from '../../api/channels';
 import { ChannelSidebar } from './ChannelSidebar';
@@ -55,13 +56,26 @@ const managedTree: ChannelTree = {
 
 const calls: Array<{ url: string; method: string; body: string | null }> = [];
 
+function SidebarHarness(): React.JSX.Element {
+  const [selectedChannelId, setSelectedChannelId] = useState<string | null>(
+    null,
+  );
+  return (
+    <ChannelSidebar
+      guildId={guildId}
+      selectedChannelId={selectedChannelId}
+      onSelectChannel={setSelectedChannelId}
+    />
+  );
+}
+
 function renderSidebar(): void {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   render(
     <QueryClientProvider client={queryClient}>
-      <ChannelSidebar guildId={guildId} />
+      <SidebarHarness />
     </QueryClientProvider>,
   );
 }
@@ -127,6 +141,17 @@ function dataTransfer(): DataTransfer {
 describe('ChannelSidebar', () => {
   beforeEach(() => {
     stubTree(managedTree);
+  });
+
+  it('marks the chosen channel as current', async () => {
+    renderSidebar();
+    const general = await screen.findByRole('button', {
+      name: 'general, text channel',
+    });
+
+    fireEvent.click(general);
+
+    expect(general).toHaveAttribute('aria-current', 'true');
   });
 
   it('lists sections before unsectioned channels, with type icons', async () => {
