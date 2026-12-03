@@ -34,6 +34,22 @@ export function channelTreeQueryKey(guildId: string): readonly string[] {
   return ['guilds', guildId, 'channels'];
 }
 
+export function findChannel(
+  tree: ChannelTree | undefined,
+  channelId: string | null,
+): Channel | null {
+  if (!tree || !channelId) {
+    return null;
+  }
+  for (const section of tree.sections) {
+    const match = section.channels.find((channel) => channel.id === channelId);
+    if (match) {
+      return match;
+    }
+  }
+  return tree.channels.find((channel) => channel.id === channelId) ?? null;
+}
+
 export function useChannelTree(guildId: string) {
   return useQuery({
     queryKey: channelTreeQueryKey(guildId),

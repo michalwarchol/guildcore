@@ -30,6 +30,8 @@ import styles from './ChannelSidebar.module.scss';
 
 type ChannelSidebarProps = {
   guildId: string;
+  selectedChannelId: string | null;
+  onSelectChannel: (channelId: string | null) => void;
 };
 
 function InsertLine(): React.JSX.Element {
@@ -38,6 +40,8 @@ function InsertLine(): React.JSX.Element {
 
 export function ChannelSidebar({
   guildId,
+  selectedChannelId,
+  onSelectChannel,
 }: ChannelSidebarProps): React.JSX.Element {
   const treeQuery = useChannelTree(guildId);
   const moveChannel = useMoveChannel(guildId);
@@ -45,7 +49,6 @@ export function ChannelSidebar({
   const deleteSection = useDeleteSection(guildId);
   const reorderSections = useReorderSections(guildId);
   const tree = treeQuery.data;
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [menuChannelId, setMenuChannelId] = useState<string | null>(null);
   const [menuSectionId, setMenuSectionId] = useState<string | null>(null);
   const [pendingRemove, setPendingRemove] = useState<Channel | null>(null);
@@ -61,7 +64,6 @@ export function ChannelSidebar({
   const removeSectionTitleId = useId();
 
   useEffect(() => {
-    setSelectedId(null);
     setMenuChannelId(null);
     setMenuSectionId(null);
     setPendingRemove(null);
@@ -245,10 +247,10 @@ export function ChannelSidebar({
                     key={channel.id}
                     channel={channel}
                     canManage={canManage}
-                    selected={selectedId === channel.id}
+                    selected={selectedChannelId === channel.id}
                     menuOpen={menuChannelId === channel.id}
                     menuRef={menuChannelId === channel.id ? menuRef : undefined}
-                    onSelect={() => setSelectedId(channel.id)}
+                    onSelect={() => onSelectChannel(channel.id)}
                     onToggleMenu={() => {
                       setMenuSectionId(null);
                       setMenuChannelId((current) =>
@@ -306,10 +308,10 @@ export function ChannelSidebar({
                 key={channel.id}
                 channel={channel}
                 canManage={canManage}
-                selected={selectedId === channel.id}
+                selected={selectedChannelId === channel.id}
                 menuOpen={menuChannelId === channel.id}
                 menuRef={menuChannelId === channel.id ? menuRef : undefined}
-                onSelect={() => setSelectedId(channel.id)}
+                onSelect={() => onSelectChannel(channel.id)}
                 onToggleMenu={() => {
                   setMenuSectionId(null);
                   setMenuChannelId((current) =>
@@ -394,8 +396,8 @@ export function ChannelSidebar({
               deleteChannel.mutate(channelId, {
                 onSuccess: () => {
                   setPendingRemove(null);
-                  if (selectedId === channelId) {
-                    setSelectedId(null);
+                  if (selectedChannelId === channelId) {
+                    onSelectChannel(null);
                   }
                 },
                 onError: fail,

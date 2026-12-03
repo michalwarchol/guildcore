@@ -1,0 +1,191 @@
+import type { InfiniteData } from '@tanstack/react-query';
+import type { Message, MessageAuthor, MessagePage } from './messages';
+
+export type MessageHistory = InfiniteData<MessagePage, string | undefined>;
+
+export function emptyHistory(): MessageHistory {
+  return {
+    pages: [{ messages: [], nextCursor: null }],
+    pageParams: [undefined],
+  };
+}
+
+export function optimisticMessage(
+  channelId: string,
+  text: string,
+  clientMessageId: string,
+  author: MessageAuthor,
+): Message {
+  return {
+    id: `pending:${clientMessageId}`,
+    channelId,
+    author,
+    clientMessageId,
+    kind: 'user',
+    parts: [{ type: 'text', text }],
+    createdAt: new Date().toISOString(),
+    editedAt: null,
+    deletedAt: null,
+    pending: true,
+  };
+}
+
+export function prependMessage(
+  current: MessageHistory | undefined,
+  message: Message,
+): MessageHistory {
+  const history = current ?? emptyHistory();
+  const [first, ...rest] = history.pages;
+  const page = first ?? { messages: [], nextCursor: null };
+  return {
+    pages: [{ ...page, messages: [message, ...page.messages] }, ...rest],
+    pageParams: history.pageParams,
+  };
+}
+
+export function upsertIncoming(
+  current: MessageHistory | undefined,
+  incoming: Message,
+): MessageHistory {
+  const history = current ?? emptyHistory();
+  let found = false;
+  const pages = history.pages.map((page) => ({
+    ...page,
+    messages: page.messages.flatMap((message) => {
+      if (!sameMessage(message, incoming)) {
+        return [message];
+      }
+      if (found) {
+        return [];
+      }
+      found = true;
+      return [incoming];
+    }),
+  }));
+  if (!found) {
+    const first = pages[0] ?? { messages: [], nextCursor: null };
+    pages[0] = { ...first, messages: [incoming, ...first.messages] };
+  }
+  return { pages, pageParams: history.pageParams };
+}
+
+export function removePending(
+  current: MessageHistory | undefined,
+  clientMessageId: string,
+): MessageHistory | undefined {
+  if (!current) {
+    return current;
+  }
+  return {
+    ...current,
+    pages: current.pages.map((page) => ({
+      ...page,
+      messages: page.messages.filter(
+        (message) =>
+          !(message.pending && message.clientMessageId === clientMessageId),
+      ),
+    })),
+  };
+}
+
+export function mergeNewestPage(
+  current: MessageHistory | undefined,
+  fresh: MessagePage,
+): MessageHistory {
+  if (!current || current.pages.length === 0) {
+    return { pages: [fresh], pageParams: [undefined] };
+  }
+
+  const loaded = current.pages.flatMap((page) => page.messages);
+  if (!overlaps(loaded, fresh.messages)) {
+    const freshClientIds = new Set(
+      fresh.messages
+        .map((message) => message.clientMessageId)
+        .filter((id): id is string => id !== null),
+    );
+    const pending = loaded.filter(
+      (message) =>
+        message.pending &&
+        (message.clientMessageId === null ||
+          !freshClientIds.has(message.clientMessageId)),
+    );
+    return {
+      pages: [{ ...fresh, messages: [...pending, ...fresh.messages] }],
+      pageParams: [undefined],
+    };
+  }
+
+  const freshById = new Map(
+    fresh.messages.map((message) => [message.id, message]),
+  );
+  const freshByClient = new Map(
+    fresh.messages.flatMap((message) =>
+      message.clientMessageId
+        ? [[message.clientMessageId, message] as const]
+        : [],
+    ),
+  );
+  const pages = current.pages.map((page) => ({
+    ...page,
+    messages: page.messages.map((message) => {
+      const byId = freshById.get(message.id);
+      if (byId) {
+        return byId;
+      }
+      if (message.clientMessageId) {
+        return freshByClient.get(message.clientMessageId) ?? message;
+      }
+      return message;
+    }),
+  }));
+
+  const seen = new Set<string>();
+  for (const page of pages) {
+    for (const message of page.messages) {
+      seen.add(message.id);
+      if (message.clientMessageId) {
+        seen.add(`client:${message.clientMessageId}`);
+      }
+    }
+  }
+  const newcomers = fresh.messages.filter((message) => {
+    if (seen.has(message.id)) {
+      return false;
+    }
+    return !(
+      message.clientMessageId && seen.has(`client:${message.clientMessageId}`)
+    );
+  });
+  const first = pages[0] ?? { messages: [], nextCursor: null };
+  pages[0] = { ...first, messages: [...newcomers, ...first.messages] };
+  return { pages, pageParams: current.pageParams };
+}
+
+function overlaps(loaded: Message[], fresh: Message[]): boolean {
+  if (loaded.length === 0 || fresh.length === 0) {
+    return loaded.length === 0 && fresh.length > 0;
+  }
+  const ids = new Set(loaded.map((message) => message.id));
+  const clientIds = new Set(
+    loaded
+      .map((message) => message.clientMessageId)
+      .filter((id): id is string => id !== null),
+  );
+  return fresh.some(
+    (message) =>
+      ids.has(message.id) ||
+      (message.clientMessageId !== null &&
+        clientIds.has(message.clientMessageId)),
+  );
+}
+
+function sameMessage(existing: Message, incoming: Message): boolean {
+  if (existing.id === incoming.id) {
+    return true;
+  }
+  return (
+    existing.clientMessageId !== null &&
+    incoming.clientMessageId !== null &&
+    existing.clientMessageId === incoming.clientMessageId
+  );
+}

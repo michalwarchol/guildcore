@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FORM_MESSAGES, parseNestError, type ApiError } from './errors';
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
-const currentUserQueryKey = ['users', 'me'] as const;
+export const currentUserQueryKey = ['users', 'me'] as const;
 
 export interface UserProfile {
   id: string;

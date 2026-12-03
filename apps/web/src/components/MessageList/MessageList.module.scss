@@ -1,0 +1,20 @@
+.scroller {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-16) 0;
+}
+
+.stack {
+  margin-top: auto;
+}
+
+.status,
+.empty {
+  margin: 0;
+  padding: 0 var(--space-16);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-14);
+}

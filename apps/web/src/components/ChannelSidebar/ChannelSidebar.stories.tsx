@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
+import { fn } from 'storybook/test';
 import {
   channelTreeQueryKey,
   type Channel,
@@ -65,6 +66,9 @@ const managedTree: ChannelTree = {
 };
 
 function SeededSidebar({ tree }: { tree: ChannelTree }): React.JSX.Element {
+  const [selectedChannelId, setSelectedChannelId] = useState<string | null>(
+    null,
+  );
   const [client] = useState(() => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false, staleTime: Infinity } },
@@ -77,7 +81,11 @@ function SeededSidebar({ tree }: { tree: ChannelTree }): React.JSX.Element {
   return (
     <QueryClientProvider client={client}>
       <div style={{ display: 'flex', height: 520 }}>
-        <ChannelSidebar guildId={guildId} />
+        <ChannelSidebar
+          guildId={guildId}
+          selectedChannelId={selectedChannelId}
+          onSelectChannel={setSelectedChannelId}
+        />
       </div>
     </QueryClientProvider>
   );
@@ -88,6 +96,8 @@ const meta = {
   component: ChannelSidebar,
   args: {
     guildId,
+    selectedChannelId: null,
+    onSelectChannel: fn(),
   },
 } satisfies Meta<typeof ChannelSidebar>;
 

@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest';
+import {
+  mergeNewestPage,
+  prependMessage,
+  upsertIncoming,
+  type MessageHistory,
+} from './message-cache';
+import type { Message, MessagePage } from './messages';
+
+function message(
+  id: string,
+  text: string,
+  clientMessageId: string | null = null,
+): Message {
+  return {
+    id,
+    channelId: 'channel-1',
+    author: {
+      id: 'user-1',
+      username: 'rowan',
+      displayName: 'Rowan',
+      avatarUrl: null,
+    },
+    clientMessageId,
+    kind: 'user',
+    parts: [{ type: 'text', text }],
+    createdAt: '2026-12-03T15:00:00.000Z',
+    editedAt: null,
+    deletedAt: null,
+  };
+}
+
+function history(page: MessagePage): MessageHistory {
+  return { pages: [page], pageParams: [undefined] };
+}
+
+describe('message cache', () => {
+  it('replaces a pending send when the same client id arrives', () => {
+    const pending = message('pending:client-1', 'Hello', 'client-1');
+    pending.pending = true;
+    const saved = message('server-1', 'Hello', 'client-1');
+    const current = prependMessage(undefined, pending);
+
+    const next = upsertIncoming(current, saved);
+
+    expect(next.pages[0]?.messages).toEqual([saved]);
+  });
+
+  it('prepends messages that arrived during a reconnect when history still overlaps', () => {
+    const current = history({
+      messages: [message('m2', 'second'), message('m1', 'first')],
+      nextCursor: 'older',
+    });
+    const fresh: MessagePage = {
+      messages: [message('m3', 'third'), message('m2', 'second')],
+      nextCursor: 'm1',
+    };
+
+    const next = mergeNewestPage(current, fresh);
+
+    expect(next.pages[0]?.messages.map((item) => item.id)).toEqual([
+      'm3',
+      'm2',
+      'm1',
+    ]);
+    expect(next.pages[0]?.nextCursor).toBe('older');
+  });
+
+  it('replaces loaded history when a reconnect page does not overlap', () => {
+    const current = history({
+      messages: [message('m1', 'first')],
+      nextCursor: null,
+    });
+    const fresh: MessagePage = {
+      messages: [message('m9', 'ninth'), message('m8', 'eighth')],
+      nextCursor: 'gap',
+    };
+
+    const next = mergeNewestPage(current, fresh);
+
+    expect(next.pages).toHaveLength(1);
+    expect(next.pages[0]?.messages.map((item) => item.id)).toEqual([
+      'm9',
+      'm8',
+    ]);
+    expect(next.pageParams).toEqual([undefined]);
+  });
+});
