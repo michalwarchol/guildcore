@@ -1,0 +1,181 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import type { Message } from '../../api/messages';
+import { MessageList } from './MessageList';
+
+function message(id: string, text: string, authorId = 'rowan'): Message {
+  return {
+    id,
+    channelId: 'channel-1',
+    author: {
+      id: authorId,
+      username: authorId,
+      displayName: authorId === 'rowan' ? 'Rowan Ash' : 'Mina Cole',
+      avatarUrl: null,
+    },
+    clientMessageId: null,
+    kind: 'user',
+    parts: [{ type: 'text', text }],
+    createdAt: '2026-12-03T15:00:00.000Z',
+    editedAt: null,
+    deletedAt: null,
+  };
+}
+
+function setBox(
+  element: HTMLElement,
+  height: { scrollHeight: number; clientHeight: number },
+): void {
+  Object.defineProperty(element, 'scrollHeight', {
+    configurable: true,
+    get: () => height.scrollHeight,
+  });
+  Object.defineProperty(element, 'clientHeight', {
+    configurable: true,
+    value: height.clientHeight,
+  });
+}
+
+describe('MessageList', () => {
+  it('renders messages oldest first so the newest is last', () => {
+    render(
+      <MessageList
+        messages={[message('1', 'older'), message('2', 'newer', 'mina')]}
+        hasOlder={false}
+        loadingOlder={false}
+        onLoadOlder={vi.fn()}
+      />,
+    );
+
+    const rows = screen.getAllByRole('article');
+    expect(rows[0]).toHaveTextContent('older');
+    expect(rows[1]).toHaveTextContent('newer');
+    expect(rows[1]?.compareDocumentPosition(rows[0] as Node)).toBe(
+      Node.DOCUMENT_POSITION_PRECEDING,
+    );
+  });
+
+  it('loads older messages once when the scrolled list is near the top', () => {
+    const onLoadOlder = vi.fn();
+    render(
+      <MessageList
+        messages={[message('1', 'older'), message('2', 'newer')]}
+        hasOlder
+        loadingOlder={false}
+        onLoadOlder={onLoadOlder}
+      />,
+    );
+    const log = screen.getByRole('log', { name: 'Messages' });
+    setBox(log, { scrollHeight: 1000, clientHeight: 200 });
+    log.scrollTop = 0;
+
+    fireEvent.scroll(log);
+    fireEvent.scroll(log);
+
+    expect(onLoadOlder).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not load older messages when there is no further page', () => {
+    const onLoadOlder = vi.fn();
+    render(
+      <MessageList
+        messages={[message('1', 'only')]}
+        hasOlder={false}
+        loadingOlder={false}
+        onLoadOlder={onLoadOlder}
+      />,
+    );
+    const log = screen.getByRole('log', { name: 'Messages' });
+    setBox(log, { scrollHeight: 1000, clientHeight: 200 });
+    log.scrollTop = 0;
+
+    fireEvent.scroll(log);
+
+    expect(onLoadOlder).not.toHaveBeenCalled();
+  });
+
+  it('stays put when a new message arrives away from the bottom', () => {
+    const height = { scrollHeight: 1000, clientHeight: 200 };
+    const { rerender } = render(
+      <MessageList
+        messages={[message('1', 'older')]}
+        hasOlder={false}
+        loadingOlder={false}
+        onLoadOlder={vi.fn()}
+      />,
+    );
+    const log = screen.getByRole('log', { name: 'Messages' });
+    setBox(log, height);
+    log.scrollTop = 0;
+    fireEvent.scroll(log);
+
+    height.scrollHeight = 1200;
+    rerender(
+      <MessageList
+        messages={[message('1', 'older'), message('2', 'newer')]}
+        hasOlder={false}
+        loadingOlder={false}
+        onLoadOlder={vi.fn()}
+      />,
+    );
+
+    expect(log.scrollTop).toBe(0);
+  });
+
+  it('keeps the newest message in view when the reader is already at the bottom', () => {
+    const height = { scrollHeight: 1000, clientHeight: 200 };
+    const { rerender } = render(
+      <MessageList
+        messages={[message('1', 'older')]}
+        hasOlder={false}
+        loadingOlder={false}
+        onLoadOlder={vi.fn()}
+      />,
+    );
+    const log = screen.getByRole('log', { name: 'Messages' });
+    setBox(log, height);
+    log.scrollTop = 800;
+    fireEvent.scroll(log);
+
+    height.scrollHeight = 1200;
+    rerender(
+      <MessageList
+        messages={[message('1', 'older'), message('2', 'newer')]}
+        hasOlder={false}
+        loadingOlder={false}
+        onLoadOlder={vi.fn()}
+      />,
+    );
+
+    expect(log.scrollTop).toBe(1200);
+  });
+
+  it('preserves the reading position when older messages are prepended', () => {
+    const height = { scrollHeight: 500, clientHeight: 200 };
+    const onLoadOlder = vi.fn();
+    const { rerender } = render(
+      <MessageList
+        messages={[message('2', 'newer')]}
+        hasOlder
+        loadingOlder={false}
+        onLoadOlder={onLoadOlder}
+      />,
+    );
+    const log = screen.getByRole('log', { name: 'Messages' });
+    setBox(log, height);
+    log.scrollTop = 10;
+    fireEvent.scroll(log);
+
+    height.scrollHeight = 900;
+    rerender(
+      <MessageList
+        messages={[message('1', 'older'), message('2', 'newer')]}
+        hasOlder={false}
+        loadingOlder={false}
+        onLoadOlder={onLoadOlder}
+      />,
+    );
+
+    expect(log.scrollTop).toBe(410);
+  });
+});
