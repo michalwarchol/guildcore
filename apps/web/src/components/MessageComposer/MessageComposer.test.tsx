@@ -54,4 +54,32 @@ describe('MessageComposer', () => {
       screen.getByText('Messages can be up to 2000 characters.'),
     ).toBeInTheDocument();
   });
+
+  it('saves an edited message and can cancel the edit', () => {
+    const onSend = vi.fn();
+    const onCancel = vi.fn();
+    render(
+      <MessageComposer
+        channelName="general"
+        editing
+        editingPreview="Hello"
+        defaultText="Hello"
+        onSend={onSend}
+        onCancel={onCancel}
+      />,
+    );
+
+    const field = screen.getByLabelText('Edit message in #general');
+    expect(screen.getByText('Editing')).toBeInTheDocument();
+    expect(
+      screen.getByText('Hello', { selector: 'blockquote' }),
+    ).toBeInTheDocument();
+    fireEvent.change(field, { target: { value: 'Hello team' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onSend).toHaveBeenCalledWith('Hello team');
+    expect(field).toHaveValue('Hello team');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
 });

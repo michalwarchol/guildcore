@@ -6,6 +6,7 @@ import {
 import { currentUserQueryKey, request, type UserProfile } from './auth';
 import {
   optimisticMessage,
+  markDeleted,
   prependMessage,
   removePending,
   upsertIncoming,
@@ -122,6 +123,39 @@ export function useSendMessage(channelId: string) {
       queryClient.setQueryData<MessageHistory>(
         messagesQueryKey(channelId),
         (current) => removePending(current, input.clientMessageId),
+      );
+    },
+  });
+}
+
+export function useUpdateMessage(channelId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { messageId: string; text: string }) =>
+      request<Message>(`/api/v1/messages/${input.messageId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          parts: [{ type: 'text', text: input.text }],
+        }),
+      }),
+    onSuccess: (message) => {
+      queryClient.setQueryData<MessageHistory>(
+        messagesQueryKey(channelId),
+        (current) => upsertIncoming(current, message),
+      );
+    },
+  });
+}
+
+export function useRemoveMessage(channelId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (messageId: string) =>
+      request<void>(`/api/v1/messages/${messageId}`, { method: 'DELETE' }),
+    onSuccess: (_result, messageId) => {
+      queryClient.setQueryData<MessageHistory>(
+        messagesQueryKey(channelId),
+        (current) => markDeleted(current, messageId, new Date().toISOString()),
       );
     },
   });

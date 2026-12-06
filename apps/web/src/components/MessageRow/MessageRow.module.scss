@@ -1,8 +1,38 @@
 .row {
+  position: relative;
+}
+
+.row:hover,
+.row:focus-within {
+  background: rgb(255 255 255 / 4%);
+}
+
+.layout {
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr);
   column-gap: var(--space-12);
   padding: var(--space-4) var(--space-16);
+}
+
+.actions {
+  position: absolute;
+  top: 50%;
+  right: var(--space-8);
+  transform: translateY(-50%);
+  opacity: 0;
+}
+
+.row:hover .actions,
+.row:focus-within .actions,
+.actions:has([aria-expanded='true']) {
+  opacity: 1;
+}
+
+.row.editing,
+.row.editing:hover,
+.row.editing:focus-within {
+  background: var(--color-primary-muted);
+  box-shadow: inset 2px 0 0 var(--color-primary);
 }
 
 .groupStart {

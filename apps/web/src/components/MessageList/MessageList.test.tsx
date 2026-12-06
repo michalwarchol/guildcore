@@ -178,4 +178,50 @@ describe('MessageList', () => {
 
     expect(log.scrollTop).toBe(410);
   });
+
+  it('shows edit and remove only for the current user’s messages', () => {
+    const actions = {
+      currentUserId: 'rowan',
+      onEdit: vi.fn(),
+      onCopy: vi.fn(),
+      onRemove: vi.fn(),
+    };
+    render(
+      <MessageList
+        messages={[
+          message('1', 'mine', 'rowan'),
+          message('2', 'theirs', 'mina'),
+        ]}
+        hasOlder={false}
+        loadingOlder={false}
+        onLoadOlder={vi.fn()}
+        actions={actions}
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Actions for message from Rowan Ash',
+      }),
+    );
+    expect(screen.getByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('menuitem', { name: 'Remove' }),
+    ).toBeInTheDocument();
+
+    const theirs = screen.getByRole('button', {
+      name: 'Actions for message from Mina Cole',
+    });
+    fireEvent.pointerDown(theirs);
+    fireEvent.click(theirs);
+    expect(
+      screen.getByRole('menuitem', { name: 'Copy text' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('menuitem', { name: 'Edit' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('menuitem', { name: 'Remove' }),
+    ).not.toBeInTheDocument();
+  });
 });
