@@ -49,7 +49,6 @@ export function ChannelSidebar({
   const deleteSection = useDeleteSection(guildId);
   const reorderSections = useReorderSections(guildId);
   const tree = treeQuery.data;
-  const [menuChannelId, setMenuChannelId] = useState<string | null>(null);
   const [menuSectionId, setMenuSectionId] = useState<string | null>(null);
   const [pendingRemove, setPendingRemove] = useState<Channel | null>(null);
   const [pendingRemoveSection, setPendingRemoveSection] =
@@ -64,7 +63,6 @@ export function ChannelSidebar({
   const removeSectionTitleId = useId();
 
   useEffect(() => {
-    setMenuChannelId(null);
     setMenuSectionId(null);
     setPendingRemove(null);
     setPendingRemoveSection(null);
@@ -76,19 +74,17 @@ export function ChannelSidebar({
   }, [guildId]);
 
   useEffect(() => {
-    if (!menuChannelId && !menuSectionId) {
+    if (!menuSectionId) {
       return;
     }
     function onPointerDown(event: PointerEvent): void {
       if (menuRef.current?.contains(event.target as Node)) {
         return;
       }
-      setMenuChannelId(null);
       setMenuSectionId(null);
     }
     function onKeyDown(event: globalThis.KeyboardEvent): void {
       if (event.key === 'Escape') {
-        setMenuChannelId(null);
         setMenuSectionId(null);
       }
     }
@@ -98,7 +94,7 @@ export function ChannelSidebar({
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [menuChannelId, menuSectionId]);
+  }, [menuSectionId]);
 
   function fail(): void {
     setActionError('That change could not be saved.');
@@ -215,7 +211,6 @@ export function ChannelSidebar({
                       aria-haspopup="menu"
                       aria-expanded={menuSectionId === section.id}
                       onClick={() => {
-                        setMenuChannelId(null);
                         setMenuSectionId((current) =>
                           current === section.id ? null : section.id,
                         );
@@ -248,19 +243,8 @@ export function ChannelSidebar({
                     channel={channel}
                     canManage={canManage}
                     selected={selectedChannelId === channel.id}
-                    menuOpen={menuChannelId === channel.id}
-                    menuRef={menuChannelId === channel.id ? menuRef : undefined}
                     onSelect={() => onSelectChannel(channel.id)}
-                    onToggleMenu={() => {
-                      setMenuSectionId(null);
-                      setMenuChannelId((current) =>
-                        current === channel.id ? null : channel.id,
-                      );
-                    }}
-                    onRemove={() => {
-                      setMenuChannelId(null);
-                      setPendingRemove(channel);
-                    }}
+                    onRemove={() => setPendingRemove(channel)}
                     onDragStart={(event) =>
                       beginDrag(event, {
                         kind: 'channel',
@@ -309,19 +293,8 @@ export function ChannelSidebar({
                 channel={channel}
                 canManage={canManage}
                 selected={selectedChannelId === channel.id}
-                menuOpen={menuChannelId === channel.id}
-                menuRef={menuChannelId === channel.id ? menuRef : undefined}
                 onSelect={() => onSelectChannel(channel.id)}
-                onToggleMenu={() => {
-                  setMenuSectionId(null);
-                  setMenuChannelId((current) =>
-                    current === channel.id ? null : channel.id,
-                  );
-                }}
-                onRemove={() => {
-                  setMenuChannelId(null);
-                  setPendingRemove(channel);
-                }}
+                onRemove={() => setPendingRemove(channel)}
                 onDragStart={(event) =>
                   beginDrag(event, {
                     kind: 'channel',

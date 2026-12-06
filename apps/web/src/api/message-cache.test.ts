@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  markDeleted,
   mergeNewestPage,
   prependMessage,
   upsertIncoming,
@@ -84,5 +85,20 @@ describe('message cache', () => {
       'm8',
     ]);
     expect(next.pageParams).toEqual([undefined]);
+  });
+
+  it('replaces a removed message with a tombstone', () => {
+    const current = history({
+      messages: [message('m1', 'secret')],
+      nextCursor: null,
+    });
+
+    const next = markDeleted(current, 'm1', '2026-12-03T16:00:00.000Z');
+
+    expect(next?.pages[0]?.messages[0]).toMatchObject({
+      id: 'm1',
+      parts: [],
+      deletedAt: '2026-12-03T16:00:00.000Z',
+    });
   });
 });

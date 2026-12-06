@@ -58,6 +58,18 @@ function message(
   };
 }
 
+function ownMessage(id: string, text: string): Message {
+  return {
+    ...message(id, text),
+    author: {
+      id: 'user-1',
+      username: 'rowan',
+      displayName: 'Rowan Ash',
+      avatarUrl: null,
+    },
+  };
+}
+
 function renderChat(): void {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -99,6 +111,9 @@ describe('ChannelChat', () => {
             ),
             { status: 201 },
           );
+        }
+        if (url.includes('/users/me')) {
+          return currentUserResponse();
         }
         return Response.json({
           messages: [message('m1', 'Already here')],
@@ -153,7 +168,142 @@ describe('ChannelChat', () => {
 
     expect(screen.getAllByText('Hello')).toHaveLength(1);
   });
+
+  it('edits your own message from the composer', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+        const url = requestUrl(input);
+        const method = (init?.method ?? 'GET').toUpperCase();
+        if (url.includes('/users/me')) {
+          return currentUserResponse();
+        }
+        if (method === 'PATCH') {
+          const body = JSON.parse(readBody(init)) as {
+            parts: Array<{ type: 'text'; text: string }>;
+          };
+          return Response.json({
+            ...ownMessage('m1', body.parts[0]?.text ?? ''),
+            editedAt: '2026-12-03T16:00:00.000Z',
+          });
+        }
+        return Response.json({
+          messages: [ownMessage('m1', 'Hello there')],
+          nextCursor: null,
+        });
+      }),
+    );
+    renderChat();
+
+    expect(await screen.findByText('Hello there')).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Actions for message from Rowan Ash',
+      }),
+    );
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+
+    const field = screen.getByLabelText('Edit message in #general');
+    expect(field).toHaveValue('Hello there');
+    expect(screen.getByText('Editing')).toBeInTheDocument();
+    expect(
+      screen.getByText('Hello there', { selector: 'blockquote' }),
+    ).toBeInTheDocument();
+    fireEvent.change(field, { target: { value: 'Hello team' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => {
+      const patch = vi.mocked(fetch).mock.calls.find((call) => {
+        return (call[1]?.method ?? 'GET').toUpperCase() === 'PATCH';
+      });
+      expect(JSON.parse(readBody(patch?.[1]))).toEqual({
+        parts: [{ type: 'text', text: 'Hello team' }],
+      });
+    });
+    expect(await screen.findByText('Hello team')).toBeInTheDocument();
+    expect(screen.getByText('edited')).toBeInTheDocument();
+  });
+
+  it('copies message text and confirms it', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    renderChat();
+
+    expect(await screen.findByText('Already here')).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Actions for message from Mina Cole',
+      }),
+    );
+    expect(
+      screen.queryByRole('menuitem', { name: 'Edit' }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy text' }));
+
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith('Already here');
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('Message copied');
+  });
+
+  it('removes your own message after confirmation', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+        const url = requestUrl(input);
+        const method = (init?.method ?? 'GET').toUpperCase();
+        if (url.includes('/users/me')) {
+          return currentUserResponse();
+        }
+        if (method === 'DELETE') {
+          return new Response(null, { status: 204 });
+        }
+        return Response.json({
+          messages: [ownMessage('m1', 'Please delete me')],
+          nextCursor: null,
+        });
+      }),
+    );
+    renderChat();
+
+    expect(await screen.findByText('Please delete me')).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Actions for message from Rowan Ash',
+      }),
+    );
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }));
+    expect(
+      screen.getByText("Remove Rowan Ash's message? This cannot be undone."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Please delete me', { selector: 'blockquote' }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+
+    expect(await screen.findByText('Message deleted')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        vi.mocked(fetch).mock.calls.some((call) => {
+          return (call[1]?.method ?? 'GET').toUpperCase() === 'DELETE';
+        }),
+      ).toBe(true);
+    });
+  });
 });
+
+function currentUserResponse(): Response {
+  return Response.json({
+    id: 'user-1',
+    username: 'rowan',
+    email: 'rowan@example.com',
+    displayName: 'Rowan Ash',
+    avatarUrl: null,
+  });
+}
 
 function readBody(init?: RequestInit): string {
   return typeof init?.body === 'string' ? init.body : '';

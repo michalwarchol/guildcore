@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { Message } from '../../api/messages';
+import { messageMenuOptions } from '../MessageRow/message-menu';
 import { MessageRow } from '../MessageRow/MessageRow';
 import { groupMessages } from './group-messages';
 import {
@@ -10,11 +11,20 @@ import {
 } from './scroll';
 import styles from './MessageList.module.scss';
 
+export type MessageListActions = {
+  currentUserId: string;
+  onEdit: (message: Message) => void;
+  onCopy: (message: Message) => void;
+  onRemove: (message: Message) => void;
+};
+
 export type MessageListProps = {
   messages: Message[];
   hasOlder: boolean;
   loadingOlder: boolean;
   onLoadOlder: () => void;
+  actions?: MessageListActions;
+  editingMessageId?: string | null;
 };
 
 export function MessageList({
@@ -22,6 +32,8 @@ export function MessageList({
   hasOlder,
   loadingOlder,
   onLoadOlder,
+  actions,
+  editingMessageId = null,
 }: MessageListProps): React.JSX.Element {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
@@ -106,6 +118,16 @@ export function MessageList({
               key={item.message.id}
               message={item.message}
               showAuthor={item.showAuthor}
+              editing={item.message.id === editingMessageId}
+              options={
+                actions
+                  ? messageMenuOptions(
+                      item.message,
+                      actions.currentUserId,
+                      actions,
+                    )
+                  : undefined
+              }
             />
           ))
         )}

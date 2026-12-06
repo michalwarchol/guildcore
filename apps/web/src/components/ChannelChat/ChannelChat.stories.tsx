@@ -11,13 +11,18 @@ import { ChannelChat } from './ChannelChat';
 
 const channel = { id: 'channel-1', name: 'general' };
 
-function message(id: string, text: string, authorName: string): Message {
+function message(
+  id: string,
+  text: string,
+  authorId: string,
+  authorName: string,
+): Message {
   return {
     id,
     channelId: channel.id,
     author: {
-      id: authorName,
-      username: authorName.toLowerCase(),
+      id: authorId,
+      username: authorId,
       displayName: authorName,
       avatarUrl: null,
     },
@@ -75,8 +80,8 @@ export const WithHistory: Story = {
     <SeededChat
       page={{
         messages: [
-          message('2', 'Save me a slot.', 'Mina Cole'),
-          message('1', 'Raid starts at nine.', 'Rowan Ash'),
+          message('2', 'Save me a slot.', 'mina', 'Mina Cole'),
+          message('1', 'Raid starts at nine.', 'rowan', 'Rowan Ash'),
         ],
         nextCursor: null,
       }}

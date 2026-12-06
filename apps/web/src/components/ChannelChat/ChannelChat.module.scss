@@ -39,3 +39,30 @@
 .alert {
   color: var(--color-danger);
 }
+
+.confirm {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-14);
+}
+
+.quote {
+  margin: 0;
+  padding: var(--space-8) var(--space-12);
+  border-left: 2px solid var(--color-border);
+  color: var(--color-text);
+  font-size: var(--font-size-14);
+  overflow-wrap: anywhere;
+}
+
+.confirmError {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: var(--font-size-14);
+}
+
+.confirmActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-12);
+}

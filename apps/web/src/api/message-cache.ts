@@ -88,6 +88,27 @@ export function removePending(
   };
 }
 
+export function markDeleted(
+  current: MessageHistory | undefined,
+  messageId: string,
+  deletedAt: string,
+): MessageHistory | undefined {
+  if (!current) {
+    return current;
+  }
+  return {
+    ...current,
+    pages: current.pages.map((page) => ({
+      ...page,
+      messages: page.messages.map((message) =>
+        message.id === messageId
+          ? { ...message, parts: [], deletedAt }
+          : message,
+      ),
+    })),
+  };
+}
+
 export function mergeNewestPage(
   current: MessageHistory | undefined,
   fresh: MessagePage,

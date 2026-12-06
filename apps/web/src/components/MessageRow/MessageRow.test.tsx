@@ -1,7 +1,9 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import type { Message } from '../../api/messages';
+import type { MenuOption } from '../MenuButton/MenuButton';
 import { MessageRow } from './MessageRow';
+import styles from './MessageRow.module.scss';
 
 function message(text: string): Message {
   return {
@@ -68,5 +70,29 @@ describe('MessageRow', () => {
 
     expect(screen.getByText('Message deleted')).toBeInTheDocument();
     expect(screen.queryByText('secret')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Actions for message/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('runs the chosen action from the message menu', () => {
+    const onEdit = vi.fn();
+    const menu: MenuOption[] = [{ id: 'edit', label: 'Edit', onClick: onEdit }];
+    render(<MessageRow message={message('Hello')} showAuthor options={menu} />);
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Actions for message from Rowan Ash',
+      }),
+    );
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+
+    expect(onEdit).toHaveBeenCalledWith('edit');
+  });
+
+  it('marks the message that is being edited', () => {
+    render(<MessageRow message={message('Hello')} showAuthor editing />);
+
+    expect(screen.getByRole('article')).toHaveClass(styles.editing);
   });
 });

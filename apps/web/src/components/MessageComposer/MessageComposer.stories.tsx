@@ -36,3 +36,12 @@ export const SendError: Story = {
     error: 'Message could not be sent.',
   },
 };
+
+export const Editing: Story = {
+  args: {
+    editing: true,
+    editingPreview: 'Anyone playing tonight?',
+    defaultText: 'Anyone playing tonight?',
+    onCancel: fn(),
+  },
+};

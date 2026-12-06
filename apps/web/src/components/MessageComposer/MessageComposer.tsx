@@ -8,6 +8,11 @@ export type MessageComposerProps = {
   sending?: boolean;
   error?: string | null;
   defaultText?: string;
+  value?: string;
+  onValueChange?: (value: string) => void;
+  editing?: boolean;
+  editingPreview?: string;
+  onCancel?: () => void;
   onSend: (text: string) => void | Promise<void>;
 };
 
@@ -16,10 +21,23 @@ export function MessageComposer({
   sending = false,
   error = null,
   defaultText = '',
+  value: controlledValue,
+  onValueChange,
+  editing = false,
+  editingPreview,
+  onCancel,
   onSend,
 }: MessageComposerProps): React.JSX.Element {
   const fieldId = useId();
-  const [value, setValue] = useState(defaultText);
+  const [uncontrolledValue, setUncontrolledValue] = useState(defaultText);
+  const value = controlledValue ?? uncontrolledValue;
+  function setValue(next: string): void {
+    if (controlledValue !== undefined) {
+      onValueChange?.(next);
+      return;
+    }
+    setUncontrolledValue(next);
+  }
   const tooLong = value.length > MESSAGE_TEXT_LIMIT;
   const canSend = value.trim().length > 0 && !tooLong && !sending;
 
@@ -30,7 +48,9 @@ export function MessageComposer({
     }
     try {
       await onSend(text);
-      setValue('');
+      if (!editing) {
+        setValue('');
+      }
     } catch {
       // Keep the draft so a failed send can be retried with the same text.
     }
@@ -52,8 +72,20 @@ export function MessageComposer({
         void submit();
       }}
     >
+      {editing ? (
+        <div className={styles.editing}>
+          <p className={styles.editingLabel}>Editing</p>
+          {editingPreview ? (
+            <blockquote className={styles.editingQuote}>
+              {editingPreview}
+            </blockquote>
+          ) : null}
+        </div>
+      ) : null}
       <label className={styles.label} htmlFor={fieldId}>
-        Message #{channelName}
+        {editing
+          ? `Edit message in #${channelName}`
+          : `Message #${channelName}`}
       </label>
       <textarea
         id={fieldId}
@@ -67,8 +99,18 @@ export function MessageComposer({
         onKeyDown={onKeyDown}
       />
       <div className={styles.actions}>
+        {editing && onCancel ? (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onCancel}
+            disabled={sending}
+          >
+            Cancel
+          </Button>
+        ) : null}
         <Button type="submit" disabled={!canSend}>
-          Send
+          {editing ? 'Save' : 'Send'}
         </Button>
       </div>
       {tooLong ? (
