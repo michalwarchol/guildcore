@@ -28,9 +28,7 @@ const meta = {
     channel: channel('general', 'text'),
     canManage: false,
     selected: false,
-    menuOpen: false,
     onSelect: fn(),
-    onToggleMenu: fn(),
     onRemove: fn(),
     onDragStart: fn(),
   },
@@ -61,9 +59,8 @@ export const Selected: Story = {
   },
 };
 
-export const MenuOpen: Story = {
+export const Manageable: Story = {
   args: {
     canManage: true,
-    menuOpen: true,
   },
 };

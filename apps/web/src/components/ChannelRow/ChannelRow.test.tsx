@@ -39,9 +39,7 @@ function renderRow(
         channel={general}
         canManage
         selected={false}
-        menuOpen={false}
         onSelect={vi.fn()}
-        onToggleMenu={vi.fn()}
         onRemove={vi.fn()}
         onDragStart={vi.fn()}
         {...props}
@@ -58,9 +56,7 @@ describe('ChannelRow', () => {
           channel={general}
           canManage={false}
           selected={false}
-          menuOpen={false}
           onSelect={vi.fn()}
-          onToggleMenu={vi.fn()}
           onRemove={vi.fn()}
           onDragStart={vi.fn()}
         />
@@ -88,9 +84,7 @@ describe('ChannelRow', () => {
           channel={voice}
           canManage={false}
           selected
-          menuOpen={false}
           onSelect={vi.fn()}
-          onToggleMenu={vi.fn()}
           onRemove={vi.fn()}
           onDragStart={vi.fn()}
         />
@@ -113,11 +107,14 @@ describe('ChannelRow', () => {
 
   it('removes the channel from its menu', () => {
     const onRemove = vi.fn();
-    renderRow({ menuOpen: true, onRemove });
+    renderRow({ onRemove });
 
     expect(
       screen.queryByRole('menuitem', { name: 'Move to a section' }),
     ).not.toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Actions for general' }),
+    );
     fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }));
     expect(onRemove).toHaveBeenCalledOnce();
   });

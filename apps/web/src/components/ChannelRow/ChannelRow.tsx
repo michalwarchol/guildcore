@@ -1,17 +1,15 @@
-import type { DragEvent, Ref } from 'react';
+import type { DragEvent } from 'react';
 import type { Channel } from '../../api/channels';
 import { Icon } from '../Icons/Icon';
 import { Icons } from '../Icons/Icons';
+import { MenuButton } from '../MenuButton/MenuButton';
 import styles from './ChannelRow.module.scss';
 
 export type ChannelRowProps = {
   channel: Channel;
   canManage: boolean;
   selected: boolean;
-  menuOpen: boolean;
-  menuRef?: Ref<HTMLDivElement>;
   onSelect: () => void;
-  onToggleMenu: () => void;
   onRemove: () => void;
   onDragStart: (event: DragEvent<HTMLLIElement>) => void;
 };
@@ -20,10 +18,7 @@ export function ChannelRow({
   channel,
   canManage,
   selected,
-  menuOpen,
-  menuRef,
   onSelect,
-  onToggleMenu,
   onRemove,
   onDragStart,
 }: ChannelRowProps): React.JSX.Element {
@@ -58,30 +53,17 @@ export function ChannelRow({
         <span className={styles.channelName}>{channel.name}</span>
       </button>
       {canManage ? (
-        <div ref={menuRef}>
-          <button
-            type="button"
-            className={styles.menuButton}
-            aria-label={`Actions for ${channel.name}`}
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            onClick={onToggleMenu}
-          >
-            <Icon name={Icons.More} />
-          </button>
-          {menuOpen ? (
-            <div className={styles.menu} role="menu">
-              <button
-                type="button"
-                className={[styles.menuItem, styles.danger].join(' ')}
-                role="menuitem"
-                onClick={onRemove}
-              >
-                Remove
-              </button>
-            </div>
-          ) : null}
-        </div>
+        <MenuButton
+          label={`Actions for ${channel.name}`}
+          options={[
+            {
+              id: 'remove',
+              label: 'Remove',
+              variant: 'danger',
+              onClick: () => onRemove(),
+            },
+          ]}
+        />
       ) : null}
     </li>
   );
