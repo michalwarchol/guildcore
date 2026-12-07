@@ -1,0 +1,81 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { routes } from '../routes';
+import { request } from './auth';
+import { guildsQueryKey, type Guild } from './guilds';
+
+export const inviteTokenParam = 'inviteToken';
+
+export interface CreatedInvitation {
+  id: string;
+  token: string;
+  expiresAt: string;
+}
+
+export interface InvitationPreview {
+  guild: {
+    id: string;
+    name: string;
+  };
+  expiresAt: string;
+  alreadyMember: boolean;
+}
+
+export function withInviteToken(path: string, token: string | null): string {
+  if (!token) {
+    return path;
+  }
+  const params = new URLSearchParams();
+  params.set(inviteTokenParam, token);
+  return `${path}?${params.toString()}`;
+}
+
+export function inviteLink(token: string): string {
+  return `${window.location.origin}${withInviteToken(routes.app, token)}`;
+}
+
+export function useCreateInvitation() {
+  return useMutation({
+    mutationFn: (guildId: string) =>
+      request<CreatedInvitation>(`/api/v1/guilds/${guildId}/invitations`, {
+        method: 'POST',
+      }),
+  });
+}
+
+export function invitationPreviewQueryKey(token: string | null) {
+  return ['invitations', token] as const;
+}
+
+export function useInvitationPreview(token: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: invitationPreviewQueryKey(token),
+    queryFn: () =>
+      request<InvitationPreview>(
+        `/api/v1/invitations/${encodeURIComponent(token ?? '')}`,
+      ),
+    enabled: enabled && Boolean(token),
+    retry: false,
+  });
+}
+
+export function useAcceptInvitation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (token: string) =>
+      request<Guild>(
+        `/api/v1/invitations/${encodeURIComponent(token)}/accept`,
+        { method: 'POST' },
+      ),
+    onSuccess: (guild) => {
+      queryClient.setQueryData<Guild[]>(guildsQueryKey, (current) => {
+        if (!current) {
+          return [guild];
+        }
+        if (current.some((item) => item.id === guild.id)) {
+          return current.map((item) => (item.id === guild.id ? guild : item));
+        }
+        return [...current, guild];
+      });
+    },
+  });
+}
