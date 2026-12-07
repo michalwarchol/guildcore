@@ -30,6 +30,13 @@ export const Outline: Story = {
   },
 };
 
+export const Danger: Story = {
+  args: {
+    children: 'Delete this guild',
+    variant: 'danger',
+  },
+};
+
 export const Disabled: Story = {
   args: {
     disabled: true,

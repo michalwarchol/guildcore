@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import { DataSource, Repository } from 'typeorm';
 import { StoredImages } from '../../storage/stored-images.service';
 import { GuildMember } from './guild-member.entity';
@@ -9,6 +10,10 @@ describe('GuildsService image keys', () => {
   const guilds = {
     findOne: jest.fn(),
     save: jest.fn(),
+    delete: jest.fn(),
+  };
+  const members = {
+    findOne: jest.fn(),
   };
   const images = {
     discard: jest.fn(),
@@ -25,7 +30,7 @@ describe('GuildsService image keys', () => {
     service = new GuildsService(
       dataSource as unknown as DataSource,
       guilds as unknown as Repository<Guild>,
-      {} as Repository<GuildMember>,
+      members as unknown as Repository<GuildMember>,
       {} as Repository<Role>,
       images as unknown as StoredImages,
     );
@@ -69,6 +74,36 @@ describe('GuildsService image keys', () => {
     ).rejects.toThrow('database unavailable');
 
     expect(images.discard).toHaveBeenCalledWith('guild-icons/new.png');
+  });
+
+  it('deletes the guild for its owner and discards the icon', async () => {
+    const guild = guildRecord('guild-icons/icon.png');
+    members.findOne.mockResolvedValue({
+      guildId: guild.id,
+      userId: 'user-id',
+    });
+    guilds.findOne.mockResolvedValue(guild);
+    guilds.delete.mockResolvedValue({ affected: 1 });
+
+    await service.remove('user-id', guild.id);
+
+    expect(guilds.delete).toHaveBeenCalledWith({ id: guild.id });
+    expect(images.discard).toHaveBeenCalledWith('guild-icons/icon.png');
+  });
+
+  it('rejects a member who does not own the guild', async () => {
+    const guild = guildRecord('guild-icons/icon.png');
+    members.findOne.mockResolvedValue({
+      guildId: guild.id,
+      userId: 'other-id',
+    });
+    guilds.findOne.mockResolvedValue(guild);
+
+    await expect(service.remove('other-id', guild.id)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    expect(guilds.delete).not.toHaveBeenCalled();
+    expect(images.discard).not.toHaveBeenCalled();
   });
 });
 

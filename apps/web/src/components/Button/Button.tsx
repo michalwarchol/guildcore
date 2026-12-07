@@ -1,14 +1,13 @@
 import type { ButtonHTMLAttributes } from 'react';
 import styles from './Button.module.scss';
 
-type ButtonVariant = 'primary' | 'outline';
+type ButtonVariant = 'primary' | 'outline' | 'danger';
 
 type ButtonProps = {
   loading?: boolean;
   loadingLabel?: string;
   variant?: ButtonVariant;
 } & ButtonHTMLAttributes<HTMLButtonElement>;
-
 
 export function Button({
   children,
@@ -23,7 +22,9 @@ export function Button({
     <button
       {...props}
       type={type}
-      className={[styles.button, variantClass, className].filter(Boolean).join(' ')}
+      className={[styles.button, variantClass, className]
+        .filter(Boolean)
+        .join(' ')}
     >
       {children}
     </button>

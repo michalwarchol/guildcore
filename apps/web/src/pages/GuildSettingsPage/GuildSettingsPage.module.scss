@@ -1,0 +1,75 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  height: var(--header-height);
+  padding: 0 var(--space-24);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.header h1 {
+  margin: 0;
+  font-size: var(--font-size-20);
+  font-weight: 600;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-32);
+  width: min(720px, 100%);
+  margin: 0 auto;
+  padding: var(--space-32) var(--space-24);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.section h2 {
+  margin: 0;
+  font-size: var(--font-size-16);
+  font-weight: 700;
+}
+
+.note,
+.status {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-14);
+}
+
+.alert {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: var(--font-size-14);
+}
+
+.danger {
+  padding: var(--space-16);
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius-8);
+}
+
+.confirm {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-14);
+}
+
+.confirmActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-12);
+}

@@ -2,7 +2,9 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -19,6 +21,7 @@ import {
   ApiCookieAuth,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -161,5 +164,21 @@ export class GuildsController {
     });
     commitUpload(request);
     return toGuildResponse(guild, this.images);
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  @UseGuards(ThrottlerGuard, CsrfGuard)
+  @CsrfMode('token')
+  @ApiOperation({ summary: 'Delete a guild' })
+  @ApiNoContentResponse()
+  @ApiUnauthorizedResponse()
+  @ApiForbiddenResponse()
+  @ApiNotFoundResponse()
+  async remove(
+    @CurrentUser() user: User,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<void> {
+    await this.guilds.remove(user.id, id);
   }
 }

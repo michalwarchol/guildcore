@@ -35,6 +35,7 @@ export class UpdateGuildRequestDto {
 
   @ApiPropertyOptional({ minLength: 1, maxLength: 500, nullable: true })
   @IsOptional()
+  @Transform(({ value }: { value: unknown }) => (value === '' ? null : value))
   @ValidateIf((_, value: unknown) => value !== null)
   @IsString()
   @Length(1, 500)

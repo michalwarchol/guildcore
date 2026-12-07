@@ -1,5 +1,6 @@
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { AppHomePage } from './pages/AppHomePage/AppHomePage';
+import { GuildSettingsPage } from './pages/GuildSettingsPage/GuildSettingsPage';
 import { HomePage } from './pages/HomePage/HomePage';
 import { LoginPage } from './pages/LoginPage/LoginPage';
 import { SignupPage } from './pages/SignupPage/SignupPage';
@@ -13,6 +14,7 @@ export function App(): React.JSX.Element {
         <Route path={routes.login} element={<LoginPage />} />
         <Route path={routes.signup} element={<SignupPage />} />
         <Route path={routes.app} element={<AppHomePage />} />
+        <Route path={routes.guildSettings} element={<GuildSettingsPage />} />
       </Routes>
     </BrowserRouter>
   );
