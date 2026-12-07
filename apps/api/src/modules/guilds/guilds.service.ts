@@ -164,6 +164,22 @@ export class GuildsService {
     return saved;
   }
 
+  async remove(userId: string, guildId: string): Promise<void> {
+    const { guild } = await this.getForMember(userId, guildId);
+    if (guild.ownerId !== userId) {
+      throw new ForbiddenException('Missing permission');
+    }
+    await this.guilds.delete({ id: guild.id });
+    if (!guild.iconKey) {
+      return;
+    }
+    try {
+      await this.images.discard(guild.iconKey);
+    } catch {
+      // The guild row is already gone. Keep going if the object cannot be removed.
+    }
+  }
+
   private async discardNewImage(key: string | null | undefined): Promise<void> {
     if (key) {
       await this.images.discard(key);

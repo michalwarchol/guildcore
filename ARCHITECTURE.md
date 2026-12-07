@@ -254,7 +254,7 @@ type ChannelType = 'text' | 'voice';
 
 DM and group DM types are deferred. Until then every channel has a `guild_id`. A channel may belong to one section in the same guild, or to none. Deleting a section leaves its channels at the guild root.
 
-Guild authorization uses membership and the OR of role bitsets. `ADMINISTRATOR` allows every check, including removing a member once membership management exists. The guild owner cannot be removed. Inviting requires membership only, so every member can invite; there is no invite permission bit. A link is valid for 24 hours, can be accepted by any number of authenticated non-members until it expires or is revoked, and joins them with the default Everyone role. Preview and accept of an unknown, expired, or revoked token return `404` and do not reveal the guild. Channel overrides are not evaluated yet. The role bitset can gain an allow/deny layer later. DM authorization will use `channel_members` when those channels exist.
+Guild authorization uses membership and the OR of role bitsets. `ADMINISTRATOR` allows every check, including removing a member once membership management exists. The guild owner cannot be removed. Only the owner can delete the guild; memberships, roles, channels, messages, and invitations are removed with it. Inviting requires membership only, so every member can invite; there is no invite permission bit. A link is valid for 24 hours, can be accepted by any number of authenticated non-members until it expires or is revoked, and joins them with the default Everyone role. Preview and accept of an unknown, expired, or revoked token return `404` and do not reveal the guild. Channel overrides are not evaluated yet. The role bitset can gain an allow/deny layer later. DM authorization will use `channel_members` when those channels exist.
 
 ### 5.3 Messages and attachments
 
@@ -389,6 +389,8 @@ Treat the event payloads as versioned public contracts. Prefer consistent names 
 | `PATCH` | `/api/v1/users/me` | Update own profile |
 | `POST` | `/api/v1/guilds` | Create guild |
 | `GET` | `/api/v1/guilds/:id` | Guild details |
+| `PATCH` | `/api/v1/guilds/:id` | Update a guild the caller can manage |
+| `DELETE` | `/api/v1/guilds/:id` | Delete a guild. Only the owner may delete it |
 | `GET` | `/api/v1/game-tags` | List games that can be attached to a channel |
 | `POST` | `/api/v1/guilds/:id/channels` | Create guild channel |
 | `GET` | `/api/v1/channels/:id/messages?cursor=...&limit=...` | Message history |
