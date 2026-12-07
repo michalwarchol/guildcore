@@ -13,17 +13,20 @@
   background: var(--color-primary);
   color: var(--color-bg);
   border: 1px solid var(--color-primary);
-  transition: background, border, color 0.2s ease-in-out;
+  transition:
+    background,
+    border,
+    color 0.2s ease-in-out;
 
   &:hover {
     background: var(--color-primary-hover);
   }
-  
+
   &:focus-visible {
     outline: var(--space-4) solid var(--color-primary-hover);
     outline-offset: var(--space-4);
   }
-  
+
   &:disabled,
   &:disabled:hover {
     cursor: not-allowed;
@@ -31,7 +34,7 @@
     color: var(--color-text-muted);
     border: 1px solid var(--color-surface);
   }
-  
+
   &[aria-disabled='true'] {
     cursor: wait;
     background: var(--color-primary-muted);
@@ -43,7 +46,9 @@
   background: transparent;
   color: var(--color-text);
   border: 1px solid var(--color-border);
-  transition: color, border 0.2s ease-in-out;
+  transition:
+    color,
+    border 0.2s ease-in-out;
 
   &:hover {
     border-color: var(--color-primary);
@@ -67,6 +72,43 @@
     cursor: wait;
     background: transparent;
     border-color: var(--color-primary-muted);
+    color: var(--color-text);
+  }
+}
+
+.danger {
+  background: var(--color-danger);
+  color: var(--color-bg);
+  border: 1px solid var(--color-danger);
+  transition:
+    background,
+    border,
+    color 0.2s ease-in-out;
+
+  &:hover {
+    background: color-mix(in srgb, var(--color-danger) 85%, white);
+  }
+
+  &:focus-visible {
+    outline: var(--space-4) solid var(--color-danger);
+    outline-offset: var(--space-4);
+  }
+
+  &:disabled,
+  &:disabled:hover {
+    cursor: not-allowed;
+    background: var(--color-surface);
+    color: var(--color-text-muted);
+    border: 1px solid var(--color-surface);
+  }
+
+  &[aria-disabled='true'] {
+    cursor: wait;
+    background: color-mix(
+      in srgb,
+      var(--color-danger) 35%,
+      var(--color-surface)
+    );
     color: var(--color-text);
   }
 }
