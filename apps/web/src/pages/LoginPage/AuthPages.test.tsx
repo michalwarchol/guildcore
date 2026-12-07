@@ -1,11 +1,19 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SignupPage } from '../SignupPage/SignupPage';
 import { LoginPage } from './LoginPage';
 
-function renderAuth(path: '/login' | '/signup'): void {
+const user = {
+  id: 'user-1',
+  username: 'rowan',
+  email: 'rowan@example.com',
+  displayName: 'Rowan Ash',
+  avatarUrl: null,
+};
+
+function renderAuth(path: string): void {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -15,10 +23,16 @@ function renderAuth(path: '/login' | '/signup'): void {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signup" element={<SignupPage />} />
+          <Route path="/app" element={<AppDestination />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
+}
+
+function AppDestination(): React.JSX.Element {
+  const location = useLocation();
+  return <h1>{`App home ${location.search}`}</h1>;
 }
 
 describe('auth forms', () => {
@@ -55,6 +69,65 @@ describe('auth forms', () => {
 
     expect(
       await screen.findByRole('heading', { name: 'Create account' }),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps the invite token on the sign-in and sign-up links', () => {
+    renderAuth('/login?inviteToken=invite-token');
+
+    expect(
+      screen.getByRole('link', { name: 'Create account' }),
+    ).toHaveAttribute('href', '/signup?inviteToken=invite-token');
+  });
+
+  it('returns a signed-in invite to the app with the token', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json(user)),
+    );
+    renderAuth('/login?inviteToken=invite-token');
+
+    fireEvent.change(screen.getByLabelText('Email'), {
+      target: { value: 'rowan@example.com' },
+    });
+    fireEvent.change(screen.getByLabelText('Password'), {
+      target: { value: 'password1' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(
+      await screen.findByRole('heading', {
+        name: 'App home ?inviteToken=invite-token',
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('returns a new account to the invited app', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json(user)),
+    );
+    renderAuth('/signup?inviteToken=invite-token');
+
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
+      'href',
+      '/login?inviteToken=invite-token',
+    );
+    fireEvent.change(screen.getByLabelText('Email'), {
+      target: { value: 'rowan@example.com' },
+    });
+    fireEvent.change(screen.getByLabelText('Username'), {
+      target: { value: 'rowan' },
+    });
+    fireEvent.change(screen.getByLabelText('Password'), {
+      target: { value: 'password1' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+
+    expect(
+      await screen.findByRole('heading', {
+        name: 'App home ?inviteToken=invite-token',
+      }),
     ).toBeInTheDocument();
   });
 });

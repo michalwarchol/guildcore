@@ -22,6 +22,8 @@ type HeaderProps = {
   onGuildChange: (guildId: string) => void;
   user?: HeaderUser;
   onCreateGuild?: () => void;
+  onInvite?: () => void;
+  invitePending?: boolean;
   onUserClick?: () => void;
 };
 
@@ -31,6 +33,8 @@ export function Header({
   onGuildChange,
   user,
   onCreateGuild,
+  onInvite,
+  invitePending = false,
   onUserClick,
 }: HeaderProps): React.JSX.Element {
   const guildSelectId = useId();
@@ -63,6 +67,14 @@ export function Header({
           variant="outline"
           aria-label="Create a guild"
           onClick={onCreateGuild}
+        />
+        <IconButton
+          icon={Icons.UserWithPlus}
+          variant="outline"
+          aria-label="Invite people"
+          onClick={onInvite}
+          disabled={!selectedGuildId || invitePending}
+          aria-busy={invitePending}
         />
       </div>
       {user ? (

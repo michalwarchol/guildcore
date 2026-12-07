@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useSearchParams } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppHomePage } from './AppHomePage';
 
@@ -34,17 +34,31 @@ const ashenKeep = {
   updatedAt: '2026-01-01T00:00:00.000Z',
 };
 
-function renderPage(): void {
+const northwatch = {
+  ...ashenKeep,
+  id: 'northwatch',
+  name: 'Northwatch',
+};
+
+function renderPage(path = '/app'): void {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, networkMode: 'always' } },
   });
   render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
-        <AppHomePage />
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/app" element={<AppHomePage />} />
+          <Route path="/login" element={<SignedOutLogin />} />
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
+}
+
+function SignedOutLogin(): React.JSX.Element {
+  const [params] = useSearchParams();
+  return <h1>{`Sign in stand-in ${params.get('inviteToken') ?? ''}`}</h1>;
 }
 
 function json(body: unknown, status = 200): Response {
@@ -82,6 +96,36 @@ describe('AppHomePage', () => {
         }
         if (url.endsWith('/api/v1/guilds')) {
           return json([ashenKeep]);
+        }
+        if (
+          url.includes('/api/v1/guilds/') &&
+          url.endsWith('/invitations') &&
+          init?.method === 'POST'
+        ) {
+          return json(
+            {
+              id: 'inv-1',
+              token: 'invite-token',
+              expiresAt: '2026-01-02T00:00:00.000Z',
+            },
+            201,
+          );
+        }
+        if (url.includes('/api/v1/invitations/') && url.endsWith('/accept')) {
+          return json(northwatch);
+        }
+        if (url.includes('/api/v1/invitations/')) {
+          const token = decodeURIComponent(
+            url.split('/api/v1/invitations/')[1]?.split('/')[0] ?? '',
+          );
+          if (token === 'missing') {
+            return json({ message: 'Invitation not found' }, 404);
+          }
+          return json({
+            guild: { id: northwatch.id, name: northwatch.name },
+            expiresAt: '2026-01-02T12:00:00.000Z',
+            alreadyMember: false,
+          });
         }
         if (url.includes('/messages')) {
           return json({ messages: [], nextCursor: null });
@@ -185,6 +229,99 @@ describe('AppHomePage', () => {
     ).toBeInTheDocument();
     expect(
       screen.queryByLabelText('Message #raid-voice'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('copies an invite link for the selected guild', async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    renderPage();
+
+    expect(
+      await screen.findByRole('button', { name: 'Current guild: Ashen Keep' }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Invite people' }));
+
+    expect(await screen.findByText('Invite link copied')).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith(
+      `${window.location.origin}/app?inviteToken=invite-token`,
+    );
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringContaining('/api/v1/guilds/ashen-keep/invitations'),
+      expect.objectContaining({ method: 'POST' }),
+    );
+  });
+
+  it('sends a signed-out invite link to login with the token', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json({ message: 'Unauthorized' }, 401)),
+    );
+    renderPage('/app?inviteToken=invite-token');
+
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Sign in stand-in invite-token',
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('previews an invitation and dismisses it without joining', async () => {
+    renderPage('/app?inviteToken=invite-token');
+
+    expect(
+      await screen.findByRole('dialog', { name: 'Join Northwatch' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("You've been invited to Northwatch."),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('dialog', { name: 'Join Northwatch' }),
+      ).not.toBeInTheDocument();
+    });
+    expect(fetch).not.toHaveBeenCalledWith(
+      expect.stringContaining('/accept'),
+      expect.anything(),
+    );
+  });
+
+  it('accepts an invitation and selects that guild', async () => {
+    renderPage('/app?inviteToken=invite-token');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
+
+    expect(
+      await screen.findByRole('button', { name: 'Current guild: Northwatch' }),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('dialog', { name: 'Join Northwatch' }),
+      ).not.toBeInTheDocument();
+    });
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringContaining('/api/v1/invitations/invite-token/accept'),
+      expect.objectContaining({ method: 'POST' }),
+    );
+  });
+
+  it('hides accept when the invitation cannot be previewed', async () => {
+    renderPage('/app?inviteToken=missing');
+
+    expect(
+      await screen.findByRole('dialog', { name: 'Guild invitation' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('This invitation is no longer valid.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Accept' }),
     ).not.toBeInTheDocument();
   });
 });

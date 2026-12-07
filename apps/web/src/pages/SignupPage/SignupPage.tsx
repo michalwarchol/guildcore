@@ -1,8 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useId } from 'react';
 import { useForm, type FieldErrors } from 'react-hook-form';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { useRegister } from '../../api/auth';
+import { inviteTokenParam, withInviteToken } from '../../api/invitations';
 import { ApiError, FORM_MESSAGES } from '../../api/errors';
 import { Button } from '../../components/Button/Button';
 import { TextInput } from '../../components/TextInput/TextInput';
@@ -17,6 +18,8 @@ const fieldOrder = ['email', 'username', 'password', 'displayName'] as const;
 
 export function SignupPage(): React.JSX.Element {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const inviteToken = searchParams.get(inviteTokenParam);
   const titleId = useId();
   const {
     register,
@@ -46,7 +49,7 @@ export function SignupPage(): React.JSX.Element {
         password: values.password,
         displayName: values.displayName || undefined,
       });
-      void navigate(routes.app);
+      void navigate(withInviteToken(routes.app, inviteToken));
     } catch (error) {
       if (error instanceof ApiError) {
         applyApiError(error, setError, setFocus, fieldOrder);
@@ -61,7 +64,7 @@ export function SignupPage(): React.JSX.Element {
       title="Create account"
       titleId={titleId}
       switchPrompt="Already playing?"
-      switchHref={routes.login}
+      switchHref={withInviteToken(routes.login, inviteToken)}
       switchLabel="Sign in"
     >
       <form

@@ -1,8 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useId } from 'react';
 import { useForm, type FieldErrors } from 'react-hook-form';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { useLogin } from '../../api/auth';
+import { inviteTokenParam, withInviteToken } from '../../api/invitations';
 import { ApiError, FORM_MESSAGES } from '../../api/errors';
 import { Button } from '../../components/Button/Button';
 import { TextInput } from '../../components/TextInput/TextInput';
@@ -17,6 +18,8 @@ const fieldOrder = ['email', 'password'] as const;
 
 export function LoginPage(): React.JSX.Element {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const inviteToken = searchParams.get(inviteTokenParam);
   const titleId = useId();
   const {
     register,
@@ -41,7 +44,7 @@ export function LoginPage(): React.JSX.Element {
   const onSubmit = async (values: LoginValues): Promise<void> => {
     try {
       await login.mutateAsync(values);
-      void navigate(routes.app);
+      void navigate(withInviteToken(routes.app, inviteToken));
     } catch (error) {
       if (error instanceof ApiError) {
         applyApiError(error, setError, setFocus, fieldOrder);
@@ -56,7 +59,7 @@ export function LoginPage(): React.JSX.Element {
       title="Sign in"
       titleId={titleId}
       switchPrompt="New here?"
-      switchHref={routes.signup}
+      switchHref={withInviteToken(routes.signup, inviteToken)}
       switchLabel="Create account"
     >
       <form
@@ -89,7 +92,11 @@ export function LoginPage(): React.JSX.Element {
           error={errors.password?.message}
           {...register('password')}
         />
-        <Button type="submit" loading={login.isPending} loadingLabel="Signing in">
+        <Button
+          type="submit"
+          loading={login.isPending}
+          loadingLabel="Signing in"
+        >
           Sign in
         </Button>
       </form>
