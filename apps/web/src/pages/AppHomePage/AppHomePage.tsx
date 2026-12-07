@@ -16,6 +16,7 @@ import { ChannelChat } from '../../components/ChannelChat/ChannelChat';
 import { ChannelSidebar } from '../../components/ChannelSidebar/ChannelSidebar';
 import { CreateGuildModal } from '../../components/CreateGuildModal/CreateGuildModal';
 import { Header } from '../../components/Header/Header';
+import { MemberSidebar } from '../../components/MemberSidebar/MemberSidebar';
 import { InviteModal } from '../../components/InviteModal/InviteModal';
 import { guildParam, guildSettingsPath, routes } from '../../routes';
 import styles from './AppHomePage.module.scss';
@@ -73,6 +74,25 @@ export function AppHomePage(): React.JSX.Element {
 
   useEffect(() => {
     const requestedGuildId = searchParams.get(guildParam) ?? '';
+    if (guilds.length === 0) {
+      if (selectedGuildId === '') {
+        return;
+      }
+      setSelectedGuildId('');
+      setSelectedChannelId(null);
+      setSearchParams(
+        (current) => {
+          if (!current.has(guildParam)) {
+            return current;
+          }
+          const next = new URLSearchParams(current);
+          next.delete(guildParam);
+          return next;
+        },
+        { replace: true },
+      );
+      return;
+    }
     if (
       requestedGuildId &&
       guilds.some((guild) => guild.id === requestedGuildId)
@@ -83,15 +103,11 @@ export function AppHomePage(): React.JSX.Element {
       }
       return;
     }
-    if (
-      guilds.some((guild) => guild.id === selectedGuildId) ||
-      selectedGuildId !== '' ||
-      guilds.length === 0
-    ) {
+    if (guilds.some((guild) => guild.id === selectedGuildId)) {
       return;
     }
     selectGuild(guilds[0].id);
-  }, [guilds, searchParams, selectGuild, selectedGuildId]);
+  }, [guilds, searchParams, selectGuild, selectedGuildId, setSearchParams]);
 
   function clearInvite(): void {
     setSearchParams(
@@ -216,6 +232,7 @@ export function AppHomePage(): React.JSX.Element {
             <h1>{data ? `Signed in as ${data.displayName}` : 'Signing in'}</h1>
           )}
         </main>
+        {selectedGuildId ? <MemberSidebar guildId={selectedGuildId} /> : null}
       </div>
     </div>
   );

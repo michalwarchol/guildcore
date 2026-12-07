@@ -22,3 +22,10 @@ export function hasPermission(granted: number, required: number): boolean {
   }
   return (granted & required) === required;
 }
+
+export function canManageMembers(granted: number): boolean {
+  return (
+    (granted & Permission.ADMINISTRATOR) !== 0 ||
+    (granted & Permission.MANAGE_GUILD) !== 0
+  );
+}

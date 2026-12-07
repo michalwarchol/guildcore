@@ -1,0 +1,54 @@
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--radius-4);
+}
+
+.row:hover,
+.row:focus-within {
+  background: rgb(255 255 255 / 4%);
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  flex: 1;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name,
+.username {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  font-size: var(--font-size-14);
+  font-weight: 600;
+}
+
+.username {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-12);
+}
+
+.actions {
+  flex: none;
+  opacity: 0;
+}
+
+.row:hover .actions,
+.row:focus-within .actions,
+.actions:has([aria-expanded='true']) {
+  opacity: 1;
+}

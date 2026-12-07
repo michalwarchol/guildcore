@@ -617,7 +617,7 @@ CONNECT_VOICE
 SPEAK_VOICE
 ```
 
-The current slice uses guild roles only. Channel permission overrides and DM `channel_members` are deferred; role bitsets stay compatible with a later allow/deny layer. Removing a member requires `ADMINISTRATOR`, and the owner cannot be removed. Member-removal endpoints are not in this slice. Only the owner can delete a guild. `DELETE /api/v1/guilds/:id` removes it, and memberships, roles, channels, messages, and invitations cascade with the row. Any other member receives `403`. Every guild member can invite; inviting is membership, not a permission bit. Invitation links last 24 hours, are multi-use until revoked or expired, and are addressed by these routes:
+The current slice uses guild roles only. Channel permission overrides and DM `channel_members` are deferred; role bitsets stay compatible with a later allow/deny layer. `GET /api/v1/guilds/:guildId/members` lists every member for any guild member, highest role position first, and reports `canManageMembers` when the caller has `ADMINISTRATOR` or `MANAGE_GUILD`. `DELETE /api/v1/guilds/:guildId/members/:userId` removes a member for those same permissions. The owner cannot be removed. A non-member receives `404`. Only the owner can delete a guild. `DELETE /api/v1/guilds/:id` removes it, and memberships, roles, channels, messages, and invitations cascade with the row. Any other member receives `403`. Every guild member can invite; inviting is membership, not a permission bit. Invitation links last 24 hours, are multi-use until revoked or expired, and are addressed by these routes:
 
 ```http
 POST   /api/v1/guilds/:guildId/invitations

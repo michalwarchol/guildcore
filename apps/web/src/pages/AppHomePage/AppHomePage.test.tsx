@@ -166,6 +166,21 @@ describe('AppHomePage', () => {
             canManage: false,
           });
         }
+        if (url.includes('/members')) {
+          return json({
+            ownerId: ashenKeep.ownerId,
+            canManageMembers: false,
+            members: [
+              {
+                id: user.id,
+                username: user.username,
+                displayName: user.displayName,
+                avatarUrl: null,
+                joinedAt: ashenKeep.createdAt,
+              },
+            ],
+          });
+        }
         return json(user);
       }),
     );
@@ -181,6 +196,9 @@ describe('AppHomePage', () => {
     expect(
       await screen.findByRole('button', { name: 'Rowan Ash' }),
     ).toBeInTheDocument();
+    expect(
+      await screen.findByRole('navigation', { name: 'Members' }),
+    ).toHaveTextContent('Rowan Ash');
   });
 
   it('opens the create guild dialog and selects the created guild', async () => {
@@ -335,6 +353,21 @@ describe('AppHomePage', () => {
         const url = requestUrl(input);
         if (url.endsWith('/api/v1/guilds')) {
           return json([ashenKeep, northwatch]);
+        }
+        if (url.includes('/members')) {
+          return json({
+            ownerId: northwatch.ownerId,
+            canManageMembers: false,
+            members: [
+              {
+                id: user.id,
+                username: user.username,
+                displayName: user.displayName,
+                avatarUrl: null,
+                joinedAt: northwatch.createdAt,
+              },
+            ],
+          });
         }
         if (url.includes('/channels')) {
           return json({ sections: [], channels: [], canManage: false });

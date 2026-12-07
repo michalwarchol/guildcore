@@ -8,6 +8,10 @@ import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/configure-app';
 import { CSRF_COOKIE } from '../src/modules/auth/session-token';
+import { GuildMember } from '../src/modules/guilds/guild-member.entity';
+import { MemberRole } from '../src/modules/guilds/member-role.entity';
+import { Permission } from '../src/modules/guilds/permissions';
+import { Role } from '../src/modules/guilds/role.entity';
 import { User } from '../src/modules/users/user.entity';
 import { TINY_PNG } from './tiny-png';
 
@@ -304,6 +308,134 @@ describe('Guilds and channels (e2e)', () => {
       .send({ gameTag: 'wow' })
       .expect(400);
     expect(cleared.body.message).toBe('gameTag must be a known game');
+  });
+
+  it('lists members by role and lets a manager remove anyone but the owner', async () => {
+    const owner = await register('membersowner');
+    const member = await register('membersmember');
+    const extra = await register('membersextra');
+    const outsider = await register('membersoutsider');
+    const guildId = (
+      await request(server)
+        .post('/api/v1/guilds')
+        .set('Origin', origin)
+        .set('Cookie', owner.cookies)
+        .set('X-CSRF-Token', owner.csrf)
+        .send({ name: 'Member Guild' })
+        .expect(201)
+    ).body.id as string;
+
+    const invitation = await request(server)
+      .post(`/api/v1/guilds/${guildId}/invitations`)
+      .set('Origin', origin)
+      .set('Cookie', owner.cookies)
+      .set('X-CSRF-Token', owner.csrf)
+      .expect(201);
+    for (const person of [member, extra]) {
+      await request(server)
+        .post(`/api/v1/invitations/${invitation.body.token}/accept`)
+        .set('Origin', origin)
+        .set('Cookie', person.cookies)
+        .set('X-CSRF-Token', person.csrf)
+        .expect(200);
+    }
+
+    const users = app.get(DataSource).getRepository(User);
+    await users.update({ id: owner.id }, { displayName: 'Zara Owner' });
+    await users.update({ id: member.id }, { displayName: 'Ada Member' });
+    await users.update({ id: extra.id }, { displayName: 'Bea Extra' });
+
+    await request(server).get(`/api/v1/guilds/${guildId}/members`).expect(401);
+    await request(server)
+      .get(`/api/v1/guilds/${guildId}/members`)
+      .set('Cookie', outsider.cookies)
+      .expect(404);
+
+    const ownerList = await request(server)
+      .get(`/api/v1/guilds/${guildId}/members`)
+      .set('Cookie', owner.cookies)
+      .expect(200);
+    expect(ownerList.body.ownerId).toBe(owner.id);
+    expect(ownerList.body.canManageMembers).toBe(true);
+    expect(
+      ownerList.body.members.map(
+        (person: {
+          id: string;
+          displayName: string;
+          avatarUrl: string | null;
+        }) => ({
+          id: person.id,
+          displayName: person.displayName,
+          avatarUrl: person.avatarUrl,
+        }),
+      ),
+    ).toEqual([
+      { id: owner.id, displayName: 'Zara Owner', avatarUrl: null },
+      { id: member.id, displayName: 'Ada Member', avatarUrl: null },
+      { id: extra.id, displayName: 'Bea Extra', avatarUrl: null },
+    ]);
+
+    const memberList = await request(server)
+      .get(`/api/v1/guilds/${guildId}/members`)
+      .set('Cookie', member.cookies)
+      .expect(200);
+    expect(memberList.body.canManageMembers).toBe(false);
+    expect(memberList.body.members).toHaveLength(3);
+
+    await request(server)
+      .delete(`/api/v1/guilds/${guildId}/members/${extra.id}`)
+      .set('Origin', origin)
+      .set('Cookie', member.cookies)
+      .set('X-CSRF-Token', member.csrf)
+      .expect(403);
+    await request(server)
+      .delete(`/api/v1/guilds/${guildId}/members/${extra.id}`)
+      .set('Origin', origin)
+      .set('Cookie', outsider.cookies)
+      .set('X-CSRF-Token', outsider.csrf)
+      .expect(404);
+
+    await app
+      .get(DataSource)
+      .getRepository(Role)
+      .update(
+        { guildId, isDefault: true },
+        { permissions: Permission.MANAGE_GUILD },
+      );
+
+    await request(server)
+      .delete(`/api/v1/guilds/${guildId}/members/${owner.id}`)
+      .set('Origin', origin)
+      .set('Cookie', member.cookies)
+      .set('X-CSRF-Token', member.csrf)
+      .expect(403);
+    await request(server)
+      .delete(`/api/v1/guilds/${guildId}/members/${extra.id}`)
+      .set('Origin', origin)
+      .set('Cookie', member.cookies)
+      .set('X-CSRF-Token', member.csrf)
+      .expect(204);
+
+    const dataSource = app.get(DataSource);
+    expect(
+      await dataSource.getRepository(GuildMember).count({
+        where: { guildId, userId: extra.id },
+      }),
+    ).toBe(0);
+    expect(
+      await dataSource.getRepository(MemberRole).count({
+        where: { guildId, userId: extra.id },
+      }),
+    ).toBe(0);
+
+    const afterRemoval = await request(server)
+      .get(`/api/v1/guilds/${guildId}/members`)
+      .set('Cookie', member.cookies)
+      .expect(200);
+    expect(afterRemoval.body.canManageMembers).toBe(true);
+    expect(
+      afterRemoval.body.members.map((person: { id: string }) => person.id),
+    ).toEqual([owner.id, member.id]);
   });
 
   it('rejects unauthenticated and invalid guild writes', async () => {
