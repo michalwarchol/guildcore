@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { routes } from '../routes';
-import { request } from './auth';
+import { currentUserQueryKey, request, type UserProfile } from './auth';
 
 export interface Guild {
   id: string;
@@ -39,6 +39,24 @@ export function guildQueryKey(guildId: string) {
   return ['guilds', guildId] as const;
 }
 
+export interface GuildMember {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+  joinedAt: string;
+}
+
+export interface GuildMemberList {
+  ownerId: string;
+  canManageMembers: boolean;
+  members: GuildMember[];
+}
+
+export function guildMembersQueryKey(guildId: string) {
+  return ['guilds', guildId, 'members'] as const;
+}
+
 export function useGuilds(enabled = true) {
   return useQuery({
     queryKey: guildsQueryKey,
@@ -52,6 +70,40 @@ export function useGuild(guildId: string) {
     queryKey: guildQueryKey(guildId),
     queryFn: () => request<GuildDetail>(`/api/v1/guilds/${guildId}`),
     enabled: Boolean(guildId),
+  });
+}
+
+export function useGuildMembers(guildId: string) {
+  return useQuery({
+    queryKey: guildMembersQueryKey(guildId),
+    queryFn: () =>
+      request<GuildMemberList>(`/api/v1/guilds/${guildId}/members`),
+    enabled: Boolean(guildId),
+  });
+}
+
+export function useRemoveGuildMember(guildId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (userId: string) =>
+      request<void>(`/api/v1/guilds/${guildId}/members/${userId}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: (_result, userId) => {
+      const current =
+        queryClient.getQueryData<UserProfile>(currentUserQueryKey);
+      if (current?.id === userId) {
+        queryClient.setQueryData<Guild[]>(guildsQueryKey, (guilds) =>
+          guilds?.filter((guild) => guild.id !== guildId),
+        );
+        void queryClient.invalidateQueries({ queryKey: guildsQueryKey });
+        queryClient.removeQueries({ queryKey: guildMembersQueryKey(guildId) });
+        return;
+      }
+      void queryClient.invalidateQueries({
+        queryKey: guildMembersQueryKey(guildId),
+      });
+    },
   });
 }
 
