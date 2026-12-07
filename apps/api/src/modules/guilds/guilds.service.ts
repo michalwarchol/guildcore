@@ -6,12 +6,17 @@ import {
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, QueryFailedError, Repository } from 'typeorm';
+import { StoredImages } from '../../storage/stored-images.service';
 import { GuildMember } from './guild-member.entity';
 import { Guild } from './guild.entity';
 import { MemberRole } from './member-role.entity';
-import { EVERYONE_PERMISSIONS, Permission, hasPermission } from './permissions';
+import {
+  EVERYONE_PERMISSIONS,
+  Permission,
+  canManageMembers,
+  hasPermission,
+} from './permissions';
 import { Role } from './role.entity';
-import { StoredImages } from '../../storage/stored-images.service';
 
 export interface GuildWrite {
   name: string;
@@ -23,6 +28,33 @@ export interface GuildPatch {
   name?: string;
   description?: string | null;
   iconKey?: string | null;
+}
+
+export interface ListedGuildMember {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarKey: string | null;
+  joinedAt: Date;
+}
+
+export interface GuildMemberList {
+  ownerId: string;
+  canManageMembers: boolean;
+  members: ListedGuildMember[];
+}
+
+interface MemberQueryRow {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarKey: string | null;
+  joinedAt: Date | string;
+  rank: string | number | null;
+}
+
+interface RankedMember extends ListedGuildMember {
+  rank: number | null;
 }
 
 @Injectable()
@@ -164,6 +196,104 @@ export class GuildsService {
     return saved;
   }
 
+  async listMembers(userId: string, guildId: string): Promise<GuildMemberList> {
+    const { guild } = await this.getForMember(userId, guildId);
+    const granted = await this.permissionsFor(userId, guildId);
+    if (granted === null) {
+      throw new NotFoundException('Guild not found');
+    }
+    const members = await this.memberRows(guildId);
+    return {
+      ownerId: guild.ownerId,
+      canManageMembers: canManageMembers(granted),
+      members,
+    };
+  }
+
+  async removeMember(
+    actorId: string,
+    guildId: string,
+    targetUserId: string,
+  ): Promise<void> {
+    const granted = await this.permissionsFor(actorId, guildId);
+    if (granted === null) {
+      throw new NotFoundException('Guild not found');
+    }
+    if (!canManageMembers(granted)) {
+      throw new ForbiddenException('Missing permission');
+    }
+    const guild = await this.guilds.findOne({ where: { id: guildId } });
+    if (!guild) {
+      throw new NotFoundException('Guild not found');
+    }
+    if (guild.ownerId === targetUserId) {
+      throw new ForbiddenException('The guild owner cannot be removed');
+    }
+    const target = await this.members.findOne({
+      where: { guildId, userId: targetUserId },
+    });
+    if (!target) {
+      throw new NotFoundException('Member not found');
+    }
+    await this.members.delete({ guildId, userId: targetUserId });
+  }
+
+  private async memberRows(guildId: string): Promise<ListedGuildMember[]> {
+    const rows: MemberQueryRow[] = await this.dataSource.query(
+      `
+        SELECT
+          "user"."id" AS "id",
+          "user"."username" AS "username",
+          "user"."display_name" AS "displayName",
+          "user"."avatar_key" AS "avatarKey",
+          "member"."joined_at" AS "joinedAt",
+          MAX("role"."position") AS "rank"
+        FROM "guild_members" AS "member"
+        INNER JOIN "users" AS "user" ON "user"."id" = "member"."user_id"
+        LEFT JOIN "member_roles" AS "assignment"
+          ON "assignment"."guild_id" = "member"."guild_id"
+          AND "assignment"."user_id" = "member"."user_id"
+        LEFT JOIN "roles" AS "role"
+          ON "role"."id" = "assignment"."role_id"
+          AND "role"."guild_id" = "assignment"."guild_id"
+        WHERE "member"."guild_id" = $1
+        GROUP BY
+          "user"."id",
+          "user"."username",
+          "user"."display_name",
+          "user"."avatar_key",
+          "member"."guild_id",
+          "member"."user_id",
+          "member"."joined_at"
+        ORDER BY
+          MAX("role"."position") DESC NULLS LAST,
+          "user"."display_name" ASC,
+          "user"."username" ASC,
+          "user"."id" ASC
+      `,
+      [guildId],
+    );
+    return rows
+      .map((row) => ({
+        id: row.id,
+        username: row.username,
+        displayName: row.displayName,
+        avatarKey: row.avatarKey,
+        joinedAt:
+          row.joinedAt instanceof Date ? row.joinedAt : new Date(row.joinedAt),
+        rank:
+          row.rank === null || row.rank === undefined ? null : Number(row.rank),
+      }))
+      .sort(compareMembers)
+      .map((member) => ({
+        id: member.id,
+        username: member.username,
+        displayName: member.displayName,
+        avatarKey: member.avatarKey,
+        joinedAt: member.joinedAt,
+      }));
+  }
+
   async remove(userId: string, guildId: string): Promise<void> {
     const { guild } = await this.getForMember(userId, guildId);
     if (guild.ownerId !== userId) {
@@ -280,6 +410,23 @@ export class GuildsService {
       return existing;
     }
   }
+}
+
+function compareMembers(left: RankedMember, right: RankedMember): number {
+  const leftRank = left.rank ?? Number.NEGATIVE_INFINITY;
+  const rightRank = right.rank ?? Number.NEGATIVE_INFINITY;
+  if (leftRank !== rightRank) {
+    return rightRank - leftRank;
+  }
+  const byName = left.displayName.localeCompare(right.displayName);
+  if (byName !== 0) {
+    return byName;
+  }
+  const byUsername = left.username.localeCompare(right.username);
+  if (byUsername !== 0) {
+    return byUsername;
+  }
+  return left.id.localeCompare(right.id);
 }
 
 function isUniqueViolation(error: unknown): boolean {

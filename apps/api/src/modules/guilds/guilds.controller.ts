@@ -44,9 +44,11 @@ import { User } from '../users/user.entity';
 import {
   CreateGuildRequestDto,
   GuildDetailResponseDto,
+  GuildMemberListResponseDto,
   GuildResponseDto,
   UpdateGuildRequestDto,
   toGuildDetail,
+  toGuildMemberList,
   toGuildResponse,
 } from './guild.dto';
 import { GuildsService } from './guilds.service';
@@ -123,6 +125,20 @@ export class GuildsController {
     return toGuildDetail(guild, member, this.images);
   }
 
+  @Get(':id/members')
+  @ApiOperation({ summary: 'List members of a guild' })
+  @ApiOkResponse({ type: GuildMemberListResponseDto })
+  @ApiUnauthorizedResponse()
+  @ApiForbiddenResponse()
+  @ApiNotFoundResponse()
+  async listMembers(
+    @CurrentUser() user: User,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<GuildMemberListResponseDto> {
+    const list = await this.guilds.listMembers(user.id, id);
+    return toGuildMemberList(list, this.images);
+  }
+
   @Patch(':id')
   @UseGuards(ThrottlerGuard, CsrfGuard)
   @CsrfMode('token')
@@ -164,6 +180,23 @@ export class GuildsController {
     });
     commitUpload(request);
     return toGuildResponse(guild, this.images);
+  }
+
+  @Delete(':id/members/:userId')
+  @HttpCode(204)
+  @UseGuards(ThrottlerGuard, CsrfGuard)
+  @CsrfMode('token')
+  @ApiOperation({ summary: 'Remove a member from a guild' })
+  @ApiNoContentResponse()
+  @ApiUnauthorizedResponse()
+  @ApiForbiddenResponse()
+  @ApiNotFoundResponse()
+  async removeMember(
+    @CurrentUser() user: User,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
+  ): Promise<void> {
+    await this.guilds.removeMember(user.id, id, userId);
   }
 
   @Delete(':id')

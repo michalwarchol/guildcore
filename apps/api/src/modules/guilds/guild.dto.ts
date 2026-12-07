@@ -103,6 +103,65 @@ export async function toGuildResponse(
   };
 }
 
+export class GuildMemberResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  username: string;
+
+  @ApiProperty()
+  displayName: string;
+
+  @ApiProperty({ nullable: true })
+  avatarUrl: string | null;
+
+  @ApiProperty({ format: 'date-time' })
+  joinedAt: string;
+}
+
+export class GuildMemberListResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  ownerId: string;
+
+  @ApiProperty()
+  canManageMembers: boolean;
+
+  @ApiProperty({ type: GuildMemberResponseDto, isArray: true })
+  members: GuildMemberResponseDto[];
+}
+
+export interface GuildMemberListSource {
+  ownerId: string;
+  canManageMembers: boolean;
+  members: Array<{
+    id: string;
+    username: string;
+    displayName: string;
+    avatarKey: string | null;
+    joinedAt: Date;
+  }>;
+}
+
+export async function toGuildMemberList(
+  list: GuildMemberListSource,
+  images: StoredImages,
+): Promise<GuildMemberListResponseDto> {
+  return {
+    ownerId: list.ownerId,
+    canManageMembers: list.canManageMembers,
+    members: await Promise.all(
+      list.members.map(async (member) => ({
+        id: member.id,
+        username: member.username,
+        displayName: member.displayName,
+        avatarUrl: await images.sign(member.avatarKey),
+        joinedAt: member.joinedAt.toISOString(),
+      })),
+    ),
+  };
+}
+
 export async function toGuildDetail(
   guild: Guild,
   member: GuildMember,
