@@ -42,6 +42,42 @@ export function useCreateInvitation() {
   });
 }
 
+export interface InvitationSummary {
+  id: string;
+  createdBy: string;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export function guildInvitationsQueryKey(guildId: string) {
+  return ['guilds', guildId, 'invitations'] as const;
+}
+
+export function useGuildInvitations(guildId: string) {
+  return useQuery({
+    queryKey: guildInvitationsQueryKey(guildId),
+    queryFn: () =>
+      request<InvitationSummary[]>(`/api/v1/guilds/${guildId}/invitations`),
+    enabled: Boolean(guildId),
+  });
+}
+
+export function useRevokeInvitation(guildId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (invitationId: string) =>
+      request<void>(`/api/v1/guilds/${guildId}/invitations/${invitationId}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: (_result, invitationId) => {
+      queryClient.setQueryData<InvitationSummary[]>(
+        guildInvitationsQueryKey(guildId),
+        (current) => current?.filter((item) => item.id !== invitationId),
+      );
+    },
+  });
+}
+
 export function invitationPreviewQueryKey(token: string | null) {
   return ['invitations', token] as const;
 }

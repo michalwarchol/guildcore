@@ -17,7 +17,7 @@ import { ChannelSidebar } from '../../components/ChannelSidebar/ChannelSidebar';
 import { CreateGuildModal } from '../../components/CreateGuildModal/CreateGuildModal';
 import { Header } from '../../components/Header/Header';
 import { InviteModal } from '../../components/InviteModal/InviteModal';
-import { routes } from '../../routes';
+import { guildParam, guildSettingsPath, routes } from '../../routes';
 import styles from './AppHomePage.module.scss';
 
 const noGuilds: Guild[] = [];
@@ -52,20 +52,46 @@ export function AppHomePage(): React.JSX.Element {
     }
   }, [inviteToken, navigate, unauthorized]);
 
-  useEffect(() => {
-    if (guilds.some((guild) => guild.id === selectedGuildId)) {
-      return;
-    }
-    if (selectedGuildId !== '' || guilds.length === 0) {
-      return;
-    }
-    setSelectedGuildId(guilds[0].id);
-  }, [guilds, selectedGuildId]);
+  const selectGuild = useCallback(
+    (guildId: string): void => {
+      setSelectedGuildId(guildId);
+      setSelectedChannelId(null);
+      setSearchParams(
+        (current) => {
+          if (current.get(guildParam) === guildId) {
+            return current;
+          }
+          const next = new URLSearchParams(current);
+          next.set(guildParam, guildId);
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
 
-  function selectGuild(guildId: string): void {
-    setSelectedGuildId(guildId);
-    setSelectedChannelId(null);
-  }
+  useEffect(() => {
+    const requestedGuildId = searchParams.get(guildParam) ?? '';
+    if (
+      requestedGuildId &&
+      guilds.some((guild) => guild.id === requestedGuildId)
+    ) {
+      if (selectedGuildId !== requestedGuildId) {
+        setSelectedGuildId(requestedGuildId);
+        setSelectedChannelId(null);
+      }
+      return;
+    }
+    if (
+      guilds.some((guild) => guild.id === selectedGuildId) ||
+      selectedGuildId !== '' ||
+      guilds.length === 0
+    ) {
+      return;
+    }
+    selectGuild(guilds[0].id);
+  }, [guilds, searchParams, selectGuild, selectedGuildId]);
 
   function clearInvite(): void {
     setSearchParams(
@@ -118,6 +144,11 @@ export function AppHomePage(): React.JSX.Element {
           void invitePeople();
         }}
         invitePending={createInvitation.isPending}
+        onOpenSettings={() => {
+          if (selectedGuildId) {
+            void navigate(guildSettingsPath(selectedGuildId));
+          }
+        }}
         user={
           data
             ? { displayName: data.displayName, avatarUrl: data.avatarUrl }
@@ -137,8 +168,17 @@ export function AppHomePage(): React.JSX.Element {
         open={Boolean(data && inviteToken)}
         onClose={clearInvite}
         onAccepted={(guildId) => {
-          selectGuild(guildId);
-          clearInvite();
+          setSelectedGuildId(guildId);
+          setSelectedChannelId(null);
+          setSearchParams(
+            (current) => {
+              const next = new URLSearchParams(current);
+              next.set(guildParam, guildId);
+              next.delete(inviteTokenParam);
+              return next;
+            },
+            { replace: true },
+          );
         }}
       />
       {notice ? (

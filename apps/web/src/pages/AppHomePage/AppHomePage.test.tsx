@@ -49,6 +49,10 @@ function renderPage(path = '/app'): void {
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/app" element={<AppHomePage />} />
+          <Route
+            path="/app/guilds/:guildId/settings"
+            element={<h1>Settings stand-in</h1>}
+          />
           <Route path="/login" element={<SignedOutLogin />} />
         </Routes>
       </MemoryRouter>
@@ -309,6 +313,40 @@ describe('AppHomePage', () => {
       expect.stringContaining('/api/v1/invitations/invite-token/accept'),
       expect.objectContaining({ method: 'POST' }),
     );
+  });
+
+  it('opens guild settings for the selected guild', async () => {
+    renderPage();
+
+    expect(
+      await screen.findByRole('button', { name: 'Current guild: Ashen Keep' }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Guild settings' }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'Settings stand-in' }),
+    ).toBeInTheDocument();
+  });
+
+  it('selects the guild named in the query', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo) => {
+        const url = requestUrl(input);
+        if (url.endsWith('/api/v1/guilds')) {
+          return json([ashenKeep, northwatch]);
+        }
+        if (url.includes('/channels')) {
+          return json({ sections: [], channels: [], canManage: false });
+        }
+        return json(user);
+      }),
+    );
+    renderPage('/app?guild=northwatch');
+
+    expect(
+      await screen.findByRole('button', { name: 'Current guild: Northwatch' }),
+    ).toBeInTheDocument();
   });
 
   it('hides accept when the invitation cannot be previewed', async () => {
