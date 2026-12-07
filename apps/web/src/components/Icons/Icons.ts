@@ -6,4 +6,6 @@ export enum Icons {
   UserWithPlus = 'user-with-plus',
   Microphone = 'microphone',
   More = 'more',
+  Settings = 'settings',
+  ArrowLeft = 'arrow-left',
 }
