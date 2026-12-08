@@ -9,13 +9,29 @@ export const MESSAGE_KIND_USER = 'user';
 
 export type MessageKind = typeof MESSAGE_KIND_USER;
 
-/** A text body. Later part types (image, attachment, link preview) extend this union. */
 export interface TextPart {
   type: 'text';
   text: string;
 }
 
-export type MessagePart = TextPart;
+export interface ImagePart {
+  type: 'image';
+  key: string;
+  contentType: string;
+  size: number;
+}
+
+export interface AttachmentPart {
+  type: 'attachment';
+  key: string;
+  filename: string;
+  contentType: string;
+  size: number;
+}
+
+export type FilePart = ImagePart | AttachmentPart;
+
+export type MessagePart = TextPart | FilePart;
 
 @Entity({ name: 'messages' })
 export class Message {

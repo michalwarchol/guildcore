@@ -1,5 +1,10 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import {
+  ApiExtraModels,
+  ApiProperty,
+  ApiPropertyOptional,
+  getSchemaPath,
+} from '@nestjs/swagger';
+import { plainToInstance, Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -15,7 +20,7 @@ import {
 import { StoredImages } from '../../storage/stored-images.service';
 import { User } from '../users/user.entity';
 import { MESSAGE_TEXT_MAX_LENGTH, readableParts } from './message-parts';
-import { MESSAGE_KIND_USER, Message } from './message.entity';
+import { MESSAGE_KIND_USER, Message, MessagePart } from './message.entity';
 
 export class TextPartRequestDto {
   @ApiProperty({ enum: ['text'] })
@@ -31,24 +36,50 @@ export class TextPartRequestDto {
   text: string;
 }
 
+function parsePartsField({ value }: { value: unknown }): unknown {
+  if (typeof value !== 'string') {
+    return value;
+  }
+  if (value.trim() === '') {
+    return undefined;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    return value; // left as a string, so @IsArray rejects it
+  }
+  if (!Array.isArray(parsed)) {
+    return parsed;
+  }
+  return parsed.map((part: unknown) =>
+    typeof part === 'object' && part !== null
+      ? plainToInstance(TextPartRequestDto, part)
+      : part,
+  );
+}
+
 export class CreateMessageRequestDto {
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()
   @IsUUID()
   clientMessageId?: string;
 
-  @ApiProperty({
+  @ApiPropertyOptional({
     type: TextPartRequestDto,
     isArray: true,
-    minItems: 1,
+    minItems: 0,
     maxItems: 1,
+    description:
+      'Optional when the message carries files. In multipart requests, send it as a JSON string.',
   })
+  @IsOptional()
+  @Transform(parsePartsField)
   @IsArray()
-  @ArrayMinSize(1)
   @ArrayMaxSize(1)
   @ValidateNested({ each: true })
   @Type(() => TextPartRequestDto)
-  parts: TextPartRequestDto[];
+  parts?: TextPartRequestDto[];
 }
 
 export class UpdateMessageRequestDto {
@@ -88,6 +119,47 @@ export class TextPartResponseDto {
   text: string;
 }
 
+export class ImagePartResponseDto {
+  @ApiProperty({ enum: ['image'] })
+  type: 'image';
+
+  @ApiProperty({ description: 'Signed URL, valid for one hour' })
+  url: string;
+
+  @ApiProperty()
+  contentType: string;
+
+  @ApiProperty({ description: 'Size in bytes' })
+  size: number;
+}
+
+export class AttachmentPartResponseDto {
+  @ApiProperty({ enum: ['attachment'] })
+  type: 'attachment';
+
+  @ApiProperty({
+    description: 'Signed download URL, valid for one hour',
+  })
+  url: string;
+
+  @ApiProperty()
+  filename: string;
+
+  @ApiProperty()
+  contentType: string;
+
+  @ApiProperty({ description: 'Size in bytes' })
+  size: number;
+}
+
+export type MessagePartResponseDto =
+  TextPartResponseDto | ImagePartResponseDto | AttachmentPartResponseDto;
+
+@ApiExtraModels(
+  TextPartResponseDto,
+  ImagePartResponseDto,
+  AttachmentPartResponseDto,
+)
 export class MessageResponseDto {
   @ApiProperty({ format: 'uuid' })
   id: string;
@@ -105,9 +177,18 @@ export class MessageResponseDto {
   @ApiProperty({ enum: [MESSAGE_KIND_USER] })
   kind: typeof MESSAGE_KIND_USER;
 
-  @ApiProperty({ type: TextPartResponseDto, isArray: true })
-  @Type(() => TextPartResponseDto)
-  parts: TextPartResponseDto[];
+  @ApiProperty({
+    type: 'array',
+    items: {
+      oneOf: [
+        { $ref: getSchemaPath(TextPartResponseDto) },
+        { $ref: getSchemaPath(ImagePartResponseDto) },
+        { $ref: getSchemaPath(AttachmentPartResponseDto) },
+      ],
+      discriminator: { propertyName: 'type' },
+    },
+  })
+  parts: MessagePartResponseDto[];
 
   @ApiProperty({ format: 'date-time' })
   createdAt: string;
@@ -144,9 +225,38 @@ export async function toMessageResponse(
     },
     clientMessageId: message.clientMessageId,
     kind: message.kind,
-    parts: readableParts(message.deletedAt, message.parts),
+    parts: await Promise.all(
+      readableParts(message.deletedAt, message.parts).map((part) =>
+        toPartResponse(part, images),
+      ),
+    ),
     createdAt: message.createdAt.toISOString(),
     editedAt: message.editedAt ? message.editedAt.toISOString() : null,
     deletedAt: message.deletedAt ? message.deletedAt.toISOString() : null,
   };
+}
+
+async function toPartResponse(
+  part: MessagePart,
+  images: StoredImages,
+): Promise<MessagePartResponseDto> {
+  switch (part.type) {
+    case 'text':
+      return { type: 'text', text: part.text };
+    case 'image':
+      return {
+        type: 'image',
+        url: await images.sign(part.key),
+        contentType: part.contentType,
+        size: part.size,
+      };
+    case 'attachment':
+      return {
+        type: 'attachment',
+        url: await images.signDownload(part.key, part.filename),
+        filename: part.filename,
+        contentType: part.contentType,
+        size: part.size,
+      };
+  }
 }

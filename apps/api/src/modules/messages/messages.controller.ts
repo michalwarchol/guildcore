@@ -10,10 +10,16 @@ import {
   Patch,
   Post,
   Query,
+  Req,
   Res,
+  UploadedFiles,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import {
+  ApiBody,
+  ApiConsumes,
   ApiCookieAuth,
   ApiConflictResponse,
   ApiCreatedResponse,
@@ -22,11 +28,18 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiPayloadTooLargeResponse,
   ApiTags,
   ApiUnauthorizedResponse,
+  ApiUnsupportedMediaTypeResponse,
 } from '@nestjs/swagger';
+import type { StoredUpload } from '@nestjs/storage';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
+import {
+  commitUpload,
+  DiscardFailedUploadInterceptor,
+} from '../../storage/discard-failed-upload.interceptor';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { CsrfGuard, CsrfMode } from '../auth/csrf.guard';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
@@ -37,6 +50,13 @@ import {
   MessageResponseDto,
   UpdateMessageRequestDto,
 } from './message.dto';
+import {
+  MAX_MESSAGE_ATTACHMENTS,
+  MAX_MESSAGE_IMAGES,
+  MESSAGE_ATTACHMENTS_FIELD,
+  MESSAGE_IMAGES_FIELD,
+  messageUpload,
+} from './message-uploads';
 import { MessagesService } from './messages.service';
 
 const MESSAGE_RATE_LIMIT = 30;
@@ -75,7 +95,45 @@ export class MessagesController {
         messageRateTracker(request),
     },
   })
-  @ApiOperation({ summary: 'Send a text message' })
+  @UseInterceptors(
+    DiscardFailedUploadInterceptor,
+    FileFieldsInterceptor(
+      [
+        { name: MESSAGE_IMAGES_FIELD, maxCount: MAX_MESSAGE_IMAGES },
+        { name: MESSAGE_ATTACHMENTS_FIELD, maxCount: MAX_MESSAGE_ATTACHMENTS },
+      ],
+      messageUpload(),
+    ),
+  )
+  @ApiConsumes('multipart/form-data', 'application/json')
+  @ApiBody({
+    description:
+      'JSON with `parts`, or multipart with `parts` as a JSON string plus up to 10 ' +
+      '`images` (JPEG, PNG, WebP, GIF; 8 MiB each) and 5 `attachments` (PDF, ZIP, ' +
+      'UTF-8 text or images; 25 MiB each), at most 10 files in all. A message needs ' +
+      'text or at least one file.',
+    schema: {
+      type: 'object',
+      properties: {
+        clientMessageId: { type: 'string', format: 'uuid' },
+        parts: {
+          type: 'string',
+          example: '[{"type":"text","text":"hello"}]',
+        },
+        [MESSAGE_IMAGES_FIELD]: {
+          type: 'array',
+          maxItems: MAX_MESSAGE_IMAGES,
+          items: { type: 'string', format: 'binary' },
+        },
+        [MESSAGE_ATTACHMENTS_FIELD]: {
+          type: 'array',
+          maxItems: MAX_MESSAGE_ATTACHMENTS,
+          items: { type: 'string', format: 'binary' },
+        },
+      },
+    },
+  })
+  @ApiOperation({ summary: 'Send a message with text, images and attachments' })
   @ApiCreatedResponse({ type: MessageResponseDto })
   @ApiOkResponse({
     type: MessageResponseDto,
@@ -85,13 +143,21 @@ export class MessagesController {
   @ApiUnauthorizedResponse()
   @ApiForbiddenResponse()
   @ApiNotFoundResponse()
+  @ApiPayloadTooLargeResponse()
+  @ApiUnsupportedMediaTypeResponse()
   async create(
     @CurrentUser() user: User,
     @Param('channelId', ParseUUIDPipe) channelId: string,
     @Body() body: CreateMessageRequestDto,
+    @UploadedFiles() files: MessageFiles | undefined,
+    @Req() request: Request,
     @Res() response: Response,
   ): Promise<void> {
-    const result = await this.messages.create(user.id, channelId, body);
+    const result = await this.messages.create(user.id, channelId, body, {
+      images: files?.[MESSAGE_IMAGES_FIELD] ?? [],
+      attachments: files?.[MESSAGE_ATTACHMENTS_FIELD] ?? [],
+    });
+    commitUpload(request);
     response
       .status(result.created ? HttpStatus.CREATED : HttpStatus.OK)
       .json(result.message);
@@ -132,6 +198,8 @@ export class MessagesController {
     return this.messages.remove(user.id, messageId);
   }
 }
+
+type MessageFiles = Partial<Record<string, StoredUpload[]>>;
 
 function messageRateTracker(request: Record<string, unknown>): string {
   const user = request.currentUser;
