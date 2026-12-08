@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { StoredImages } from '../../storage/stored-images.service';
@@ -23,7 +24,13 @@ import {
   toMessageResponse,
 } from './message.dto';
 import { Message } from './message.entity';
-import { assertTextParts } from './message-parts';
+import {
+  assertTextParts,
+  buildCreateParts,
+  fileKeys,
+  MessageUploads,
+  withText,
+} from './message-parts';
 import { MessagesRepository } from './messages.repository';
 
 export interface MessageWriteResult {
@@ -33,6 +40,8 @@ export interface MessageWriteResult {
 
 @Injectable()
 export class MessagesService {
+  private readonly logger = new Logger(MessagesService.name);
+
   constructor(
     private readonly access: ChannelAccessService,
     private readonly guilds: GuildsService,
@@ -76,7 +85,8 @@ export class MessagesService {
   async create(
     userId: string,
     channelId: string,
-    input: { clientMessageId?: string; parts: unknown },
+    input: { clientMessageId?: string; parts?: unknown },
+    uploads: MessageUploads = { images: [], attachments: [] },
   ): Promise<MessageWriteResult> {
     const channel = await this.access.requireTextChannel(channelId);
     const granted = await this.permissions(
@@ -85,11 +95,12 @@ export class MessagesService {
       'Channel not found',
     );
     this.assertView(granted);
-    const parts = assertTextParts(input.parts);
+    const parts = buildCreateParts(input.parts, uploads);
     const clientMessageId = input.clientMessageId ?? null;
     if (clientMessageId) {
       const replay = await this.replay(userId, channel.id, clientMessageId);
       if (replay) {
+        await this.purge(fileKeys(parts));
         return replay;
       }
     }
@@ -106,6 +117,10 @@ export class MessagesService {
       throw new ConflictException(
         'clientMessageId was already used in another channel',
       );
+    }
+    if (!inserted.created) {
+      // A concurrent request with the same clientMessageId won: keep its files, not ours.
+      await this.purge(fileKeys(parts));
     }
     const [message] = await this.responses([inserted.message]);
     if (inserted.created) {
@@ -129,7 +144,7 @@ export class MessagesService {
     if (message.deletedAt) {
       throw new ConflictException('Message is deleted');
     }
-    message.parts = assertTextParts(parts);
+    message.parts = withText(message.parts, assertTextParts(parts));
     message.editedAt = new Date();
     const saved = await this.messages.save(message);
     const [response] = await this.responses([saved]);
@@ -147,9 +162,11 @@ export class MessagesService {
     if (message.deletedAt) {
       return;
     }
+    const keys = fileKeys(message.parts);
     message.parts = [];
     message.deletedAt = new Date();
     const saved = await this.messages.save(message);
+    await this.purge(keys);
     const [response] = await this.responses([saved]);
     this.broadcaster.deleted(response);
   }
@@ -163,6 +180,18 @@ export class MessagesService {
     );
     this.assertView(granted);
     return channel.id;
+  }
+
+  private async purge(keys: string[]): Promise<void> {
+    if (keys.length === 0) {
+      return;
+    }
+    const failed = await this.images.discardMany(keys);
+    if (failed.length > 0) {
+      this.logger.warn(
+        `Could not delete ${failed.length} message file(s): ${failed.join(', ')}`,
+      );
+    }
   }
 
   private async replay(

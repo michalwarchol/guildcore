@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { getDiskToken, type StorageDisk } from '@nestjs/storage';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { randomUUID } from 'node:crypto';
@@ -15,6 +16,8 @@ import { Role } from '../src/modules/guilds/role.entity';
 import { Permission } from '../src/modules/guilds/permissions';
 import { Message } from '../src/modules/messages/message.entity';
 import { User } from '../src/modules/users/user.entity';
+import { IMAGES_DISK } from '../src/storage/images';
+import { TINY_PNG } from './tiny-png';
 
 const EMAIL_DOMAIN = '@messages.e2e.michalwarchol.com';
 
@@ -312,6 +315,156 @@ describe('Text messages (e2e)', () => {
     }
   });
 
+  it('sends images and attachments, validates them, and purges them on delete', async () => {
+    const owner = await register('fileowner');
+    const author = await register('fileauthor');
+    const guildId = await createGuild(owner, 'File Guild');
+    await join(owner, author, guildId);
+    const channelId = await createChannel(owner, guildId, 'media', 'text');
+    const disk = app.get<StorageDisk>(getDiskToken(IMAGES_DISK));
+    const post = (account: Account = author) =>
+      request(server)
+        .post(`/api/v1/channels/${channelId}/messages`)
+        .set('Origin', origin)
+        .set('Cookie', account.cookies)
+        .set('X-CSRF-Token', account.csrf);
+    const filesOf = async (messageId: string): Promise<string[]> => {
+      const stored = await app
+        .get(DataSource)
+        .getRepository(Message)
+        .findOneByOrFail({ id: messageId });
+      return stored.parts.flatMap((part) =>
+        part.type === 'text' ? [] : [part.key],
+      );
+    };
+
+    const clientMessageId = randomUUID();
+    const created = await post()
+      .field('clientMessageId', clientMessageId)
+      .field('parts', JSON.stringify([{ type: 'text', text: 'screens' }]))
+      .attach('images', TINY_PNG, 'one.png')
+      .attach('images', TINY_PNG, {
+        filename: 'two.jpg',
+        contentType: 'image/jpeg',
+      })
+      .attach('attachments', TINY_PDF, '../../plan.pdf')
+      .attach('attachments', Buffer.from('name,score\nada,9\n'), 'scores.csv')
+      .expect(201);
+    expect(created.body.parts).toEqual([
+      { type: 'text', text: 'screens' },
+      {
+        type: 'image',
+        url: expect.stringContaining('message-images%2F'),
+        contentType: 'image/png',
+        size: TINY_PNG.length,
+      },
+      {
+        type: 'image',
+        url: expect.stringContaining('message-images%2F'),
+        contentType: 'image/png',
+        size: TINY_PNG.length,
+      },
+      {
+        type: 'attachment',
+        url: expect.stringContaining('message-attachments%2F'),
+        filename: 'plan.pdf',
+        contentType: 'application/pdf',
+        size: TINY_PDF.length,
+      },
+      {
+        type: 'attachment',
+        url: expect.stringContaining('message-attachments%2F'),
+        filename: 'scores.csv',
+        contentType: 'text/plain; charset=utf-8',
+        size: 17,
+      },
+    ]);
+    for (const part of created.body.parts as { key?: string }[]) {
+      expect(part.key).toBeUndefined();
+    }
+    const keys = await filesOf(created.body.id as string);
+    expect(keys).toHaveLength(4);
+    for (const key of keys) {
+      expect(await disk.exists(key)).toBe(true);
+    }
+
+    // A replay returns the original message and does not keep the re-sent files.
+    const before = await countKeys(disk);
+    const replay = await post()
+      .field('clientMessageId', clientMessageId)
+      .attach('images', TINY_PNG, 'again.png')
+      .expect(200);
+    expect(replay.body.id).toBe(created.body.id);
+    expect(replay.body.parts).toHaveLength(5);
+    expect(await countKeys(disk)).toBe(before);
+
+    const imageOnly = await post()
+      .attach('images', TINY_PNG, 'solo.png')
+      .expect(201);
+    expect(imageOnly.body.parts).toEqual([
+      expect.objectContaining({ type: 'image' }),
+    ]);
+
+    // Types come from the bytes, never from the declared type or the file name.
+    const rejected = await countKeys(disk);
+    await post()
+      .attach('images', Buffer.from('<html><script>alert(1)</script>'), {
+        filename: 'x.png',
+        contentType: 'image/png',
+      })
+      .expect(415);
+    await post().attach('images', TINY_PDF, 'doc.png').expect(415);
+    await post()
+      .attach(
+        'attachments',
+        Buffer.from([0x4d, 0x5a, 0x90, 0x00, 0x03]),
+        'a.exe',
+      )
+      .expect(415);
+    await post().attach('avatars', TINY_PNG, 'a.png').expect(400);
+    const tooMany = post();
+    for (let i = 0; i < 11; i += 1) {
+      tooMany.attach('images', TINY_PNG, `${i}.png`);
+    }
+    const tooManyResponse = await tooMany;
+    expect([400, 413]).toContain(tooManyResponse.status);
+    await post().field('parts', '[]').expect(400);
+    await post().field('parts', 'not json').expect(400);
+    await post()
+      .field(
+        'parts',
+        JSON.stringify([{ type: 'image', key: 'user-avatars/x.png' }]),
+      )
+      .expect(400);
+    // A file stored before the handler rejects the request is deleted again.
+    await post()
+      .field('parts', JSON.stringify([{ type: 'text', text: '   ' }]))
+      .attach('images', TINY_PNG, 'blank.png')
+      .expect(400);
+    expect(await countKeys(disk)).toBe(rejected);
+
+    const edited = await request(server)
+      .patch(`/api/v1/messages/${created.body.id}`)
+      .set('Origin', origin)
+      .set('Cookie', author.cookies)
+      .set('X-CSRF-Token', author.csrf)
+      .send({ parts: [{ type: 'text', text: 'new caption' }] })
+      .expect(200);
+    expect(edited.body.parts).toHaveLength(5);
+    expect(edited.body.parts[0]).toEqual({ type: 'text', text: 'new caption' });
+    expect(await filesOf(created.body.id as string)).toEqual(keys);
+
+    await request(server)
+      .delete(`/api/v1/messages/${created.body.id}`)
+      .set('Origin', origin)
+      .set('Cookie', owner.cookies)
+      .set('X-CSRF-Token', owner.csrf)
+      .expect(204);
+    for (const key of keys) {
+      expect(await disk.exists(key)).toBe(false);
+    }
+  });
+
   async function pageEqualTimestamps(
     owner: Account,
     author: Account,
@@ -461,6 +614,19 @@ describe('Text messages (e2e)', () => {
     });
   }
 });
+
+const TINY_PDF = Buffer.from(
+  '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n',
+);
+
+async function countKeys(disk: StorageDisk): Promise<number> {
+  let count = 0;
+  for await (const entry of disk.listAll({ prefix: 'message-' })) {
+    void entry;
+    count += 1;
+  }
+  return count;
+}
 
 interface Account {
   id: string;
