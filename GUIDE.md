@@ -39,6 +39,7 @@ This guide turns the proposed architecture into incremental, testable developmen
 - Avoid installing libraries or launching infrastructure before a feature needs them.
 - Keep the API usable for **both** future web and desktop clients; do not depend on browser-only assumptions in service code.
 - Include success, failure, authorization, and retry tests in every feature's definition of done.
+- Avoid comments. Use them only for code that is difficult to understand. Most of code is understandable by just reading it.
 
 **Recommended development order:** foundation → auth → guilds/channels → chat → voice → Steam → production hardening. Steam can move after auth if product validation needs it sooner.
 
