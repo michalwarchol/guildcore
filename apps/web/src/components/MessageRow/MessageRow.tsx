@@ -75,7 +75,7 @@ export function MessageRow({
               {images.map((image, index) =>
                 image.url ? (
                   <a
-                    key={image.url}
+                    key={`image-${index}`}
                     className={styles.image}
                     href={image.url}
                     target="_blank"
@@ -101,7 +101,7 @@ export function MessageRow({
           {attachments.length > 0 ? (
             <ul className={styles.attachments}>
               {attachments.map((attachment, index) => (
-                <li key={attachment.url || `pending-${index}`}>
+                <li key={`attachment-${index}`}>
                   <FileCard
                     name={attachment.filename}
                     size={attachment.size}

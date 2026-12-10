@@ -136,6 +136,31 @@ describe('MessageRow', () => {
     expect(screen.queryByText(/undefined/)).not.toBeInTheDocument();
   });
 
+  it('keeps the same image element when its signed URL is refreshed', () => {
+    const withImage = (url: string): Message => ({
+      ...message('Tonight'),
+      parts: [{ type: 'image', url, contentType: 'image/png', size: 100 }],
+    });
+    const { rerender } = render(
+      <MessageRow
+        message={withImage('https://files.example/map?sig=1')}
+        showAuthor
+      />,
+    );
+    const before = screen.getByRole('img', { name: 'Image 1 from Rowan Ash' });
+
+    rerender(
+      <MessageRow
+        message={withImage('https://files.example/map?sig=2')}
+        showAuthor
+      />,
+    );
+
+    const after = screen.getByRole('img', { name: 'Image 1 from Rowan Ash' });
+    expect(after).toBe(before);
+    expect(after).toHaveAttribute('src', 'https://files.example/map?sig=2');
+  });
+
   it('renders a file-only message without an empty text line', () => {
     const { container } = render(
       <MessageRow
