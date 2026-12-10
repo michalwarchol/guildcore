@@ -1,7 +1,9 @@
+import type { AttachmentPart, ImagePart, Message } from '../../api/messages';
 import { Avatar } from '../Avatar/Avatar';
-import type { Message } from '../../api/messages';
+import { FileCard } from '../FileCard/FileCard';
 import { MenuButton, type MenuOption } from '../MenuButton/MenuButton';
 import { formatMessageTime } from './format-message-time';
+import { messageText } from './message-menu';
 import styles from './MessageRow.module.scss';
 
 export type MessageRowProps = {
@@ -19,9 +21,16 @@ export function MessageRow({
 }: MessageRowProps): React.JSX.Element {
   const time = formatMessageTime(message.createdAt);
   const deleted = message.deletedAt !== null;
-  const text = deleted
-    ? 'Message deleted'
-    : message.parts.map((part) => part.text).join('');
+  const edited = message.editedAt !== null && !deleted;
+  const text = messageText(message);
+  const images = deleted
+    ? []
+    : message.parts.filter((part): part is ImagePart => part.type === 'image');
+  const attachments = deleted
+    ? []
+    : message.parts.filter(
+        (part): part is AttachmentPart => part.type === 'attachment',
+      );
 
   return (
     <article
@@ -54,11 +63,56 @@ export function MessageRow({
               </time>
             </header>
           ) : null}
-          <MessageBody
-            deleted={deleted}
-            edited={message.editedAt !== null}
-            text={text}
-          />
+          {deleted ? <p className={styles.deleted}>Message deleted</p> : null}
+          {!deleted && text ? (
+            <p className={styles.text}>
+              {text}
+              {edited ? <EditedMark /> : null}
+            </p>
+          ) : null}
+          {images.length > 0 ? (
+            <div className={styles.images}>
+              {images.map((image, index) =>
+                image.url ? (
+                  <a
+                    key={image.url}
+                    className={styles.image}
+                    href={image.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <img
+                      src={image.url}
+                      alt={`Image ${index + 1} from ${message.author.displayName}`}
+                      loading="lazy"
+                    />
+                  </a>
+                ) : (
+                  <div
+                    key={`pending-${index}`}
+                    className={styles.imagePlaceholder}
+                    role="img"
+                    aria-label={`Uploading image ${index + 1}`}
+                  />
+                ),
+              )}
+            </div>
+          ) : null}
+          {attachments.length > 0 ? (
+            <ul className={styles.attachments}>
+              {attachments.map((attachment, index) => (
+                <li key={attachment.url || `pending-${index}`}>
+                  <FileCard
+                    name={attachment.filename}
+                    size={attachment.size}
+                    contentType={attachment.contentType}
+                    href={attachment.url || undefined}
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {edited && !text ? <EditedMark /> : null}
         </div>
       </div>
       {options && options.length > 0 ? (
@@ -73,21 +127,6 @@ export function MessageRow({
   );
 }
 
-function MessageBody({
-  deleted,
-  edited,
-  text,
-}: {
-  deleted: boolean;
-  edited: boolean;
-  text: string;
-}): React.JSX.Element {
-  return (
-    <p className={deleted ? styles.deleted : styles.text}>
-      {text}
-      {edited && !deleted ? (
-        <span className={styles.edited}>edited</span>
-      ) : null}
-    </p>
-  );
+function EditedMark(): React.JSX.Element {
+  return <span className={styles.edited}>edited</span>;
 }

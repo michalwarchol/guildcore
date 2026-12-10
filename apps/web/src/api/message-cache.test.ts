@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   markDeleted,
   mergeNewestPage,
+  optimisticMessage,
   prependMessage,
   upsertIncoming,
   type MessageHistory,
@@ -99,6 +100,36 @@ describe('message cache', () => {
       id: 'm1',
       parts: [],
       deletedAt: '2026-12-03T16:00:00.000Z',
+    });
+  });
+  it('builds a pending message with file parts and no empty text', () => {
+    const author = message('m', 'x').author;
+    const pending = optimisticMessage(
+      'channel-1',
+      {
+        clientMessageId: 'client-1',
+        text: '',
+        images: [new File(['a'], 'one.png', { type: 'image/png' })],
+        attachments: [
+          new File(['bb'], 'plan.pdf', { type: 'application/pdf' }),
+        ],
+      },
+      author,
+    );
+
+    expect(pending).toMatchObject({
+      id: 'pending:client-1',
+      pending: true,
+      parts: [
+        { type: 'image', url: '', contentType: 'image/png', size: 1 },
+        {
+          type: 'attachment',
+          url: '',
+          filename: 'plan.pdf',
+          contentType: 'application/pdf',
+          size: 2,
+        },
+      ],
     });
   });
 });

@@ -1,5 +1,11 @@
 import type { InfiniteData } from '@tanstack/react-query';
-import type { Message, MessageAuthor, MessagePage } from './messages';
+import type {
+  Message,
+  MessageAuthor,
+  MessagePage,
+  MessagePart,
+  SendMessageInput,
+} from './messages';
 
 export type MessageHistory = InfiniteData<MessagePage, string | undefined>;
 
@@ -12,17 +18,32 @@ export function emptyHistory(): MessageHistory {
 
 export function optimisticMessage(
   channelId: string,
-  text: string,
-  clientMessageId: string,
+  input: SendMessageInput,
   author: MessageAuthor,
 ): Message {
+  const parts: MessagePart[] = [
+    ...(input.text ? [{ type: 'text' as const, text: input.text }] : []),
+    ...input.images.map((file) => ({
+      type: 'image' as const,
+      url: '',
+      contentType: file.type,
+      size: file.size,
+    })),
+    ...input.attachments.map((file) => ({
+      type: 'attachment' as const,
+      url: '',
+      filename: file.name,
+      contentType: file.type,
+      size: file.size,
+    })),
+  ];
   return {
-    id: `pending:${clientMessageId}`,
+    id: `pending:${input.clientMessageId}`,
     channelId,
     author,
-    clientMessageId,
+    clientMessageId: input.clientMessageId,
     kind: 'user',
-    parts: [{ type: 'text', text }],
+    parts,
     createdAt: new Date().toISOString(),
     editedAt: null,
     deletedAt: null,

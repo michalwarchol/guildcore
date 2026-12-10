@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { BadRequestException } from '@nestjs/common';
+import {
+  BadRequestException,
+  UnsupportedMediaTypeException,
+} from '@nestjs/common';
 import {
   uploadToDisk,
   type UploadFileInfo,
@@ -109,6 +112,35 @@ export function sanitizeFilename(
   return Array.from(name).slice(0, MAX_ATTACHMENT_FILENAME_LENGTH).join('');
 }
 
+type UploadCallback = Parameters<UploadStorageEngine['_handleFile']>[2];
+
+const UNSUPPORTED = {
+  [MESSAGE_IMAGES_FIELD]:
+    'is not a supported image. Use JPEG, PNG, WebP or GIF.',
+  [MESSAGE_ATTACHMENTS_FIELD]:
+    'is not a supported file. Use PDF, ZIP, Office documents, UTF-8 text or images.',
+} as const;
+
+function namingUnsupportedType(
+  field: keyof typeof UNSUPPORTED,
+  originalname: unknown,
+  callback: UploadCallback,
+): UploadCallback {
+  return (error, info) => {
+    const name = sanitizeFilename(
+      typeof originalname === 'string' ? originalname : '',
+      '',
+    );
+    if (error instanceof UnsupportedMediaTypeException) {
+      callback(
+        new UnsupportedMediaTypeException(`${name} ${UNSUPPORTED[field]}`),
+      );
+      return;
+    }
+    callback(error, info);
+  };
+}
+
 function randomKey(prefix: string): (file: UploadFileInfo) => string {
   return (file) => `${prefix}/${randomUUID()}${file.extension}`;
 }
@@ -144,13 +176,25 @@ export function messageUpload(): {
 
   return {
     storage: {
-      _handleFile(req, file: { fieldname?: unknown }, callback) {
+      _handleFile(
+        req,
+        file: { fieldname?: unknown; originalname?: unknown },
+        callback,
+      ) {
         const engine = engineFor(file);
         if (!engine) {
           callback(new BadRequestException('Unexpected file field'));
           return;
         }
-        engine._handleFile(req, file, callback);
+        engine._handleFile(
+          req,
+          file,
+          namingUnsupportedType(
+            file.fieldname as keyof typeof UNSUPPORTED,
+            file.originalname,
+            callback,
+          ),
+        );
       },
       _removeFile(req, file: { fieldname?: unknown }, callback) {
         const engine = engineFor(file);

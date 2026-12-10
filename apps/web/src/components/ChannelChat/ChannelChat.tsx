@@ -8,6 +8,7 @@ import {
   useSendMessage,
   useUpdateMessage,
   type Message,
+  type MessageFiles,
 } from '../../api/messages';
 import { useChannelMessages } from '../../realtime/use-channel-messages';
 import { Alert, type AlertVariant } from '../Alert/Alert';
@@ -77,7 +78,7 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
     setSendError(null);
   }
 
-  async function send(text: string): Promise<void> {
+  async function send(text: string, files: MessageFiles): Promise<void> {
     if (editing) {
       try {
         await updateMessage.mutateAsync({ messageId: editing.id, text });
@@ -93,7 +94,7 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
     const clientMessageId = retryId.current ?? crypto.randomUUID();
     retryId.current = clientMessageId;
     try {
-      await sendMessage.mutateAsync({ text, clientMessageId });
+      await sendMessage.mutateAsync({ text, clientMessageId, ...files });
       retryId.current = null;
       setSendError(null);
     } catch (error) {
@@ -185,6 +186,7 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
         />
       ) : null}
       <MessageComposer
+        key={channel.id}
         channelName={channel.name}
         value={draft}
         onValueChange={setDraft}
@@ -256,6 +258,12 @@ function sendFailureMessage(error: unknown): string {
     }
     if (error.status === 429) {
       return 'Too many messages. Wait a moment and try again.';
+    }
+    if (error.status === 413) {
+      return error.formMessage ?? 'A file is too large.';
+    }
+    if (error.status === 415) {
+      return error.formMessage ?? 'One of the files is not a supported type.';
     }
     if (error.status === 400 && error.formMessage) {
       return error.formMessage;

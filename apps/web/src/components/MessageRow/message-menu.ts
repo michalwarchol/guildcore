@@ -10,7 +10,9 @@ export type MessageMenuHandlers = {
 const EXCERPT_LIMIT = 140;
 
 export function messageText(message: Message): string {
-  return message.parts.map((part) => part.text).join('');
+  return message.parts
+    .map((part) => (part.type === 'text' ? part.text : ''))
+    .join('');
 }
 
 export function messageExcerpt(text: string): string {

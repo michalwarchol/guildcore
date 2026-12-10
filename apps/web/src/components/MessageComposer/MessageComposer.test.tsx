@@ -1,7 +1,42 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MESSAGE_TEXT_LIMIT } from '../../api/messages';
 import { MessageComposer } from './MessageComposer';
+
+const NO_FILES = { images: [], attachments: [] };
+
+const CONTENT: Record<string, BlobPart> = {
+  'image/png': new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  'application/pdf': '%PDF-1.4\n',
+  'text/plain': 'name,score\nada,9\n',
+};
+
+function file(
+  name: string,
+  type: string,
+  size = 100,
+  content: BlobPart = CONTENT[type] ?? 'x',
+): File {
+  const created = new File([content], name, { type });
+  Object.defineProperty(created, 'size', { value: size });
+  return created;
+}
+
+async function pick(
+  label: 'Image files' | 'Attachment files',
+  files: File[],
+): Promise<void> {
+  await act(async () => {
+    fireEvent.change(screen.getByLabelText(label), { target: { files } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
 
 function composer(onSend = vi.fn()) {
   render(<MessageComposer channelName="general" onSend={onSend} />);
@@ -16,7 +51,7 @@ describe('MessageComposer', () => {
     fireEvent.change(field, { target: { value: '  Hello  ' } });
     fireEvent.keyDown(field, { key: 'Enter' });
 
-    expect(onSend).toHaveBeenCalledWith('Hello');
+    expect(onSend).toHaveBeenCalledWith('Hello', NO_FILES);
   });
 
   it('inserts a newline instead of sending when Shift+Enter is pressed', () => {
@@ -76,10 +111,190 @@ describe('MessageComposer', () => {
     ).toBeInTheDocument();
     fireEvent.change(field, { target: { value: 'Hello team' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(onSend).toHaveBeenCalledWith('Hello team');
+    expect(onSend).toHaveBeenCalledWith('Hello team', NO_FILES);
     expect(field).toHaveValue('Hello team');
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(onCancel).toHaveBeenCalledOnce();
+    expect(
+      screen.queryByRole('button', { name: 'Add images' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Attach files' }),
+    ).not.toBeInTheDocument();
+  });
+
+  describe('files', () => {
+    const createObjectURL = vi.fn(() => 'blob:preview');
+    const revokeObjectURL = vi.fn();
+
+    beforeEach(() => {
+      createObjectURL.mockClear();
+      revokeObjectURL.mockClear();
+      Object.assign(URL, { createObjectURL, revokeObjectURL });
+    });
+
+    afterEach(() => {
+      Reflect.deleteProperty(URL, 'createObjectURL');
+      Reflect.deleteProperty(URL, 'revokeObjectURL');
+    });
+
+    it('opens the pickers from the icon buttons', () => {
+      composer();
+      const imageInput = screen.getByLabelText('Image files');
+      const attachmentInput = screen.getByLabelText('Attachment files');
+      const imageClick = vi.spyOn(imageInput, 'click');
+      const attachmentClick = vi.spyOn(attachmentInput, 'click');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Add images' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Attach files' }));
+
+      expect(imageClick).toHaveBeenCalledOnce();
+      expect(attachmentClick).toHaveBeenCalledOnce();
+      expect(imageInput).toHaveAttribute(
+        'accept',
+        expect.stringContaining('image/png'),
+      );
+      expect(attachmentInput).toHaveAttribute(
+        'accept',
+        expect.stringContaining('.pdf'),
+      );
+    });
+
+    it('lists picked files above the field and removes them', async () => {
+      composer();
+
+      await pick('Image files', [file('cat.png', 'image/png', 2048)]);
+      await pick('Attachment files', [
+        file('plan.pdf', 'application/pdf', 512),
+      ]);
+
+      const list = screen.getByRole('list', { name: 'Files to send' });
+      expect(list).toHaveTextContent('cat.png');
+      expect(list).toHaveTextContent('2 KB · image/png');
+      expect(list).toHaveTextContent('plan.pdf');
+      expect(list).toHaveTextContent('512 B · application/pdf');
+      expect(createObjectURL).toHaveBeenCalledOnce();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Remove cat.png' }));
+
+      expect(screen.queryByText('cat.png')).not.toBeInTheDocument();
+      expect(screen.getByText('plan.pdf')).toBeInTheDocument();
+      expect(revokeObjectURL).toHaveBeenCalledWith('blob:preview');
+    });
+
+    it('sends files without text and clears them afterwards', async () => {
+      const onSend = vi.fn();
+      composer(onSend);
+      const image = file('cat.png', 'image/png');
+      const attachment = file('notes.txt', 'text/plain');
+
+      await pick('Image files', [image]);
+      await pick('Attachment files', [attachment]);
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+      expect(onSend).toHaveBeenCalledWith('', {
+        images: [image],
+        attachments: [attachment],
+      });
+      await waitFor(() => {
+        expect(
+          screen.queryByRole('list', { name: 'Files to send' }),
+        ).not.toBeInTheDocument();
+      });
+    });
+
+    it('keeps the text and files when sending fails', async () => {
+      const onSend = vi.fn().mockRejectedValue(new Error('nope'));
+      const field = composer(onSend);
+
+      fireEvent.change(field, { target: { value: 'Look' } });
+      await pick('Image files', [file('cat.png', 'image/png')]);
+      fireEvent.keyDown(field, { key: 'Enter' });
+
+      await waitFor(() => expect(onSend).toHaveBeenCalledOnce());
+      expect(field).toHaveValue('Look');
+      expect(screen.getByText('cat.png')).toBeInTheDocument();
+    });
+
+    it('refuses unsupported, oversized, and excess files', async () => {
+      composer();
+
+      await pick('Attachment files', [
+        file('setup.exe', 'application/x-msdownload'),
+      ]);
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        "setup.exe isn't a supported file. Use PDF, ZIP, Office documents, UTF-8 text or images.",
+      );
+
+      await pick('Image files', [
+        file('huge.png', 'image/png', 8 * 1024 * 1024 + 1),
+      ]);
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'huge.png is larger than 8 MB.',
+      );
+
+      await pick(
+        'Image files',
+        Array.from({ length: 11 }, (_, index) =>
+          file(`${index}.png`, 'image/png'),
+        ),
+      );
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'A message can have up to 10 images.',
+      );
+      expect(screen.getAllByRole('listitem')).toHaveLength(10);
+      expect(screen.queryByText('setup.exe')).not.toBeInTheDocument();
+      expect(screen.queryByText('huge.png')).not.toBeInTheDocument();
+    });
+
+    it('checks what a file contains, not just its name', async () => {
+      composer();
+
+      await pick('Attachment files', [
+        file(
+          'scores.csv',
+          'text/csv',
+          100,
+          new Uint8Array([0x5a, 0x6f, 0xe9, 0x2c, 0x39, 0x0a]),
+        ),
+      ]);
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        "scores.csv isn't UTF-8 text. Save it as UTF-8 and try again.",
+      );
+
+      await pick('Image files', [
+        file('scan.png', 'image/png', 100, '%PDF-1.4\n'),
+      ]);
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        "scan.png isn't a supported image. Use JPEG, PNG, WebP or GIF.",
+      );
+      expect(
+        screen.queryByRole('list', { name: 'Files to send' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('names the first refused file and counts the rest', async () => {
+      composer();
+
+      await pick('Image files', [
+        file('a.png', 'image/png', 100, 'nope'),
+        file('ok.png', 'image/png'),
+        file('b.png', 'image/png', 100, 'nope'),
+      ]);
+
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        "a.png isn't a supported image. Use JPEG, PNG, WebP or GIF. (and 1 more)",
+      );
+      expect(screen.getByText('ok.png')).toBeInTheDocument();
+    });
+
+    it('does not send while there is neither text nor a file', async () => {
+      composer();
+
+      expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+      await pick('Attachment files', [file('plan.pdf', 'application/pdf')]);
+      expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+    });
   });
 });

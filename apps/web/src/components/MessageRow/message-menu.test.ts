@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Message } from '../../api/messages';
-import { messageExcerpt, messageMenuOptions } from './message-menu';
+import {
+  messageExcerpt,
+  messageMenuOptions,
+  messageText,
+} from './message-menu';
 
 function message(overrides: Partial<Message> = {}): Message {
   return {
@@ -27,6 +31,28 @@ const handlers = {
   onCopy: vi.fn(),
   onRemove: vi.fn(),
 };
+
+describe('messageText', () => {
+  it('joins text parts and skips file parts', () => {
+    expect(
+      messageText(
+        message({
+          parts: [
+            { type: 'text', text: 'Map' },
+            { type: 'image', url: 'u', contentType: 'image/png', size: 1 },
+            {
+              type: 'attachment',
+              url: 'a',
+              filename: 'a.pdf',
+              contentType: 'application/pdf',
+              size: 1,
+            },
+          ],
+        }),
+      ),
+    ).toBe('Map');
+  });
+});
 
 describe('messageExcerpt', () => {
   it('keeps a short message and shortens a long one', () => {
