@@ -413,14 +413,28 @@ describe('Text messages (e2e)', () => {
         contentType: 'image/png',
       })
       .expect(415);
-    await post().attach('images', TINY_PDF, 'doc.png').expect(415);
-    await post()
+    const pdfAsImage = await post()
+      .attach('images', TINY_PDF, 'doc.png')
+      .expect(415);
+    expect(pdfAsImage.body.message).toBe(
+      'doc.png is not a supported image. Use JPEG, PNG, WebP or GIF.',
+    );
+    const exe = await post()
       .attach(
         'attachments',
         Buffer.from([0x4d, 0x5a, 0x90, 0x00, 0x03]),
         'a.exe',
       )
       .expect(415);
+    expect(exe.body.message).toMatch(/^a\.exe is not a supported file\./);
+    const windows1252 = await post()
+      .attach(
+        'attachments',
+        Buffer.from('name,city\nZo\xe9,Montr\xe9al\n', 'latin1'),
+        'scores.csv',
+      )
+      .expect(415);
+    expect(windows1252.body.message).toMatch(/^scores\.csv /);
     await post().attach('avatars', TINY_PNG, 'a.png').expect(400);
     const tooMany = post();
     for (let i = 0; i < 11; i += 1) {
