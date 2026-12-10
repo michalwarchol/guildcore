@@ -153,6 +153,7 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
         ) : null}
         {messagesQuery.isSuccess ? (
           <MessageList
+            key={channel.id}
             messages={messages}
             hasOlder={messagesQuery.hasNextPage}
             loadingOlder={messagesQuery.isFetchingNextPage}

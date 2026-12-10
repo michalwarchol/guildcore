@@ -36,7 +36,9 @@ export function MessageList({
   editingMessageId = null,
 }: MessageListProps): React.JSX.Element {
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const stackRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
+  const lastScrollTop = useRef(0);
   const loadRequested = useRef(false);
   const pendingPrepend = useRef(false);
   const capturedHeight = useRef(0);
@@ -47,6 +49,23 @@ export function MessageList({
       loadRequested.current = false;
     }
   }, [loadingOlder]);
+
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    const stack = stackRef.current;
+    if (!scroller || !stack || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver(() => {
+      if (stickToBottom.current && !pendingPrepend.current) {
+        scroller.scrollTop = scroller.scrollHeight;
+        lastScrollTop.current = scroller.scrollTop;
+      }
+    });
+    observer.observe(stack);
+    observer.observe(scroller);
+    return () => observer.disconnect();
+  }, []);
 
   useLayoutEffect(() => {
     const element = scrollerRef.current;
@@ -62,6 +81,7 @@ export function MessageList({
           element.scrollTop,
         );
         capturedHeight.current = nextHeight;
+        lastScrollTop.current = element.scrollTop;
       }
       if (!loadingOlder) {
         pendingPrepend.current = false;
@@ -70,6 +90,7 @@ export function MessageList({
     }
     if (stickToBottom.current) {
       element.scrollTop = element.scrollHeight;
+      lastScrollTop.current = element.scrollTop;
     }
   }, [messages, loadingOlder]);
 
@@ -78,11 +99,16 @@ export function MessageList({
     if (!element) {
       return;
     }
-    stickToBottom.current = isNearBottom(
+    const atBottom = isNearBottom(
       element.scrollHeight,
       element.scrollTop,
       element.clientHeight,
     );
+    // Content growing below a pinned list (images loading) fires scroll events
+    // without the reader moving up; only an upward scroll releases the pin.
+    const movedUp = element.scrollTop < lastScrollTop.current;
+    stickToBottom.current = atBottom || (stickToBottom.current && !movedUp);
+    lastScrollTop.current = element.scrollTop;
     if (
       !contentOverflows(element.scrollHeight, element.clientHeight) ||
       !isNearEdge(element.scrollTop) ||
@@ -106,7 +132,7 @@ export function MessageList({
       aria-label="Messages"
       onScroll={onScroll}
     >
-      <div className={styles.stack}>
+      <div ref={stackRef} className={styles.stack}>
         {loadingOlder ? (
           <p className={styles.status}>Loading older messages</p>
         ) : null}

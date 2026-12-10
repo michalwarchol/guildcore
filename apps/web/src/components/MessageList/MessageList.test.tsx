@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Message } from '../../api/messages';
 import { MessageList } from './MessageList';
 
@@ -36,7 +36,111 @@ function setBox(
   });
 }
 
+class FakeResizeObserver {
+  static instances: FakeResizeObserver[] = [];
+  constructor(readonly callback: ResizeObserverCallback) {
+    FakeResizeObserver.instances.push(this);
+  }
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+  trigger(): void {
+    this.callback([], this as unknown as ResizeObserver);
+  }
+}
+
 describe('MessageList', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    FakeResizeObserver.instances = [];
+  });
+
+  it('opens scrolled to the newest message', () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(
+      1000,
+    );
+    render(
+      <MessageList
+        messages={[message('1', 'older'), message('2', 'newer')]}
+        hasOlder={false}
+        loadingOlder={false}
+        onLoadOlder={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('log', { name: 'Messages' }).scrollTop).toBe(1000);
+  });
+
+  it('stays at the bottom when content grows after mount', () => {
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    const height = { scrollHeight: 1000, clientHeight: 200 };
+    render(
+      <MessageList
+        messages={[message('1', 'older')]}
+        hasOlder={false}
+        loadingOlder={false}
+        onLoadOlder={vi.fn()}
+      />,
+    );
+    const log = screen.getByRole('log', { name: 'Messages' });
+    setBox(log, height);
+    log.scrollTop = 800;
+    fireEvent.scroll(log);
+
+    height.scrollHeight = 1300;
+    FakeResizeObserver.instances[0]?.trigger();
+
+    expect(log.scrollTop).toBe(1300);
+  });
+
+  it('stays pinned when content grows before the scroll event is handled', () => {
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    const height = { scrollHeight: 1000, clientHeight: 200 };
+    render(
+      <MessageList
+        messages={[message('1', 'older')]}
+        hasOlder={false}
+        loadingOlder={false}
+        onLoadOlder={vi.fn()}
+      />,
+    );
+    const log = screen.getByRole('log', { name: 'Messages' });
+    setBox(log, height);
+    log.scrollTop = 800;
+    fireEvent.scroll(log);
+
+    height.scrollHeight = 1300;
+    fireEvent.scroll(log);
+    FakeResizeObserver.instances[0]?.trigger();
+
+    expect(log.scrollTop).toBe(1300);
+  });
+
+  it('does not jump to the bottom on growth when the reader scrolled up', () => {
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    const height = { scrollHeight: 1000, clientHeight: 200 };
+    render(
+      <MessageList
+        messages={[message('1', 'older')]}
+        hasOlder={false}
+        loadingOlder={false}
+        onLoadOlder={vi.fn()}
+      />,
+    );
+    const log = screen.getByRole('log', { name: 'Messages' });
+    setBox(log, height);
+    log.scrollTop = 800;
+    fireEvent.scroll(log);
+    log.scrollTop = 300;
+    fireEvent.scroll(log);
+
+    height.scrollHeight = 1300;
+    FakeResizeObserver.instances[0]?.trigger();
+
+    expect(log.scrollTop).toBe(300);
+  });
+
   it('renders messages oldest first so the newest is last', () => {
     render(
       <MessageList
@@ -106,6 +210,8 @@ describe('MessageList', () => {
     );
     const log = screen.getByRole('log', { name: 'Messages' });
     setBox(log, height);
+    log.scrollTop = 800;
+    fireEvent.scroll(log);
     log.scrollTop = 0;
     fireEvent.scroll(log);
 
