@@ -7,7 +7,7 @@ import './styles/global.scss';
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { retry: false },
+    queries: { retry: false, refetchOnWindowFocus: false, staleTime: 60_000 },
   },
 });
 

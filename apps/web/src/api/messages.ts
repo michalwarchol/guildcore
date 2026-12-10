@@ -165,6 +165,10 @@ export function useMessages(channelId: string) {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     enabled: channelId !== '',
+    // The socket keeps history current and refetches the newest page after a
+    // reconnect, so a full refetch would only reload every page with new
+    // signed image URLs.
+    staleTime: Infinity,
   });
 }
 
