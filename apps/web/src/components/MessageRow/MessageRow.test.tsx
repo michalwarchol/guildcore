@@ -95,4 +95,119 @@ describe('MessageRow', () => {
 
     expect(screen.getByRole('article')).toHaveClass(styles.editing);
   });
+  it('shows images as links and attachments as download cards', () => {
+    render(
+      <MessageRow
+        message={{
+          ...message('Tonight'),
+          parts: [
+            { type: 'text', text: 'Tonight' },
+            {
+              type: 'image',
+              url: 'https://files.example/map',
+              contentType: 'image/png',
+              size: 100,
+            },
+            {
+              type: 'attachment',
+              url: 'https://files.example/plan',
+              filename: 'plan.pdf',
+              contentType: 'application/pdf',
+              size: 1434,
+            },
+          ],
+        }}
+        showAuthor
+      />,
+    );
+
+    const image = screen.getByRole('img', { name: 'Image 1 from Rowan Ash' });
+    expect(image).toHaveAttribute('src', 'https://files.example/map');
+    expect(image.closest('a')).toHaveAttribute(
+      'href',
+      'https://files.example/map',
+    );
+    expect(image.closest('a')).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(screen.getByRole('link', { name: 'plan.pdf' })).toHaveAttribute(
+      'download',
+      'plan.pdf',
+    );
+    expect(screen.getByText('1.4 KB · application/pdf')).toBeInTheDocument();
+    expect(screen.queryByText(/undefined/)).not.toBeInTheDocument();
+  });
+
+  it('renders a file-only message without an empty text line', () => {
+    const { container } = render(
+      <MessageRow
+        message={{
+          ...message(''),
+          editedAt: '2026-12-03T15:10:00.000Z',
+          parts: [
+            {
+              type: 'attachment',
+              url: 'https://files.example/plan',
+              filename: 'plan.pdf',
+              contentType: 'application/pdf',
+              size: 10,
+            },
+          ],
+        }}
+        showAuthor
+      />,
+    );
+
+    expect(container.querySelector(`.${styles.text}`)).toBeNull();
+    expect(screen.getByText('edited')).toBeInTheDocument();
+  });
+
+  it('shows pending files without links', () => {
+    render(
+      <MessageRow
+        message={{
+          ...message(''),
+          pending: true,
+          parts: [
+            { type: 'image', url: '', contentType: 'image/png', size: 10 },
+            {
+              type: 'attachment',
+              url: '',
+              filename: 'plan.pdf',
+              contentType: 'application/pdf',
+              size: 10,
+            },
+          ],
+        }}
+        showAuthor
+      />,
+    );
+
+    expect(
+      screen.getByRole('img', { name: 'Uploading image 1' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('plan.pdf')).toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('hides files on a deleted message', () => {
+    render(
+      <MessageRow
+        message={{
+          ...message(''),
+          deletedAt: '2026-12-03T16:00:00.000Z',
+          parts: [
+            {
+              type: 'image',
+              url: 'https://files.example/map',
+              contentType: 'image/png',
+              size: 10,
+            },
+          ],
+        }}
+        showAuthor
+      />,
+    );
+
+    expect(screen.getByText('Message deleted')).toBeInTheDocument();
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+  });
 });

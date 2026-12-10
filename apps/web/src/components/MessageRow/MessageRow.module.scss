@@ -88,3 +88,39 @@
   color: var(--color-text-muted);
   font-size: var(--font-size-12);
 }
+
+.images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin-top: var(--space-4);
+}
+
+.image {
+  display: block;
+  overflow: hidden;
+  border-radius: var(--radius-8);
+  line-height: 0;
+}
+
+.image img {
+  max-width: min(100%, 400px);
+  max-height: 300px;
+  object-fit: cover;
+}
+
+.imagePlaceholder {
+  width: 160px;
+  height: 120px;
+  border-radius: var(--radius-8);
+  background: var(--color-surface);
+}
+
+.attachments {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}

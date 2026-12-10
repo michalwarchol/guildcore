@@ -98,6 +98,36 @@ describe('ChannelChat', () => {
       vi.fn(async (input: RequestInfo, init?: RequestInit) => {
         const url = requestUrl(input);
         const method = (init?.method ?? 'GET').toUpperCase();
+        if (
+          method === 'POST' &&
+          url.includes('/messages') &&
+          init?.body instanceof FormData
+        ) {
+          const form = init.body;
+          return Response.json(
+            {
+              ...message(
+                'server-files',
+                '',
+                form.get('clientMessageId') as string,
+              ),
+              author: {
+                id: 'user-1',
+                username: 'rowan',
+                displayName: 'Rowan Ash',
+                avatarUrl: null,
+              },
+              parts: form.getAll('attachments').map((entry) => ({
+                type: 'attachment',
+                url: 'https://files.example/plan',
+                filename: (entry as File).name,
+                contentType: (entry as File).type,
+                size: (entry as File).size,
+              })),
+            },
+            { status: 201 },
+          );
+        }
         if (method === 'POST' && url.includes('/messages')) {
           const body = JSON.parse(readBody(init)) as {
             clientMessageId: string;
@@ -167,6 +197,32 @@ describe('ChannelChat', () => {
     );
 
     expect(screen.getAllByText('Hello')).toHaveLength(1);
+  });
+
+  it('sends picked files as multipart form data', async () => {
+    renderChat();
+    expect(await screen.findByText('Already here')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Attachment files'), {
+      target: {
+        files: [new File(['plan'], 'plan.pdf', { type: 'application/pdf' })],
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(
+      await screen.findByRole('link', { name: 'plan.pdf' }),
+    ).toHaveAttribute('href', 'https://files.example/plan');
+    const post = vi.mocked(fetch).mock.calls.find((call) => {
+      return (call[1]?.method ?? 'GET').toUpperCase() === 'POST';
+    });
+    const form = post?.[1]?.body as FormData;
+    expect(form).toBeInstanceOf(FormData);
+    expect(form.has('parts')).toBe(false);
+    expect((form.get('attachments') as File).name).toBe('plan.pdf');
+    expect(
+      screen.queryByRole('list', { name: 'Files to send' }),
+    ).not.toBeInTheDocument();
   });
 
   it('edits your own message from the composer', async () => {

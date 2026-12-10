@@ -1,6 +1,27 @@
-import { useId, useState, type KeyboardEvent } from 'react';
-import { MESSAGE_TEXT_LIMIT } from '../../api/messages';
+import {
+  useId,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type KeyboardEvent,
+} from 'react';
+import {
+  ATTACHMENT_ACCEPT,
+  IMAGE_ACCEPT,
+  MESSAGE_TEXT_LIMIT,
+  type MessageFiles,
+} from '../../api/messages';
+import { useObjectUrl } from '../../use-object-url';
 import { Button } from '../Button/Button';
+import { FileCard } from '../FileCard/FileCard';
+import { IconButton } from '../IconButton/IconButton';
+import { Icons } from '../Icons/Icons';
+import {
+  addComposerFiles,
+  splitComposerFiles,
+  type ComposerFile,
+  type ComposerFileKind,
+} from './composer-files';
 import styles from './MessageComposer.module.scss';
 
 export type MessageComposerProps = {
@@ -13,7 +34,7 @@ export type MessageComposerProps = {
   editing?: boolean;
   editingPreview?: string;
   onCancel?: () => void;
-  onSend: (text: string) => void | Promise<void>;
+  onSend: (text: string, files: MessageFiles) => void | Promise<void>;
 };
 
 export function MessageComposer({
@@ -29,7 +50,11 @@ export function MessageComposer({
   onSend,
 }: MessageComposerProps): React.JSX.Element {
   const fieldId = useId();
+  const imageInput = useRef<HTMLInputElement>(null);
+  const attachmentInput = useRef<HTMLInputElement>(null);
   const [uncontrolledValue, setUncontrolledValue] = useState(defaultText);
+  const [files, setFiles] = useState<ComposerFile[]>([]);
+  const [fileError, setFileError] = useState<string | null>(null);
   const value = controlledValue ?? uncontrolledValue;
   function setValue(next: string): void {
     if (controlledValue !== undefined) {
@@ -38,21 +63,25 @@ export function MessageComposer({
     }
     setUncontrolledValue(next);
   }
+  const attached = editing ? [] : files;
   const tooLong = value.length > MESSAGE_TEXT_LIMIT;
-  const canSend = value.trim().length > 0 && !tooLong && !sending;
+  const hasContent = value.trim().length > 0 || attached.length > 0;
+  const canSend = hasContent && !tooLong && !sending;
 
   async function submit(): Promise<void> {
     const text = value.trim();
-    if (text.length === 0 || text.length > MESSAGE_TEXT_LIMIT || sending) {
+    if (!canSend) {
       return;
     }
     try {
-      await onSend(text);
+      await onSend(text, splitComposerFiles(attached));
       if (!editing) {
         setValue('');
+        setFiles([]);
+        setFileError(null);
       }
     } catch {
-      // Keep the draft so a failed send can be retried with the same text.
+      // Keep the draft and files so a failed send can be retried.
     }
   }
 
@@ -62,6 +91,24 @@ export function MessageComposer({
     }
     event.preventDefault();
     void submit();
+  }
+
+  function pick(kind: ComposerFileKind) {
+    return (event: ChangeEvent<HTMLInputElement>): void => {
+      const picked = Array.from(event.target.files ?? []);
+      event.target.value = '';
+      if (picked.length === 0) {
+        return;
+      }
+      const result = addComposerFiles(files, picked, kind);
+      setFiles(result.files);
+      setFileError(result.error);
+    };
+  }
+
+  function remove(id: string): void {
+    setFiles((current) => current.filter((item) => item.id !== id));
+    setFileError(null);
   }
 
   return (
@@ -82,22 +129,75 @@ export function MessageComposer({
           ) : null}
         </div>
       ) : null}
+      {attached.length > 0 ? (
+        <ul className={styles.files} aria-label="Files to send">
+          {attached.map((item) => (
+            <li key={item.id}>
+              <PendingFile
+                item={item}
+                disabled={sending}
+                onRemove={() => remove(item.id)}
+              />
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <label className={styles.label} htmlFor={fieldId}>
         {editing
           ? `Edit message in #${channelName}`
           : `Message #${channelName}`}
       </label>
-      <textarea
-        id={fieldId}
-        className={[styles.input, tooLong ? styles.invalid : '']
-          .filter(Boolean)
-          .join(' ')}
-        rows={2}
-        value={value}
-        aria-invalid={tooLong || error ? true : undefined}
-        onChange={(event) => setValue(event.target.value)}
-        onKeyDown={onKeyDown}
-      />
+      <div className={styles.field}>
+        {editing ? null : (
+          <div className={styles.tools}>
+            <IconButton
+              icon={Icons.Image}
+              variant="outline"
+              aria-label="Add images"
+              disabled={sending}
+              onClick={() => imageInput.current?.click()}
+            />
+            <IconButton
+              icon={Icons.Paperclip}
+              variant="outline"
+              aria-label="Attach files"
+              disabled={sending}
+              onClick={() => attachmentInput.current?.click()}
+            />
+            <input
+              ref={imageInput}
+              className={styles.fileInput}
+              type="file"
+              accept={IMAGE_ACCEPT}
+              multiple
+              tabIndex={-1}
+              aria-label="Image files"
+              onChange={pick('image')}
+            />
+            <input
+              ref={attachmentInput}
+              className={styles.fileInput}
+              type="file"
+              accept={ATTACHMENT_ACCEPT}
+              multiple
+              tabIndex={-1}
+              aria-label="Attachment files"
+              onChange={pick('attachment')}
+            />
+          </div>
+        )}
+        <textarea
+          id={fieldId}
+          className={[styles.input, tooLong ? styles.invalid : '']
+            .filter(Boolean)
+            .join(' ')}
+          rows={1}
+          value={value}
+          aria-invalid={tooLong || error ? true : undefined}
+          onChange={(event) => setValue(event.target.value)}
+          onKeyDown={onKeyDown}
+        />
+      </div>
       <div className={styles.actions}>
         {editing && onCancel ? (
           <Button
@@ -118,11 +218,38 @@ export function MessageComposer({
           Messages can be up to 2000 characters.
         </p>
       ) : null}
+      {fileError && !editing ? (
+        <p className={styles.error} role="alert">
+          {fileError}
+        </p>
+      ) : null}
       {error ? (
         <p className={styles.error} role="alert">
           {error}
         </p>
       ) : null}
     </form>
+  );
+}
+
+function PendingFile({
+  item,
+  disabled,
+  onRemove,
+}: {
+  item: ComposerFile;
+  disabled: boolean;
+  onRemove: () => void;
+}): React.JSX.Element {
+  const previewUrl = useObjectUrl(item.kind === 'image' ? item.file : null);
+  return (
+    <FileCard
+      name={item.file.name}
+      size={item.file.size}
+      contentType={item.file.type}
+      previewUrl={previewUrl}
+      disabled={disabled}
+      onRemove={onRemove}
+    />
   );
 }

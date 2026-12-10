@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { fn } from 'storybook/test';
+import { expect, fn, userEvent, within } from 'storybook/test';
 import { MESSAGE_TEXT_LIMIT } from '../../api/messages';
 import { MessageComposer } from './MessageComposer';
 
@@ -43,5 +43,45 @@ export const Editing: Story = {
     editingPreview: 'Anyone playing tonight?',
     defaultText: 'Anyone playing tonight?',
     onCancel: fn(),
+  },
+};
+
+function sampleFile(name: string, type: string, size: number): File {
+  const file = new File(['sample'], name, { type });
+  Object.defineProperty(file, 'size', { value: size });
+  return file;
+}
+
+export const WithFiles: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.upload(canvas.getByLabelText('Image files'), [
+      sampleFile('boss-fight.png', 'image/png', 2_310_400),
+    ]);
+    await userEvent.upload(canvas.getByLabelText('Attachment files'), [
+      sampleFile('raid-plan.pdf', 'application/pdf', 482_133),
+    ]);
+    await expect(
+      canvas.getByRole('list', { name: 'Files to send' }),
+    ).toBeInTheDocument();
+  },
+};
+
+export const FileError: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.upload(
+      canvas.getByLabelText('Attachment files'),
+      [sampleFile('setup.exe', 'application/x-msdownload', 1_000)],
+      { applyAccept: false },
+    );
+    await expect(canvas.getByRole('alert')).toBeInTheDocument();
+  },
+};
+
+export const Sending: Story = {
+  args: {
+    sending: true,
+    defaultText: 'On my way',
   },
 };

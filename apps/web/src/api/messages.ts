@@ -15,6 +15,46 @@ import {
 
 export const MESSAGE_TEXT_LIMIT = 2000;
 
+const MIB = 1024 * 1024;
+
+export const MESSAGE_IMAGE_LIMIT = 10;
+export const MESSAGE_ATTACHMENT_LIMIT = 5;
+export const MESSAGE_FILE_LIMIT = 10;
+export const MESSAGE_IMAGE_MAX_BYTES = 8 * MIB;
+export const MESSAGE_ATTACHMENT_MAX_BYTES = 25 * MIB;
+
+export const IMAGE_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+] as const;
+
+export const IMAGE_ACCEPT = IMAGE_TYPES.join(',');
+
+export const ATTACHMENT_EXTENSIONS = [
+  '.pdf',
+  '.zip',
+  '.docx',
+  '.xlsx',
+  '.pptx',
+  '.odt',
+  '.ods',
+  '.odp',
+  '.txt',
+  '.csv',
+  '.json',
+  '.md',
+  '.log',
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.webp',
+  '.gif',
+] as const;
+
+export const ATTACHMENT_ACCEPT = ATTACHMENT_EXTENSIONS.join(',');
+
 export interface MessageAuthor {
   id: string;
   username: string;
@@ -27,13 +67,30 @@ export interface TextPart {
   text: string;
 }
 
+export interface ImagePart {
+  type: 'image';
+  url: string;
+  contentType: string;
+  size: number;
+}
+
+export interface AttachmentPart {
+  type: 'attachment';
+  url: string;
+  filename: string;
+  contentType: string;
+  size: number;
+}
+
+export type MessagePart = TextPart | ImagePart | AttachmentPart;
+
 export interface Message {
   id: string;
   channelId: string;
   author: MessageAuthor;
   clientMessageId: string | null;
   kind: 'user';
-  parts: TextPart[];
+  parts: MessagePart[];
   createdAt: string;
   editedAt: string | null;
   deletedAt: string | null;
@@ -45,9 +102,35 @@ export interface MessagePage {
   nextCursor: string | null;
 }
 
-export interface SendMessageInput {
+export interface MessageFiles {
+  images: File[];
+  attachments: File[];
+}
+
+export interface SendMessageInput extends MessageFiles {
   text: string;
   clientMessageId: string;
+}
+
+export function sendMessageBody(input: SendMessageInput): string | FormData {
+  const parts: TextPart[] = input.text
+    ? [{ type: 'text', text: input.text }]
+    : [];
+  if (input.images.length === 0 && input.attachments.length === 0) {
+    return JSON.stringify({ clientMessageId: input.clientMessageId, parts });
+  }
+  const body = new FormData();
+  body.set('clientMessageId', input.clientMessageId);
+  if (parts.length > 0) {
+    body.set('parts', JSON.stringify(parts));
+  }
+  for (const image of input.images) {
+    body.append('images', image);
+  }
+  for (const attachment of input.attachments) {
+    body.append('attachments', attachment);
+  }
+  return body;
 }
 
 export function messagesQueryKey(channelId: string): readonly string[] {
@@ -91,10 +174,7 @@ export function useSendMessage(channelId: string) {
     mutationFn: (input: SendMessageInput) =>
       request<Message>(`/api/v1/channels/${channelId}/messages`, {
         method: 'POST',
-        body: JSON.stringify({
-          clientMessageId: input.clientMessageId,
-          parts: [{ type: 'text', text: input.text }],
-        }),
+        body: sendMessageBody(input),
       }),
     onMutate: async (input) => {
       await queryClient.cancelQueries({
@@ -104,8 +184,7 @@ export function useSendMessage(channelId: string) {
         queryClient.getQueryData<UserProfile>(currentUserQueryKey);
       const pending = optimisticMessage(
         channelId,
-        input.text,
-        input.clientMessageId,
+        input,
         authorFromProfile(profile),
       );
       queryClient.setQueryData<MessageHistory>(

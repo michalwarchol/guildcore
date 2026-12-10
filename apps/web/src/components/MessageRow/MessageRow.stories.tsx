@@ -49,3 +49,97 @@ export const Deleted: Story = {
     },
   },
 };
+
+const SCREENSHOT =
+  'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"%3E%3Crect width="320" height="180" fill="%235865f2"/%3E%3Ccircle cx="90" cy="70" r="28" fill="%23fff"/%3E%3C/svg%3E';
+
+export const WithImages: Story = {
+  args: {
+    message: {
+      ...message,
+      parts: [
+        {
+          type: 'image',
+          url: SCREENSHOT,
+          contentType: 'image/png',
+          size: 182_000,
+        },
+        {
+          type: 'image',
+          url: `${SCREENSHOT}#2`,
+          contentType: 'image/png',
+          size: 96_000,
+        },
+      ],
+    },
+  },
+};
+
+export const WithAttachments: Story = {
+  args: {
+    message: {
+      ...message,
+      parts: [
+        {
+          type: 'attachment',
+          url: '#raid-plan',
+          filename: 'raid-plan.pdf',
+          contentType: 'application/pdf',
+          size: 482_133,
+        },
+        {
+          type: 'attachment',
+          url: '#scores',
+          filename: 'scores.csv',
+          contentType: 'text/plain; charset=utf-8',
+          size: 1_820,
+        },
+      ],
+    },
+  },
+};
+
+export const Mixed: Story = {
+  args: {
+    message: {
+      ...message,
+      editedAt: '2026-12-03T15:10:00.000Z',
+      parts: [
+        { type: 'text', text: 'Plan and map for tonight' },
+        {
+          type: 'image',
+          url: SCREENSHOT,
+          contentType: 'image/png',
+          size: 182_000,
+        },
+        {
+          type: 'attachment',
+          url: '#raid-plan',
+          filename: 'raid-plan.pdf',
+          contentType: 'application/pdf',
+          size: 482_133,
+        },
+      ],
+    },
+  },
+};
+
+export const PendingFiles: Story = {
+  args: {
+    message: {
+      ...message,
+      pending: true,
+      parts: [
+        { type: 'text', text: 'Uploading…' },
+        { type: 'image', url: '', contentType: 'image/png', size: 182_000 },
+        {
+          type: 'attachment',
+          url: '',
+          filename: 'raid-plan.pdf',
+          contentType: 'application/pdf',
+          size: 482_133,
+        },
+      ],
+    },
+  },
+};
