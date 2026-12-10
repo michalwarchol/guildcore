@@ -205,9 +205,14 @@ describe('ChannelChat', () => {
 
     fireEvent.change(screen.getByLabelText('Attachment files'), {
       target: {
-        files: [new File(['plan'], 'plan.pdf', { type: 'application/pdf' })],
+        files: [
+          new File(['%PDF-1.4\n'], 'plan.pdf', { type: 'application/pdf' }),
+        ],
       },
     });
+    expect(
+      await screen.findByRole('list', { name: 'Files to send' }),
+    ).toHaveTextContent('plan.pdf');
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
     expect(
@@ -223,6 +228,47 @@ describe('ChannelChat', () => {
     expect(
       screen.queryByRole('list', { name: 'Files to send' }),
     ).not.toBeInTheDocument();
+  });
+
+  it('names the refused file when the server rejects its type', async () => {
+    const serverMessage =
+      'scan.pdf is not a supported file. Use PDF, ZIP, Office documents, UTF-8 text or images.';
+    const listFetch = vi.mocked(fetch);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+        if ((init?.method ?? 'GET').toUpperCase() === 'POST') {
+          return Response.json(
+            {
+              statusCode: 415,
+              error: 'Unsupported Media Type',
+              message: serverMessage,
+            },
+            { status: 415 },
+          );
+        }
+        return listFetch(input, init);
+      }),
+    );
+    renderChat();
+    expect(await screen.findByText('Already here')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Attachment files'), {
+      target: {
+        files: [
+          new File(['%PDF-1.4\n'], 'scan.pdf', { type: 'application/pdf' }),
+        ],
+      },
+    });
+    expect(
+      await screen.findByRole('list', { name: 'Files to send' }),
+    ).toHaveTextContent('scan.pdf');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(serverMessage);
+    expect(
+      screen.getByRole('list', { name: 'Files to send' }),
+    ).toHaveTextContent('scan.pdf');
   });
 
   it('edits your own message from the composer', async () => {

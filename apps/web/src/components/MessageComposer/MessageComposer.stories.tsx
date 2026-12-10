@@ -46,8 +46,13 @@ export const Editing: Story = {
   },
 };
 
+const SAMPLE_CONTENT: Record<string, BlobPart> = {
+  'image/png': new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  'application/pdf': '%PDF-1.4\n',
+};
+
 function sampleFile(name: string, type: string, size: number): File {
-  const file = new File(['sample'], name, { type });
+  const file = new File([SAMPLE_CONTENT[type] ?? 'sample'], name, { type });
   Object.defineProperty(file, 'size', { value: size });
   return file;
 }
@@ -62,8 +67,8 @@ export const WithFiles: Story = {
       sampleFile('raid-plan.pdf', 'application/pdf', 482_133),
     ]);
     await expect(
-      canvas.getByRole('list', { name: 'Files to send' }),
-    ).toBeInTheDocument();
+      await canvas.findByRole('list', { name: 'Files to send' }),
+    ).toHaveTextContent('raid-plan.pdf');
   },
 };
 
@@ -75,7 +80,7 @@ export const FileError: Story = {
       [sampleFile('setup.exe', 'application/x-msdownload', 1_000)],
       { applyAccept: false },
     );
-    await expect(canvas.getByRole('alert')).toBeInTheDocument();
+    await expect(await canvas.findByRole('alert')).toBeInTheDocument();
   },
 };
 

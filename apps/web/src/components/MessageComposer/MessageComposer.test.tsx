@@ -1,18 +1,41 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MESSAGE_TEXT_LIMIT } from '../../api/messages';
 import { MessageComposer } from './MessageComposer';
 
 const NO_FILES = { images: [], attachments: [] };
 
-function file(name: string, type: string, size = 100): File {
-  const created = new File(['x'], name, { type });
+const CONTENT: Record<string, BlobPart> = {
+  'image/png': new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  'application/pdf': '%PDF-1.4\n',
+  'text/plain': 'name,score\nada,9\n',
+};
+
+function file(
+  name: string,
+  type: string,
+  size = 100,
+  content: BlobPart = CONTENT[type] ?? 'x',
+): File {
+  const created = new File([content], name, { type });
   Object.defineProperty(created, 'size', { value: size });
   return created;
 }
 
-function pick(label: 'Image files' | 'Attachment files', files: File[]): void {
-  fireEvent.change(screen.getByLabelText(label), { target: { files } });
+async function pick(
+  label: 'Image files' | 'Attachment files',
+  files: File[],
+): Promise<void> {
+  await act(async () => {
+    fireEvent.change(screen.getByLabelText(label), { target: { files } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
 }
 
 function composer(onSend = vi.fn()) {
@@ -138,11 +161,13 @@ describe('MessageComposer', () => {
       );
     });
 
-    it('lists picked files above the field and removes them', () => {
+    it('lists picked files above the field and removes them', async () => {
       composer();
 
-      pick('Image files', [file('cat.png', 'image/png', 2048)]);
-      pick('Attachment files', [file('plan.pdf', 'application/pdf', 512)]);
+      await pick('Image files', [file('cat.png', 'image/png', 2048)]);
+      await pick('Attachment files', [
+        file('plan.pdf', 'application/pdf', 512),
+      ]);
 
       const list = screen.getByRole('list', { name: 'Files to send' });
       expect(list).toHaveTextContent('cat.png');
@@ -164,8 +189,8 @@ describe('MessageComposer', () => {
       const image = file('cat.png', 'image/png');
       const attachment = file('notes.txt', 'text/plain');
 
-      pick('Image files', [image]);
-      pick('Attachment files', [attachment]);
+      await pick('Image files', [image]);
+      await pick('Attachment files', [attachment]);
       fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
       expect(onSend).toHaveBeenCalledWith('', {
@@ -184,7 +209,7 @@ describe('MessageComposer', () => {
       const field = composer(onSend);
 
       fireEvent.change(field, { target: { value: 'Look' } });
-      pick('Image files', [file('cat.png', 'image/png')]);
+      await pick('Image files', [file('cat.png', 'image/png')]);
       fireEvent.keyDown(field, { key: 'Enter' });
 
       await waitFor(() => expect(onSend).toHaveBeenCalledOnce());
@@ -192,20 +217,24 @@ describe('MessageComposer', () => {
       expect(screen.getByText('cat.png')).toBeInTheDocument();
     });
 
-    it('refuses unsupported, oversized, and excess files', () => {
+    it('refuses unsupported, oversized, and excess files', async () => {
       composer();
 
-      pick('Attachment files', [file('setup.exe', 'application/x-msdownload')]);
+      await pick('Attachment files', [
+        file('setup.exe', 'application/x-msdownload'),
+      ]);
       expect(screen.getByRole('alert')).toHaveTextContent(
-        'setup.exe is not a supported file type.',
+        "setup.exe isn't a supported file. Use PDF, ZIP, Office documents, UTF-8 text or images.",
       );
 
-      pick('Image files', [file('huge.png', 'image/png', 8 * 1024 * 1024 + 1)]);
+      await pick('Image files', [
+        file('huge.png', 'image/png', 8 * 1024 * 1024 + 1),
+      ]);
       expect(screen.getByRole('alert')).toHaveTextContent(
         'huge.png is larger than 8 MB.',
       );
 
-      pick(
+      await pick(
         'Image files',
         Array.from({ length: 11 }, (_, index) =>
           file(`${index}.png`, 'image/png'),
@@ -219,11 +248,52 @@ describe('MessageComposer', () => {
       expect(screen.queryByText('huge.png')).not.toBeInTheDocument();
     });
 
-    it('does not send while there is neither text nor a file', () => {
+    it('checks what a file contains, not just its name', async () => {
+      composer();
+
+      await pick('Attachment files', [
+        file(
+          'scores.csv',
+          'text/csv',
+          100,
+          new Uint8Array([0x5a, 0x6f, 0xe9, 0x2c, 0x39, 0x0a]),
+        ),
+      ]);
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        "scores.csv isn't UTF-8 text. Save it as UTF-8 and try again.",
+      );
+
+      await pick('Image files', [
+        file('scan.png', 'image/png', 100, '%PDF-1.4\n'),
+      ]);
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        "scan.png isn't a supported image. Use JPEG, PNG, WebP or GIF.",
+      );
+      expect(
+        screen.queryByRole('list', { name: 'Files to send' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('names the first refused file and counts the rest', async () => {
+      composer();
+
+      await pick('Image files', [
+        file('a.png', 'image/png', 100, 'nope'),
+        file('ok.png', 'image/png'),
+        file('b.png', 'image/png', 100, 'nope'),
+      ]);
+
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        "a.png isn't a supported image. Use JPEG, PNG, WebP or GIF. (and 1 more)",
+      );
+      expect(screen.getByText('ok.png')).toBeInTheDocument();
+    });
+
+    it('does not send while there is neither text nor a file', async () => {
       composer();
 
       expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
-      pick('Attachment files', [file('plan.pdf', 'application/pdf')]);
+      await pick('Attachment files', [file('plan.pdf', 'application/pdf')]);
       expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
     });
   });

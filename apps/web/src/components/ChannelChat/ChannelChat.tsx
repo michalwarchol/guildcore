@@ -260,10 +260,10 @@ function sendFailureMessage(error: unknown): string {
       return 'Too many messages. Wait a moment and try again.';
     }
     if (error.status === 413) {
-      return 'A file is too large.';
+      return error.formMessage ?? 'A file is too large.';
     }
     if (error.status === 415) {
-      return 'One of the files is not a supported type.';
+      return error.formMessage ?? 'One of the files is not a supported type.';
     }
     if (error.status === 400 && error.formMessage) {
       return error.formMessage;

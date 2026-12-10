@@ -18,6 +18,7 @@ import { IconButton } from '../IconButton/IconButton';
 import { Icons } from '../Icons/Icons';
 import {
   addComposerFiles,
+  inspectComposerFiles,
   splitComposerFiles,
   type ComposerFile,
   type ComposerFileKind,
@@ -53,7 +54,12 @@ export function MessageComposer({
   const imageInput = useRef<HTMLInputElement>(null);
   const attachmentInput = useRef<HTMLInputElement>(null);
   const [uncontrolledValue, setUncontrolledValue] = useState(defaultText);
-  const [files, setFiles] = useState<ComposerFile[]>([]);
+  const [files, setFilesState] = useState<ComposerFile[]>([]);
+  const filesRef = useRef(files);
+  function setFiles(next: ComposerFile[]): void {
+    filesRef.current = next;
+    setFilesState(next);
+  }
   const [fileError, setFileError] = useState<string | null>(null);
   const value = controlledValue ?? uncontrolledValue;
   function setValue(next: string): void {
@@ -94,20 +100,21 @@ export function MessageComposer({
   }
 
   function pick(kind: ComposerFileKind) {
-    return (event: ChangeEvent<HTMLInputElement>): void => {
+    return async (event: ChangeEvent<HTMLInputElement>): Promise<void> => {
       const picked = Array.from(event.target.files ?? []);
       event.target.value = '';
       if (picked.length === 0) {
         return;
       }
-      const result = addComposerFiles(files, picked, kind);
+      const inspected = await inspectComposerFiles(picked, kind);
+      const result = addComposerFiles(filesRef.current, inspected, kind);
       setFiles(result.files);
       setFileError(result.error);
     };
   }
 
   function remove(id: string): void {
-    setFiles((current) => current.filter((item) => item.id !== id));
+    setFiles(filesRef.current.filter((item) => item.id !== id));
     setFileError(null);
   }
 
@@ -172,7 +179,7 @@ export function MessageComposer({
               multiple
               tabIndex={-1}
               aria-label="Image files"
-              onChange={pick('image')}
+              onChange={(event) => void pick('image')(event)}
             />
             <input
               ref={attachmentInput}
@@ -182,7 +189,7 @@ export function MessageComposer({
               multiple
               tabIndex={-1}
               aria-label="Attachment files"
-              onChange={pick('attachment')}
+              onChange={(event) => void pick('attachment')(event)}
             />
           </div>
         )}
