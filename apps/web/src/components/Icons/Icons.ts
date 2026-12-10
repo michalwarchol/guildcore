@@ -8,4 +8,8 @@ export enum Icons {
   More = 'more',
   Settings = 'settings',
   ArrowLeft = 'arrow-left',
+  Image = 'image',
+  Paperclip = 'paperclip',
+  Close = 'close',
+  File = 'file',
 }

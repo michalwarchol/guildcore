@@ -43,6 +43,23 @@ const paths: Record<Icons, React.ReactNode> = {
     </>
   ),
   [Icons.ArrowLeft]: <path d="M19 12H5M12 19l-7-7 7-7" />,
+  [Icons.Image]: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <circle cx="9" cy="10" r="2" />
+      <path d="m21 16-5-5L5 20" />
+    </>
+  ),
+  [Icons.Paperclip]: (
+    <path d="m21 11.5-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9" />
+  ),
+  [Icons.Close]: <path d="M18 6 6 18M6 6l12 12" />,
+  [Icons.File]: (
+    <>
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h5" />
+    </>
+  ),
 };
 
 type IconProps = {
