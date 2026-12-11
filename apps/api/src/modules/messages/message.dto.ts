@@ -209,6 +209,18 @@ export class MessagePageResponseDto {
   nextCursor: string | null;
 }
 
+export async function toMessageAuthor(
+  author: User,
+  images: StoredImages,
+): Promise<MessageAuthorResponseDto> {
+  return {
+    id: author.id,
+    username: author.username,
+    displayName: author.displayName,
+    avatarUrl: await images.sign(author.avatarKey),
+  };
+}
+
 export async function toMessageResponse(
   message: Message,
   author: User,
@@ -217,12 +229,7 @@ export async function toMessageResponse(
   return {
     id: message.id,
     channelId: message.channelId,
-    author: {
-      id: author.id,
-      username: author.username,
-      displayName: author.displayName,
-      avatarUrl: await images.sign(author.avatarKey),
-    },
+    author: await toMessageAuthor(author, images),
     clientMessageId: message.clientMessageId,
     kind: message.kind,
     parts: await Promise.all(
