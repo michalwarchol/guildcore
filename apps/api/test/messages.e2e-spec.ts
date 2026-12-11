@@ -315,6 +315,101 @@ describe('Text messages (e2e)', () => {
     }
   });
 
+  it('fans typing state out to other channel subscribers', async () => {
+    const owner = await register('typeowner');
+    const member = await register('typemember');
+    const outsider = await register('typeout');
+    const guildId = await createGuild(owner, 'Typing Guild');
+    await join(owner, member, guildId);
+    const channelId = await createChannel(owner, guildId, 'general', 'text');
+
+    const ownerSocket = await connect(owner.cookies);
+    const memberSocket = await connect(member.cookies);
+    const outsiderSocket = await connect(outsider.cookies);
+    const ownerSaw: unknown[] = [];
+    const memberSaw: Record<string, unknown>[] = [];
+    const outsiderSaw: unknown[] = [];
+    ownerSocket.on('channel.typing', (event) => ownerSaw.push(event));
+    memberSocket.on('channel.typing', (event: Record<string, unknown>) =>
+      memberSaw.push(event),
+    );
+    outsiderSocket.on('channel.typing', (event) => outsiderSaw.push(event));
+
+    try {
+      expect(
+        await emitAck(ownerSocket, 'channel.typing.start', { channelId }),
+      ).toEqual({ ok: false, message: 'Not subscribed' });
+      expect(
+        await emitAck(ownerSocket, 'channel.typing.start', {
+          channelId: 'nope',
+        }),
+      ).toEqual({ ok: false, message: 'channelId must be a UUID' });
+      expect(await emitAck(ownerSocket, 'channel.typing.start', {})).toEqual({
+        ok: false,
+        message: 'channelId is required',
+      });
+
+      expect(await subscribe(ownerSocket, channelId)).toEqual({ ok: true });
+      expect(await subscribe(memberSocket, channelId)).toEqual({ ok: true });
+      await subscribe(outsiderSocket, channelId);
+      expect(
+        await emitAck(outsiderSocket, 'channel.typing.start', { channelId }),
+      ).toEqual({ ok: false, message: 'Not subscribed' });
+
+      expect(
+        await emitAck(ownerSocket, 'channel.typing.start', { channelId }),
+      ).toEqual({ ok: true });
+      await waitFor(() => memberSaw.length === 1);
+      expect(memberSaw[0]).toEqual({
+        channelId,
+        typing: true,
+        user: {
+          id: owner.id,
+          username: expect.any(String),
+          displayName: expect.any(String),
+          avatarUrl: null,
+        },
+      });
+
+      expect(
+        await emitAck(ownerSocket, 'channel.typing.stop', { channelId }),
+      ).toEqual({ ok: true });
+      await waitFor(() => memberSaw.length === 2);
+      expect(memberSaw[1]).toEqual({
+        channelId,
+        typing: false,
+        userId: owner.id,
+      });
+
+      // A repeated stop is a no-op.
+      await emitAck(ownerSocket, 'channel.typing.stop', { channelId });
+
+      // Unsubscribing while typing announces the stop.
+      await emitAck(ownerSocket, 'channel.typing.start', { channelId });
+      await waitFor(() => memberSaw.length === 3);
+      await unsubscribe(ownerSocket, channelId);
+      await waitFor(() => memberSaw.length === 4);
+      expect(memberSaw[3]).toMatchObject({ typing: false, userId: owner.id });
+
+      // Disconnecting while typing announces the stop.
+      await subscribe(ownerSocket, channelId);
+      await emitAck(ownerSocket, 'channel.typing.start', { channelId });
+      await waitFor(() => memberSaw.length === 5);
+      ownerSocket.close();
+      await waitFor(() => memberSaw.length === 6);
+      expect(memberSaw[5]).toMatchObject({ typing: false, userId: owner.id });
+
+      await delay(100);
+      expect(memberSaw).toHaveLength(6);
+      expect(ownerSaw).toHaveLength(0);
+      expect(outsiderSaw).toHaveLength(0);
+    } finally {
+      ownerSocket.close();
+      memberSocket.close();
+      outsiderSocket.close();
+    }
+  });
+
   it('sends images and attachments, validates them, and purges them on delete', async () => {
     const owner = await register('fileowner');
     const author = await register('fileauthor');

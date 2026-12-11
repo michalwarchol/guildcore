@@ -69,3 +69,12 @@ export const LoadingOlder: Story = {
     loadingOlder: true,
   },
 };
+
+export const WithTypingUsers: Story = {
+  args: {
+    typingUsers: [
+      { id: 'mina', displayName: 'Mina Cole', avatarUrl: null },
+      { id: 'ivo', displayName: 'Ivo Park', avatarUrl: null },
+    ],
+  },
+};

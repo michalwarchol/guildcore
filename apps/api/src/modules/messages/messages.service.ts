@@ -19,8 +19,10 @@ import {
   encodeMessageCursor,
 } from './message-cursor';
 import {
+  MessageAuthorResponseDto,
   MessagePageResponseDto,
   MessageResponseDto,
+  toMessageAuthor,
   toMessageResponse,
 } from './message.dto';
 import { Message } from './message.entity';
@@ -180,6 +182,27 @@ export class MessagesService {
     );
     this.assertView(granted);
     return channel.id;
+  }
+
+  async typingAuthor(
+    userId: string,
+    channelId: string,
+  ): Promise<MessageAuthorResponseDto> {
+    const channel = await this.access.requireTextChannel(channelId);
+    const granted = await this.permissions(
+      userId,
+      channel,
+      'Channel not found',
+    );
+    this.assertView(granted);
+    if (!hasPermission(granted, Permission.SEND_MESSAGES)) {
+      throw new ForbiddenException('Missing permission');
+    }
+    const [user] = await this.users.findByIds([userId]);
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+    return toMessageAuthor(user, this.images);
   }
 
   private async purge(keys: string[]): Promise<void> {

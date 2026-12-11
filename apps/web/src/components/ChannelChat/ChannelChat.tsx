@@ -11,6 +11,8 @@ import {
   type MessageFiles,
 } from '../../api/messages';
 import { useChannelMessages } from '../../realtime/use-channel-messages';
+import { useChannelTyping } from '../../realtime/use-channel-typing';
+import { useTypingEmitter } from '../../realtime/use-typing-emitter';
 import { Alert, type AlertVariant } from '../Alert/Alert';
 import { Button } from '../Button/Button';
 import { Dialog } from '../Dialog/Dialog';
@@ -39,6 +41,8 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
   const updateMessage = useUpdateMessage(channel.id);
   const removeMessage = useRemoveMessage(channel.id);
   const subscribeError = useChannelMessages(channel.id);
+  const typingUsers = useChannelTyping(channel.id, currentUser.data?.id);
+  const typing = useTypingEmitter(channel.id);
   const [draft, setDraft] = useState('');
   const [editing, setEditing] = useState<Editing | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -62,7 +66,16 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
     setRemoveError(null);
   }, [channel.id]);
 
+  function changeDraft(text: string): void {
+    setDraft(text);
+    // Editing an old message is not "typing" a new one.
+    if (!editing) {
+      typing.update(text);
+    }
+  }
+
   function beginEdit(message: Message): void {
+    typing.stop();
     setEditing((current) => ({
       id: message.id,
       previousDraft: current?.previousDraft ?? draft,
@@ -93,6 +106,7 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
     }
     const clientMessageId = retryId.current ?? crypto.randomUUID();
     retryId.current = clientMessageId;
+    typing.stop();
     try {
       await sendMessage.mutateAsync({ text, clientMessageId, ...files });
       retryId.current = null;
@@ -161,6 +175,7 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
               void messagesQuery.fetchNextPage();
             }}
             editingMessageId={editing?.id ?? null}
+            typingUsers={typingUsers}
             actions={
               currentUser.data
                 ? {
@@ -190,7 +205,7 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
         key={channel.id}
         channelName={channel.name}
         value={draft}
-        onValueChange={setDraft}
+        onValueChange={changeDraft}
         editing={editing !== null}
         editingPreview={
           editing ? messageExcerpt(editing.originalText) : undefined
