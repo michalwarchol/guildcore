@@ -56,6 +56,58 @@ describe('MessageList', () => {
     FakeResizeObserver.instances = [];
   });
 
+  it('shows one typing row per typer after the newest message', () => {
+    render(
+      <MessageList
+        messages={[message('1', 'older'), message('2', 'newest')]}
+        hasOlder={false}
+        loadingOlder={false}
+        onLoadOlder={vi.fn()}
+        typingUsers={[
+          { id: 'mina', displayName: 'Mina Cole', avatarUrl: null },
+          { id: 'ivo', displayName: 'Ivo Park', avatarUrl: null },
+        ]}
+      />,
+    );
+
+    const log = screen.getByRole('log', { name: 'Messages' });
+    const newest = screen.getByText('newest');
+    const mina = screen.getByText('Mina Cole is typing');
+    const ivo = screen.getByText('Ivo Park is typing');
+    expect(log).toContainElement(mina);
+    expect(
+      newest.compareDocumentPosition(mina) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      mina.compareDocumentPosition(ivo) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('re-pins to the bottom when someone starts typing', () => {
+    const height = { scrollHeight: 1000, clientHeight: 200 };
+    const props = {
+      messages: [message('1', 'older')],
+      hasOlder: false,
+      loadingOlder: false,
+      onLoadOlder: vi.fn(),
+    };
+    const { rerender } = render(<MessageList {...props} />);
+    const log = screen.getByRole('log', { name: 'Messages' });
+    setBox(log, height);
+
+    height.scrollHeight = 1080;
+    rerender(
+      <MessageList
+        {...props}
+        typingUsers={[
+          { id: 'mina', displayName: 'Mina Cole', avatarUrl: null },
+        ]}
+      />,
+    );
+
+    expect(log.scrollTop).toBe(1080);
+  });
+
   it('opens scrolled to the newest message', () => {
     vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(
       1000,

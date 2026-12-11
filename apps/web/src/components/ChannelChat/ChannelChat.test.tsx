@@ -1,11 +1,27 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Message } from '../../api/messages';
 import { currentUserQueryKey } from '../../api/auth';
 import { ChannelChat } from './ChannelChat';
 
-const handlers = new Map<string, (message: Message) => void>();
+type Handler = (payload: never) => void;
+
+const handlers = new Map<string, Set<Handler>>();
+
+function fire(event: string, payload: unknown): void {
+  act(() => {
+    for (const handler of handlers.get(event) ?? []) {
+      (handler as (value: unknown) => void)(payload);
+    }
+  });
+}
 
 const socket = vi.hoisted(() => {
   return {
@@ -21,10 +37,14 @@ const socket = vi.hoisted(() => {
         ack?.({ ok: true });
       },
     ),
-    on: vi.fn((event: string, handler: (message: Message) => void) => {
-      handlers.set(event, handler);
+    on: vi.fn((event: string, handler: Handler) => {
+      const set = handlers.get(event) ?? new Set<Handler>();
+      set.add(handler);
+      handlers.set(event, set);
     }),
-    off: vi.fn(),
+    off: vi.fn((event: string, handler: Handler) => {
+      handlers.get(event)?.delete(handler);
+    }),
   };
 });
 
@@ -163,7 +183,7 @@ describe('ChannelChat', () => {
       expect.any(Function),
     );
 
-    handlers.get('message.created')?.(message('m2', 'From the socket'));
+    fire('message.created', message('m2', 'From the socket'));
     expect(await screen.findByText('From the socket')).toBeInTheDocument();
 
     const field = screen.getByLabelText('Message #general');
@@ -192,9 +212,7 @@ describe('ChannelChat', () => {
     const body = JSON.parse(readBody(post?.[1])) as {
       clientMessageId: string;
     };
-    handlers.get('message.created')?.(
-      message('server-1', 'Hello', body.clientMessageId),
-    );
+    fire('message.created', message('server-1', 'Hello', body.clientMessageId));
 
     expect(screen.getAllByText('Hello')).toHaveLength(1);
   });
@@ -269,6 +287,61 @@ describe('ChannelChat', () => {
     expect(
       screen.getByRole('list', { name: 'Files to send' }),
     ).toHaveTextContent('scan.pdf');
+  });
+
+  it('announces typing while drafting and stops when the message is sent', async () => {
+    renderChat();
+    await screen.findByText('Already here');
+    const field = screen.getByLabelText('Message #general');
+
+    fireEvent.change(field, { target: { value: 'H' } });
+    fireEvent.change(field, { target: { value: 'He' } });
+    expect(
+      socket.emit.mock.calls.filter(
+        ([event]) => event === 'channel.typing.start',
+      ),
+    ).toEqual([['channel.typing.start', { channelId: channel.id }]]);
+
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(socket.emit).toHaveBeenCalledWith('channel.typing.stop', {
+      channelId: channel.id,
+    });
+  });
+
+  it('shows other members typing at the end of the list, never yourself', async () => {
+    renderChat();
+    await screen.findByText('Already here');
+
+    fire('channel.typing', {
+      channelId: channel.id,
+      typing: true,
+      user: {
+        id: 'user-1',
+        username: 'rowan',
+        displayName: 'Rowan Ash',
+        avatarUrl: null,
+      },
+    });
+    fire('channel.typing', {
+      channelId: channel.id,
+      typing: true,
+      user: {
+        id: 'user-2',
+        username: 'mina',
+        displayName: 'Mina Cole',
+        avatarUrl: null,
+      },
+    });
+
+    expect(screen.getByText('Mina Cole is typing')).toBeInTheDocument();
+    expect(screen.queryByText('Rowan Ash is typing')).not.toBeInTheDocument();
+
+    fire('channel.typing', {
+      channelId: channel.id,
+      typing: false,
+      userId: 'user-2',
+    });
+    expect(screen.queryByText('Mina Cole is typing')).not.toBeInTheDocument();
   });
 
   it('edits your own message from the composer', async () => {

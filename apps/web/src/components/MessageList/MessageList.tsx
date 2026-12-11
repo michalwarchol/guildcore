@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { Message } from '../../api/messages';
+import type { TypingUser } from '../../realtime/typing';
 import { messageMenuOptions } from '../MessageRow/message-menu';
 import { MessageRow } from '../MessageRow/MessageRow';
+import { TypingRow } from '../TypingRow/TypingRow';
 import { groupMessages } from './group-messages';
 import {
   contentOverflows,
@@ -25,7 +27,11 @@ export type MessageListProps = {
   onLoadOlder: () => void;
   actions?: MessageListActions;
   editingMessageId?: string | null;
+  /** Other members typing right now; shown after the newest message. */
+  typingUsers?: TypingUser[];
 };
+
+const NO_TYPERS: TypingUser[] = [];
 
 export function MessageList({
   messages,
@@ -34,6 +40,7 @@ export function MessageList({
   onLoadOlder,
   actions,
   editingMessageId = null,
+  typingUsers = NO_TYPERS,
 }: MessageListProps): React.JSX.Element {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const stackRef = useRef<HTMLDivElement>(null);
@@ -92,7 +99,7 @@ export function MessageList({
       element.scrollTop = element.scrollHeight;
       lastScrollTop.current = element.scrollTop;
     }
-  }, [messages, loadingOlder]);
+  }, [messages, loadingOlder, typingUsers]);
 
   function onScroll(): void {
     const element = scrollerRef.current;
@@ -157,6 +164,11 @@ export function MessageList({
             />
           ))
         )}
+        <div aria-live="polite" aria-atomic="false">
+          {typingUsers.map((user) => (
+            <TypingRow key={user.id} user={user} />
+          ))}
+        </div>
       </div>
     </div>
   );
