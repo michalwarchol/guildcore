@@ -1,6 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, QueryFailedError, Repository } from 'typeorm';
+import {
+  DataSource,
+  EntityManager,
+  QueryFailedError,
+  Repository,
+} from 'typeorm';
 import { MessageCursor } from './message-cursor';
 import { MESSAGE_KIND_USER, Message, MessagePart } from './message.entity';
 
@@ -59,22 +64,41 @@ export class MessagesRepository {
     return this.messages.save(message);
   }
 
+  /** Inserts inside a transaction the caller owns; errors propagate to it. */
+  insertWith(manager: EntityManager, input: NewMessage): Promise<Message> {
+    const repository = manager.getRepository(Message);
+    return repository.save(
+      repository.create({
+        channelId: input.channelId,
+        authorId: input.authorId,
+        clientMessageId: input.clientMessageId,
+        kind: MESSAGE_KIND_USER,
+        parts: input.parts,
+        editedAt: null,
+        deletedAt: null,
+      }),
+    );
+  }
+
+  async softDeleteWith(
+    manager: EntityManager,
+    messageId: string,
+  ): Promise<Message | null> {
+    const repository = manager.getRepository(Message);
+    const message = await repository.findOne({ where: { id: messageId } });
+    if (!message || message.deletedAt) {
+      return null;
+    }
+    message.parts = [];
+    message.deletedAt = new Date();
+    return repository.save(message);
+  }
+
   async insert(input: NewMessage): Promise<InsertedMessage> {
     try {
-      const message = await this.dataSource.transaction(async (manager) => {
-        const repository = manager.getRepository(Message);
-        return repository.save(
-          repository.create({
-            channelId: input.channelId,
-            authorId: input.authorId,
-            clientMessageId: input.clientMessageId,
-            kind: MESSAGE_KIND_USER,
-            parts: input.parts,
-            editedAt: null,
-            deletedAt: null,
-          }),
-        );
-      });
+      const message = await this.dataSource.transaction((manager) =>
+        this.insertWith(manager, input),
+      );
       return { message, created: true };
     } catch (error) {
       if (input.clientMessageId && isUniqueViolation(error)) {

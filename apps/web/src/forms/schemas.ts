@@ -1,4 +1,14 @@
 import { z } from 'zod';
+import {
+  combineLocalDateTime,
+  DURATION_PRESETS,
+  EVENT_DESCRIPTION_LIMIT,
+  EVENT_MAX_SLOTS,
+  EVENT_MIN_SLOTS,
+  EVENT_NAME_LIMIT,
+  isTimeValue,
+  parseDateValue,
+} from '../events/event-time';
 
 const emailSchema = z
   .string()
@@ -82,8 +92,56 @@ export const createChannelSchema = z.object({
   gameTag: z.string(),
 });
 
+const slotsMessage = `Enter a whole number from ${EVENT_MIN_SLOTS} to ${EVENT_MAX_SLOTS}.`;
+
+export const createEventSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1, 'Enter an event name.')
+      .max(
+        EVENT_NAME_LIMIT,
+        `Event name must be ${EVENT_NAME_LIMIT} characters or fewer.`,
+      ),
+    date: z
+      .string()
+      .refine((value) => parseDateValue(value) !== null, 'Choose a date.'),
+    time: z.string().refine(isTimeValue, 'Enter a time like 20:30.'),
+    durationMinutes: z
+      .string()
+      .refine(
+        (value) => DURATION_PRESETS.some((preset) => String(preset) === value),
+        'Choose a duration.',
+      ),
+    description: z
+      .string()
+      .trim()
+      .max(
+        EVENT_DESCRIPTION_LIMIT,
+        `Description must be ${EVENT_DESCRIPTION_LIMIT} characters or fewer.`,
+      ),
+    maxSlots: z
+      .string()
+      .trim()
+      .regex(/^\d+$/, slotsMessage)
+      .refine((value) => {
+        const slots = Number(value);
+        return slots >= EVENT_MIN_SLOTS && slots <= EVENT_MAX_SLOTS;
+      }, slotsMessage),
+  })
+  .refine(
+    (values) => {
+      const start = combineLocalDateTime(values.date, values.time);
+      return start === null || start.getTime() > Date.now();
+    },
+    { path: ['time'], message: 'Choose a time in the future.' },
+  );
+
 export type LoginValues = z.infer<typeof loginSchema>;
 export type RegisterValues = z.infer<typeof registerSchema>;
 export type CreateGuildValues = z.infer<typeof createGuildSchema>;
 export type CreateSectionValues = z.infer<typeof createSectionSchema>;
 export type CreateChannelValues = z.infer<typeof createChannelSchema>;
+export type CreateEventInputValues = z.input<typeof createEventSchema>;
+export type CreateEventValues = z.infer<typeof createEventSchema>;

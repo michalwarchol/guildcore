@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
-import type { Message } from '../../api/messages';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import type { EventPart, Message } from '../../api/messages';
 import type { TypingUser } from '../../realtime/typing';
 import { messageMenuOptions } from '../MessageRow/message-menu';
 import { MessageRow } from '../MessageRow/MessageRow';
@@ -18,6 +18,8 @@ export type MessageListActions = {
   onEdit: (message: Message) => void;
   onCopy: (message: Message) => void;
   onRemove: (message: Message) => void;
+  onRemoveEvent?: (message: Message, event: EventPart) => void;
+  canManageEvents?: boolean;
 };
 
 export type MessageListProps = {
@@ -29,6 +31,8 @@ export type MessageListProps = {
   editingMessageId?: string | null;
   /** Other members typing right now; shown after the newest message. */
   typingUsers?: TypingUser[];
+  /** Renders the card of a message that announces an event. */
+  renderEvent?: (part: EventPart, message: Message) => ReactNode;
 };
 
 const NO_TYPERS: TypingUser[] = [];
@@ -41,6 +45,7 @@ export function MessageList({
   actions,
   editingMessageId = null,
   typingUsers = NO_TYPERS,
+  renderEvent,
 }: MessageListProps): React.JSX.Element {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const stackRef = useRef<HTMLDivElement>(null);
@@ -152,6 +157,7 @@ export function MessageList({
               message={item.message}
               showAuthor={item.showAuthor}
               editing={item.message.id === editingMessageId}
+              renderEvent={renderEvent}
               options={
                 actions
                   ? messageMenuOptions(

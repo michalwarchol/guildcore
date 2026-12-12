@@ -16,7 +16,7 @@ import { ChannelChat } from '../../components/ChannelChat/ChannelChat';
 import { ChannelSidebar } from '../../components/ChannelSidebar/ChannelSidebar';
 import { CreateGuildModal } from '../../components/CreateGuildModal/CreateGuildModal';
 import { Header } from '../../components/Header/Header';
-import { MemberSidebar } from '../../components/MemberSidebar/MemberSidebar';
+import { GuildSidebar } from '../../components/GuildSidebar/GuildSidebar';
 import { InviteModal } from '../../components/InviteModal/InviteModal';
 import { guildParam, guildSettingsPath, routes } from '../../routes';
 import styles from './AppHomePage.module.scss';
@@ -232,7 +232,7 @@ export function AppHomePage(): React.JSX.Element {
             <h1>{data ? `Signed in as ${data.displayName}` : 'Signing in'}</h1>
           )}
         </main>
-        {selectedGuildId ? <MemberSidebar guildId={selectedGuildId} /> : null}
+        {selectedGuildId ? <GuildSidebar guildId={selectedGuildId} /> : null}
       </div>
     </div>
   );

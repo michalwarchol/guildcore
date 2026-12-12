@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useCurrentUser } from '../../api/auth';
 import { ApiError } from '../../api/errors';
+import { useRemoveEvent } from '../../api/events';
+import { useGuildMembers } from '../../api/guilds';
 import {
   chronologicalMessages,
   useMessages,
   useRemoveMessage,
   useSendMessage,
   useUpdateMessage,
+  type EventPart,
   type Message,
   type MessageFiles,
 } from '../../api/messages';
@@ -15,17 +18,26 @@ import { useChannelTyping } from '../../realtime/use-channel-typing';
 import { useTypingEmitter } from '../../realtime/use-typing-emitter';
 import { Alert, type AlertVariant } from '../Alert/Alert';
 import { Button } from '../Button/Button';
+import { CreateEventModal } from '../CreateEventModal/CreateEventModal';
 import { Dialog } from '../Dialog/Dialog';
+import { LiveEventCard } from '../EventCard/LiveEventCard';
 import { MessageComposer } from '../MessageComposer/MessageComposer';
 import { MessageList } from '../MessageList/MessageList';
 import { messageExcerpt, messageText } from '../MessageRow/message-menu';
+import { RemoveEventDialog } from '../RemoveEventDialog/RemoveEventDialog';
 import styles from './ChannelChat.module.scss';
 
 export type ChannelChatProps = {
   channel: {
     id: string;
     name: string;
+    guildId: string;
   };
+};
+
+type PendingEventRemoval = {
+  message: Message;
+  event: EventPart;
 };
 
 type Editing = {
@@ -40,6 +52,9 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
   const sendMessage = useSendMessage(channel.id);
   const updateMessage = useUpdateMessage(channel.id);
   const removeMessage = useRemoveMessage(channel.id);
+  const removeEvent = useRemoveEvent();
+  const members = useGuildMembers(channel.guildId);
+  const canManageEvents = members.data?.canManageMembers === true;
   const subscribeError = useChannelMessages(channel.id);
   const typingUsers = useChannelTyping(channel.id, currentUser.data?.id);
   const typing = useTypingEmitter(channel.id);
@@ -52,6 +67,10 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
   } | null>(null);
   const [pendingRemove, setPendingRemove] = useState<Message | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
+  const [creatingEvent, setCreatingEvent] = useState(false);
+  const [pendingEventRemoval, setPendingEventRemoval] =
+    useState<PendingEventRemoval | null>(null);
+  const [removeEventError, setRemoveEventError] = useState<string | null>(null);
   const removeTitleId = useId();
   const dismissNotice = useCallback(() => setNotice(null), []);
   const retryId = useRef<string | null>(null);
@@ -64,7 +83,41 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
     setNotice(null);
     setPendingRemove(null);
     setRemoveError(null);
+    setCreatingEvent(false);
+    setPendingEventRemoval(null);
+    setRemoveEventError(null);
   }, [channel.id]);
+
+  function closeEventRemoval(): void {
+    setPendingEventRemoval(null);
+    setRemoveEventError(null);
+  }
+
+  function confirmEventRemoval(): void {
+    if (!pendingEventRemoval) {
+      return;
+    }
+    const { message, event } = pendingEventRemoval;
+    removeEvent.mutate(
+      {
+        id: event.eventId,
+        guildId: channel.guildId,
+        channelId: channel.id,
+        messageId: message.id,
+      },
+      {
+        onSuccess: closeEventRemoval,
+        onError: (error) => {
+          if (error instanceof ApiError && error.status === 404) {
+            // Someone else removed it first; the socket tidies up the rest.
+            closeEventRemoval();
+            return;
+          }
+          setRemoveEventError('Event could not be removed.');
+        },
+      },
+    );
+  }
 
   function changeDraft(text: string): void {
     setDraft(text);
@@ -188,9 +241,21 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
                       setRemoveError(null);
                       setPendingRemove(message);
                     },
+                    onRemoveEvent: (message, event) => {
+                      setRemoveEventError(null);
+                      setPendingEventRemoval({ message, event });
+                    },
+                    canManageEvents,
                   }
                 : undefined
             }
+            renderEvent={(part) => (
+              <LiveEventCard
+                part={part}
+                guildId={channel.guildId}
+                currentUserId={currentUser.data?.id}
+              />
+            )}
           />
         ) : null}
       </div>
@@ -213,7 +278,22 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
         sending={sendMessage.isPending || updateMessage.isPending}
         error={sendError}
         onCancel={editing ? cancelEdit : undefined}
+        onCreateEvent={() => setCreatingEvent(true)}
         onSend={send}
+      />
+      <CreateEventModal
+        channelId={channel.id}
+        channelName={channel.name}
+        open={creatingEvent}
+        onClose={() => setCreatingEvent(false)}
+      />
+      <RemoveEventDialog
+        open={pendingEventRemoval !== null}
+        eventName={pendingEventRemoval?.event.name ?? ''}
+        pending={removeEvent.isPending}
+        error={removeEventError}
+        onCancel={closeEventRemoval}
+        onConfirm={confirmEventRemoval}
       />
       <Dialog
         open={pendingRemove !== null}

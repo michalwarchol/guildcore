@@ -8,6 +8,8 @@ const FIELD_NAMES = [
   'emoji',
   'type',
   'gameTag',
+  'durationMinutes',
+  'maxSlots',
 ] as const;
 
 export type FieldName = (typeof FIELD_NAMES)[number];

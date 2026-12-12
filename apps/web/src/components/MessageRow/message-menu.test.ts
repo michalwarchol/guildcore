@@ -80,6 +80,49 @@ describe('messageMenuOptions', () => {
     expect(options?.map((option) => option.id)).toEqual(['copy']);
   });
 
+  describe('on an event message', () => {
+    const event = {
+      type: 'event' as const,
+      eventId: 'event-1',
+      name: 'Raid night',
+      description: '',
+      startsAt: '2026-12-12T20:00:00.000Z',
+      durationMinutes: 60,
+      maxSlots: 5,
+    };
+    const eventMessage = message({ parts: [event] });
+
+    it('lets the creator remove the event, and nothing else', () => {
+      const onRemoveEvent = vi.fn();
+      const options = messageMenuOptions(eventMessage, 'user-1', {
+        ...handlers,
+        onRemoveEvent,
+      });
+      expect(options?.map((option) => option.label)).toEqual(['Remove event']);
+      options?.[0]?.onClick('remove-event');
+      expect(onRemoveEvent).toHaveBeenCalledWith(eventMessage, event);
+    });
+
+    it('lets a manager remove anyone’s event', () => {
+      expect(
+        messageMenuOptions(eventMessage, 'user-2', {
+          ...handlers,
+          onRemoveEvent: vi.fn(),
+          canManageEvents: true,
+        })?.map((option) => option.id),
+      ).toEqual(['remove-event']);
+    });
+
+    it('offers nothing to other members', () => {
+      expect(
+        messageMenuOptions(eventMessage, 'user-2', {
+          ...handlers,
+          onRemoveEvent: vi.fn(),
+        }),
+      ).toBeUndefined();
+    });
+  });
+
   it('offers nothing for a deleted or pending message', () => {
     expect(
       messageMenuOptions(

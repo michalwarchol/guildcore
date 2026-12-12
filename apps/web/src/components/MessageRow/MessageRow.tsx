@@ -1,5 +1,12 @@
-import type { AttachmentPart, ImagePart, Message } from '../../api/messages';
+import type { ReactNode } from 'react';
+import type {
+  AttachmentPart,
+  EventPart,
+  ImagePart,
+  Message,
+} from '../../api/messages';
 import { Avatar } from '../Avatar/Avatar';
+import { EventCard } from '../EventCard/EventCard';
 import { FileCard } from '../FileCard/FileCard';
 import { MenuButton, type MenuOption } from '../MenuButton/MenuButton';
 import { formatMessageTime } from './format-message-time';
@@ -11,6 +18,8 @@ export type MessageRowProps = {
   showAuthor: boolean;
   editing?: boolean;
   options?: MenuOption[];
+  /** Renders a live event card; without it the posted snapshot is shown. */
+  renderEvent?: (part: EventPart, message: Message) => ReactNode;
 };
 
 export function MessageRow({
@@ -18,6 +27,7 @@ export function MessageRow({
   showAuthor,
   editing = false,
   options,
+  renderEvent,
 }: MessageRowProps): React.JSX.Element {
   const time = formatMessageTime(message.createdAt);
   const deleted = message.deletedAt !== null;
@@ -31,6 +41,9 @@ export function MessageRow({
     : message.parts.filter(
         (part): part is AttachmentPart => part.type === 'attachment',
       );
+  const events = deleted
+    ? []
+    : message.parts.filter((part): part is EventPart => part.type === 'event');
 
   return (
     <article
@@ -112,6 +125,15 @@ export function MessageRow({
               ))}
             </ul>
           ) : null}
+          {events.map((part) => (
+            <div key={part.eventId}>
+              {renderEvent ? (
+                renderEvent(part, message)
+              ) : (
+                <EventCard part={part} />
+              )}
+            </div>
+          ))}
           {edited && !text ? <EditedMark /> : null}
         </div>
       </div>

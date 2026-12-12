@@ -143,3 +143,22 @@ export const PendingFiles: Story = {
     },
   },
 };
+
+export const WithEvent: Story = {
+  args: {
+    message: {
+      ...message,
+      parts: [
+        {
+          type: 'event',
+          eventId: 'event-1',
+          name: 'Raid night: Molten Core',
+          description: 'Bring fire resistance gear and consumables.',
+          startsAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+          durationMinutes: 120,
+          maxSlots: 5,
+        },
+      ],
+    },
+  },
+};
