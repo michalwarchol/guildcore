@@ -1,16 +1,9 @@
-.sidebar {
+.section {
   display: flex;
   flex-direction: column;
-  width: 240px;
-  flex: none;
-  background: var(--color-surface);
-  border-left: 1px solid var(--color-border);
-}
-
-.list {
-  flex: 1;
-  overflow: auto;
+  min-height: 0;
   padding: var(--space-12);
+  overflow: auto;
 }
 
 .heading {
@@ -32,27 +25,16 @@
 
 .alert {
   margin: 0 0 var(--space-12);
+  padding: 0 var(--space-8);
   color: var(--color-danger);
   font-size: var(--font-size-14);
 }
 
-.members {
+.events {
   display: flex;
   flex-direction: column;
   gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.confirm {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-14);
-}
-
-.confirmActions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-12);
 }

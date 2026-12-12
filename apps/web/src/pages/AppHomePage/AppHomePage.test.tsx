@@ -134,6 +134,9 @@ describe('AppHomePage', () => {
         if (url.includes('/messages')) {
           return json({ messages: [], nextCursor: null });
         }
+        if (url.endsWith('/events')) {
+          return json([]);
+        }
         if (url.includes('/channels')) {
           return json({
             sections: [],

@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GuildMemberList } from '../../api/guilds';
 import { currentUserQueryKey } from '../../api/auth';
-import { MemberSidebar } from './MemberSidebar';
+import { MembersSection } from './MembersSection';
 
 const guildId = 'guild-1';
 
@@ -65,13 +65,13 @@ function renderSidebar(
   );
   render(
     <QueryClientProvider client={queryClient}>
-      <MemberSidebar guildId={guildId} />
+      <MembersSection guildId={guildId} />
     </QueryClientProvider>,
   );
   return queryClient;
 }
 
-describe('MemberSidebar', () => {
+describe('MembersSection', () => {
   beforeEach(() => {
     vi.unstubAllGlobals();
   });
@@ -192,7 +192,7 @@ describe('MemberSidebar', () => {
     );
     render(
       <QueryClientProvider client={queryClient}>
-        <MemberSidebar guildId={guildId} />
+        <MembersSection guildId={guildId} />
       </QueryClientProvider>,
     );
 

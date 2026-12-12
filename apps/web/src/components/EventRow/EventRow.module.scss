@@ -1,0 +1,95 @@
+.row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  padding: var(--space-8);
+  border-radius: var(--radius-4);
+
+  &:hover,
+  &:focus-within {
+    background: rgb(255 255 255 / 4%);
+  }
+}
+
+.icon {
+  display: inline-flex;
+  padding-top: 2px;
+  color: var(--color-primary);
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--font-size-14);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.live {
+  flex: none;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-4);
+  background: rgb(111 154 85 / 20%);
+  color: var(--color-online);
+  font-size: var(--font-size-12);
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-12);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slots {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+
+  svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+
+.going {
+  color: var(--color-primary);
+}
+
+.actions {
+  flex: none;
+  opacity: 0;
+}
+
+.row:hover .actions,
+.row:focus-within .actions,
+.actions:has([aria-expanded='true']) {
+  opacity: 1;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
