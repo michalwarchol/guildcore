@@ -9,7 +9,7 @@ import {
 } from '../../api/messages';
 import { ChannelChat } from './ChannelChat';
 
-const channel = { id: 'channel-1', name: 'general' };
+const channel = { id: 'channel-1', name: 'general', guildId: 'guild-1' };
 
 function message(
   id: string,

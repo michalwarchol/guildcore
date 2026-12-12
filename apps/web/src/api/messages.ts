@@ -82,7 +82,18 @@ export interface AttachmentPart {
   size: number;
 }
 
-export type MessagePart = TextPart | ImagePart | AttachmentPart;
+/** Snapshot of an event when it was posted; live data comes from api/events. */
+export interface EventPart {
+  type: 'event';
+  eventId: string;
+  name: string;
+  description: string;
+  startsAt: string;
+  durationMinutes: number;
+  maxSlots: number;
+}
+
+export type MessagePart = TextPart | ImagePart | AttachmentPart | EventPart;
 
 export interface Message {
   id: string;

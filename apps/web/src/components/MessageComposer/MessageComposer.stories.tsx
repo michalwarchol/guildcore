@@ -25,6 +25,10 @@ type Story = StoryObj<typeof meta>;
 
 export const Idle: Story = {};
 
+export const WithEventButton: Story = {
+  args: { onCreateEvent: fn() },
+};
+
 export const OverLimit: Story = {
   args: {
     defaultText: 'a'.repeat(MESSAGE_TEXT_LIMIT + 1),

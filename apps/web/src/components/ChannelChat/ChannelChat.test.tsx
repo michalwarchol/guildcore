@@ -5,9 +5,11 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Message } from '../../api/messages';
+import type { GuildEvent } from '../../api/events';
+import type { EventPart, Message } from '../../api/messages';
 import { currentUserQueryKey } from '../../api/auth';
 import { ChannelChat } from './ChannelChat';
 
@@ -53,7 +55,7 @@ vi.mock('../../realtime/messages-socket', () => ({
   releaseMessagesSocket: vi.fn(),
 }));
 
-const channel = { id: 'channel-1', name: 'general' };
+const channel = { id: 'channel-1', name: 'general', guildId: 'guild-1' };
 
 function message(
   id: string,
@@ -466,6 +468,165 @@ describe('ChannelChat', () => {
           return (call[1]?.method ?? 'GET').toUpperCase() === 'DELETE';
         }),
       ).toBe(true);
+    });
+  });
+  describe('events', () => {
+    const me = {
+      id: 'user-1',
+      username: 'rowan',
+      displayName: 'Rowan Ash',
+      avatarUrl: null,
+    };
+    const host = {
+      id: 'user-2',
+      username: 'mina',
+      displayName: 'Mina Cole',
+      avatarUrl: null,
+    };
+    const startsAt = new Date(Date.now() + 24 * 3_600_000).toISOString();
+    const part: EventPart = {
+      type: 'event',
+      eventId: 'event-1',
+      name: 'Raid night',
+      description: '',
+      startsAt,
+      durationMinutes: 60,
+      maxSlots: 5,
+    };
+
+    function liveEvent(participants = [host]): GuildEvent {
+      return {
+        id: 'event-1',
+        guildId: channel.guildId,
+        channelId: channel.id,
+        messageId: 'event-message',
+        creator: me,
+        name: 'Raid night',
+        description: '',
+        startsAt,
+        durationMinutes: 60,
+        endsAt: new Date(Date.parse(startsAt) + 3_600_000).toISOString(),
+        maxSlots: 5,
+        participants,
+        createdAt: '2026-12-01T00:00:00.000Z',
+      };
+    }
+
+    function eventMessage(): Message {
+      return {
+        ...ownMessage('event-message', ''),
+        parts: [part],
+      };
+    }
+
+    function stubEvents(initialMessages: Message[]): void {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+          const url = requestUrl(input);
+          const method = (init?.method ?? 'GET').toUpperCase();
+          if (url.includes('/users/me')) {
+            return currentUserResponse();
+          }
+          if (url.endsWith('/members')) {
+            return Response.json({
+              ownerId: 'user-2',
+              canManageMembers: false,
+              members: [],
+            });
+          }
+          if (method === 'POST' && url.endsWith('/events')) {
+            const body = JSON.parse(readBody(init)) as {
+              clientMessageId: string;
+            };
+            return Response.json(
+              {
+                event: liveEvent([me]),
+                message: {
+                  ...eventMessage(),
+                  clientMessageId: body.clientMessageId,
+                },
+              },
+              { status: 201 },
+            );
+          }
+          if (url.endsWith('/participants/me') && method === 'PUT') {
+            return Response.json(liveEvent([host, me]));
+          }
+          if (method === 'DELETE' && url.includes('/events/')) {
+            return new Response(null, { status: 204 });
+          }
+          if (url.includes('/events/event-1')) {
+            return Response.json(liveEvent());
+          }
+          return Response.json({ messages: initialMessages, nextCursor: null });
+        }),
+      );
+    }
+
+    it('creates an event from the composer and shows its card', async () => {
+      stubEvents([message('m1', 'Already here')]);
+      renderChat();
+      expect(await screen.findByText('Already here')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
+      const dialog = screen.getByRole('dialog', { name: 'New event' });
+      expect(dialog).toHaveAccessibleDescription(
+        'Posted in #general. You join it automatically.',
+      );
+      fireEvent.change(within(dialog).getByLabelText('Event name'), {
+        target: { value: 'Raid night' },
+      });
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: 'Create event' }),
+      );
+
+      const card = await screen.findByRole('region', { name: 'Raid night' });
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
+      expect(
+        within(card).getByRole('checkbox', { name: 'Going' }),
+      ).toBeChecked();
+    });
+
+    it('joins from the card and removes the event from the message menu', async () => {
+      stubEvents([eventMessage()]);
+      renderChat();
+
+      const card = await screen.findByRole('region', { name: 'Raid night' });
+      const going = within(card).getByRole('checkbox', { name: 'Going' });
+      await waitFor(() => expect(going).toBeEnabled());
+      expect(going).not.toBeChecked();
+      fireEvent.click(going);
+      await waitFor(() => expect(going).toBeChecked());
+      expect(fetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v1/events/event-1/participants/me'),
+        expect.objectContaining({ method: 'PUT' }),
+      );
+
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: 'Actions for message from Rowan Ash',
+        }),
+      );
+      expect(
+        screen.queryByRole('menuitem', { name: 'Edit' }),
+      ).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Remove event' }));
+      const dialog = screen.getByRole('dialog', { name: 'Remove event' });
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: 'Remove event' }),
+      );
+
+      expect(await screen.findByText('Message deleted')).toBeInTheDocument();
+      expect(fetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v1/events/event-1'),
+        expect.objectContaining({ method: 'DELETE' }),
+      );
+      expect(
+        screen.queryByRole('region', { name: 'Raid night' }),
+      ).not.toBeInTheDocument();
     });
   });
 });

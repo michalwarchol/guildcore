@@ -35,6 +35,8 @@ export type MessageComposerProps = {
   editing?: boolean;
   editingPreview?: string;
   onCancel?: () => void;
+  /** Shows a "Create event" button that calls this. */
+  onCreateEvent?: () => void;
   onSend: (text: string, files: MessageFiles) => void | Promise<void>;
 };
 
@@ -48,6 +50,7 @@ export function MessageComposer({
   editing = false,
   editingPreview,
   onCancel,
+  onCreateEvent,
   onSend,
 }: MessageComposerProps): React.JSX.Element {
   const fieldId = useId();
@@ -171,6 +174,15 @@ export function MessageComposer({
               disabled={sending}
               onClick={() => attachmentInput.current?.click()}
             />
+            {onCreateEvent ? (
+              <IconButton
+                icon={Icons.Calendar}
+                variant="outline"
+                aria-label="Create event"
+                disabled={sending}
+                onClick={onCreateEvent}
+              />
+            ) : null}
             <input
               ref={imageInput}
               className={styles.fileInput}
