@@ -12,4 +12,9 @@ export enum Icons {
   Paperclip = 'paperclip',
   Close = 'close',
   File = 'file',
+  Calendar = 'calendar',
+  Clock = 'clock',
+  Users = 'users',
+  ChevronLeft = 'chevron-left',
+  ChevronRight = 'chevron-right',
 }
