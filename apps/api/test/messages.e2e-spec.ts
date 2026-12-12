@@ -429,7 +429,7 @@ describe('Text messages (e2e)', () => {
         .getRepository(Message)
         .findOneByOrFail({ id: messageId });
       return stored.parts.flatMap((part) =>
-        part.type === 'text' ? [] : [part.key],
+        part.type === 'image' || part.type === 'attachment' ? [part.key] : [],
       );
     };
 

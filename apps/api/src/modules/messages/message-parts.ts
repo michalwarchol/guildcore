@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import type { StoredUpload } from '@nestjs/storage';
 import {
   AttachmentPart,
+  EventPart,
   FilePart,
   ImagePart,
   MessagePart,
@@ -86,9 +87,43 @@ export function readableParts(
     if (part.type === 'text' && typeof part.text === 'string') {
       return [{ type: 'text', text: part.text }];
     }
+    const event = readEventPart(part);
+    if (event) {
+      return [event];
+    }
     const file = readFilePart(part);
     return file ? [file] : [];
   });
+}
+
+export function hasEventPart(parts: unknown): boolean {
+  return (
+    Array.isArray(parts) &&
+    parts.some((part: unknown) => isRecord(part) && part.type === 'event')
+  );
+}
+
+function readEventPart(part: Record<string, unknown>): EventPart | null {
+  if (
+    part.type !== 'event' ||
+    typeof part.eventId !== 'string' ||
+    typeof part.name !== 'string' ||
+    typeof part.description !== 'string' ||
+    typeof part.startsAt !== 'string' ||
+    typeof part.durationMinutes !== 'number' ||
+    typeof part.maxSlots !== 'number'
+  ) {
+    return null;
+  }
+  return {
+    type: 'event',
+    eventId: part.eventId,
+    name: part.name,
+    description: part.description,
+    startsAt: part.startsAt,
+    durationMinutes: part.durationMinutes,
+    maxSlots: part.maxSlots,
+  };
 }
 
 function optionalTextParts(parts: unknown): TextPart[] {

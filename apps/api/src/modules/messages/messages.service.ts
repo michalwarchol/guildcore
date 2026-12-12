@@ -6,6 +6,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import type { EntityManager } from 'typeorm';
 import { StoredImages } from '../../storage/stored-images.service';
 import { ChannelAccessService } from '../channels/channel-access.service';
 import { Channel } from '../channels/channel.entity';
@@ -25,11 +26,12 @@ import {
   toMessageAuthor,
   toMessageResponse,
 } from './message.dto';
-import { Message } from './message.entity';
+import { EventPart, Message } from './message.entity';
 import {
   assertTextParts,
   buildCreateParts,
   fileKeys,
+  hasEventPart,
   MessageUploads,
   withText,
 } from './message-parts';
@@ -146,6 +148,9 @@ export class MessagesService {
     if (message.deletedAt) {
       throw new ConflictException('Message is deleted');
     }
+    if (hasEventPart(message.parts)) {
+      throw new ConflictException('Event messages cannot be edited');
+    }
     message.parts = withText(message.parts, assertTextParts(parts));
     message.editedAt = new Date();
     const saved = await this.messages.save(message);
@@ -164,6 +169,10 @@ export class MessagesService {
     if (message.deletedAt) {
       return;
     }
+    if (hasEventPart(message.parts)) {
+      // The event owns this message: removing it goes through DELETE /events/:id.
+      throw new ConflictException('Remove the event instead');
+    }
     const keys = fileKeys(message.parts);
     message.parts = [];
     message.deletedAt = new Date();
@@ -171,6 +180,55 @@ export class MessagesService {
     await this.purge(keys);
     const [response] = await this.responses([saved]);
     this.broadcaster.deleted(response);
+  }
+
+  /**
+   * Inserts the message that announces an event, inside the caller's
+   * transaction. Call announceCreated() once that transaction commits.
+   */
+  createEventMessage(
+    manager: EntityManager,
+    input: {
+      channelId: string;
+      authorId: string;
+      clientMessageId: string | null;
+      part: EventPart;
+    },
+  ): Promise<Message> {
+    return this.messages.insertWith(manager, {
+      channelId: input.channelId,
+      authorId: input.authorId,
+      clientMessageId: input.clientMessageId,
+      parts: [input.part],
+    });
+  }
+
+  /** Soft-deletes an event's message inside the caller's transaction. */
+  removeEventMessage(
+    manager: EntityManager,
+    messageId: string,
+  ): Promise<Message | null> {
+    return this.messages.softDeleteWith(manager, messageId);
+  }
+
+  findByClientId(
+    authorId: string,
+    clientMessageId: string,
+  ): Promise<Message | null> {
+    return this.messages.findByClientId(authorId, clientMessageId);
+  }
+
+  async toResponse(message: Message): Promise<MessageResponseDto> {
+    const [response] = await this.responses([message]);
+    return response;
+  }
+
+  announceCreated(message: MessageResponseDto): void {
+    this.broadcaster.created(message);
+  }
+
+  announceDeleted(message: MessageResponseDto): void {
+    this.broadcaster.deleted(message);
   }
 
   async assertCanRead(userId: string, channelId: string): Promise<string> {

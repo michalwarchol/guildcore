@@ -31,7 +31,21 @@ export interface AttachmentPart {
 
 export type FilePart = ImagePart | AttachmentPart;
 
-export type MessagePart = TextPart | FilePart;
+/**
+ * A snapshot of the event as it was created, so the card renders without a
+ * second request. Live participant data comes from the events endpoints.
+ */
+export interface EventPart {
+  type: 'event';
+  eventId: string;
+  name: string;
+  description: string;
+  startsAt: string;
+  durationMinutes: number;
+  maxSlots: number;
+}
+
+export type MessagePart = TextPart | FilePart | EventPart;
 
 @Entity({ name: 'messages' })
 export class Message {
