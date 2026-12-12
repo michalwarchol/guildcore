@@ -63,7 +63,7 @@ pnpm --filter @guildcore/web storybook   # :6006
 
 ## API modules (`apps/api/src/modules/`)
 
-`auth`, `users`, `guilds`, `channels`, `messages`, `game-tags` — each has its own controller, service, entities, and DTOs. Keep modules encapsulated; don't import another module's repository directly.
+`auth`, `users`, `guilds`, `channels`, `messages`, `events`, `game-tags` — each has its own controller, service, entities, and DTOs. Keep modules encapsulated; don't import another module's repository directly.
 
 ## Web app (`apps/web/src/`)
 
