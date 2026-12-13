@@ -26,5 +26,6 @@ import { MessagesService } from './messages.service';
     MessagesGateway,
     MessageBroadcaster,
   ],
+  exports: [MessagesService],
 })
 export class MessagesModule {}

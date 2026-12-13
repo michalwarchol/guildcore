@@ -1,0 +1,45 @@
+.intro {
+  margin: calc(var(--space-8) * -1) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-14);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-12);
+  align-items: start;
+
+  @media (width <= 30rem) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-width: 0;
+
+  // The shared Select sets a min-width that does not fit half the dialog.
+  > div {
+    min-width: 0;
+  }
+}
+
+.label {
+  color: var(--color-text);
+  font-size: var(--font-size-14);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-12);
+}

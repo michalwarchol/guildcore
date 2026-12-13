@@ -4,6 +4,7 @@ import {
   assertTextParts,
   buildCreateParts,
   fileKeys,
+  hasEventPart,
   readableParts,
   withText,
 } from './message-parts';
@@ -255,5 +256,40 @@ describe('message parts', () => {
       ]),
     ).toEqual(['i', 'a']);
     expect(fileKeys(null)).toEqual([]);
+  });
+  describe('event parts', () => {
+    const event = {
+      type: 'event',
+      eventId: 'event-1',
+      name: 'Raid night',
+      description: 'Bring potions',
+      startsAt: '2027-01-01T20:00:00.000Z',
+      durationMinutes: 120,
+      maxSlots: 5,
+    };
+
+    it('reads a well-formed event part and drops a malformed one', () => {
+      expect(
+        readableParts(null, [event, { type: 'event', eventId: 'event-2' }]),
+      ).toEqual([event]);
+      expect(readableParts(new Date(), [event])).toEqual([]);
+    });
+
+    it('recognises messages that announce an event', () => {
+      expect(hasEventPart([event])).toBe(true);
+      expect(hasEventPart([{ type: 'text', text: 'hi' }])).toBe(false);
+      expect(hasEventPart(null)).toBe(false);
+    });
+
+    it('never lets a client send an event part', () => {
+      expect(() => assertTextParts([event])).toThrow(BadRequestException);
+      expect(() =>
+        buildCreateParts([event], { images: [], attachments: [] }),
+      ).toThrow(BadRequestException);
+    });
+
+    it('has no files to purge', () => {
+      expect(fileKeys([event])).toEqual([]);
+    });
   });
 });

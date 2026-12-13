@@ -124,6 +124,48 @@ describe('MessageComposer', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('offers event creation only when it is wired up and not editing', () => {
+    const onCreateEvent = vi.fn();
+    const { rerender } = render(
+      <MessageComposer channelName="general" onSend={vi.fn()} />,
+    );
+    expect(
+      screen.queryByRole('button', { name: 'Create event' }),
+    ).not.toBeInTheDocument();
+
+    rerender(
+      <MessageComposer
+        channelName="general"
+        onSend={vi.fn()}
+        onCreateEvent={onCreateEvent}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
+    expect(onCreateEvent).toHaveBeenCalledOnce();
+
+    rerender(
+      <MessageComposer
+        channelName="general"
+        onSend={vi.fn()}
+        onCreateEvent={onCreateEvent}
+        sending
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Create event' })).toBeDisabled();
+
+    rerender(
+      <MessageComposer
+        channelName="general"
+        onSend={vi.fn()}
+        onCreateEvent={onCreateEvent}
+        editing
+      />,
+    );
+    expect(
+      screen.queryByRole('button', { name: 'Create event' }),
+    ).not.toBeInTheDocument();
+  });
+
   describe('files', () => {
     const createObjectURL = vi.fn(() => 'blob:preview');
     const revokeObjectURL = vi.fn();

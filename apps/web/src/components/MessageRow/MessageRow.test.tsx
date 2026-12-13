@@ -24,7 +24,53 @@ function message(text: string): Message {
   };
 }
 
+const eventPart = {
+  type: 'event' as const,
+  eventId: 'event-1',
+  name: 'Raid night',
+  description: 'Bring potions',
+  startsAt: '2030-12-12T20:00:00.000Z',
+  durationMinutes: 90,
+  maxSlots: 5,
+};
+
 describe('MessageRow', () => {
+  it('shows the posted event card, or a live one when given', () => {
+    const eventMessage = { ...message(''), parts: [eventPart] };
+    const { rerender } = render(
+      <MessageRow message={eventMessage} showAuthor />,
+    );
+    expect(
+      screen.getByRole('region', { name: 'Raid night' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Bring potions')).toBeInTheDocument();
+
+    const renderEvent = vi.fn(() => <p>Live card</p>);
+    rerender(
+      <MessageRow
+        message={eventMessage}
+        showAuthor
+        renderEvent={renderEvent}
+      />,
+    );
+    expect(screen.getByText('Live card')).toBeInTheDocument();
+    expect(renderEvent).toHaveBeenCalledWith(eventPart, eventMessage);
+
+    rerender(
+      <MessageRow
+        message={{
+          ...eventMessage,
+          parts: [],
+          deletedAt: '2026-12-03T16:00:00.000Z',
+        }}
+        showAuthor
+        renderEvent={renderEvent}
+      />,
+    );
+    expect(screen.queryByText('Live card')).not.toBeInTheDocument();
+    expect(screen.getByText('Message deleted')).toBeInTheDocument();
+  });
+
   it('shows the author, avatar, and timestamp on the first message of a run', () => {
     render(<MessageRow message={message('Hello')} showAuthor />);
 

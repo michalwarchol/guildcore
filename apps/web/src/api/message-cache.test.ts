@@ -4,6 +4,7 @@ import {
   mergeNewestPage,
   optimisticMessage,
   prependMessage,
+  replaceMessage,
   upsertIncoming,
   type MessageHistory,
 } from './message-cache';
@@ -46,6 +47,21 @@ describe('message cache', () => {
     const next = upsertIncoming(current, saved);
 
     expect(next.pages[0]?.messages).toEqual([saved]);
+  });
+
+  it('changes a loaded message in place and ignores one that is not loaded', () => {
+    const current = history({
+      messages: [message('m2', 'second'), message('m1', 'first')],
+      nextCursor: 'older',
+    });
+
+    const next = replaceMessage(current, message('m1', 'edited'));
+    expect(next?.pages[0]?.messages).toEqual([
+      message('m2', 'second'),
+      message('m1', 'edited'),
+    ]);
+    expect(replaceMessage(current, message('m0', 'old'))).toBe(current);
+    expect(replaceMessage(undefined, message('m0', 'old'))).toBeUndefined();
   });
 
   it('prepends messages that arrived during a reconnect when history still overlaps', () => {

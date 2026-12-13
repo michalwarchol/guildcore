@@ -90,6 +90,20 @@ export function upsertIncoming(
   return { pages, pageParams: history.pageParams };
 }
 
+/**
+ * Applies a change to a message that is already loaded. One that is not stays
+ * out: adding it would show an old message as the newest.
+ */
+export function replaceMessage(
+  current: MessageHistory | undefined,
+  incoming: Message,
+): MessageHistory | undefined {
+  const loaded = current?.pages.some((page) =>
+    page.messages.some((message) => sameMessage(message, incoming)),
+  );
+  return loaded ? upsertIncoming(current, incoming) : current;
+}
+
 export function removePending(
   current: MessageHistory | undefined,
   clientMessageId: string,

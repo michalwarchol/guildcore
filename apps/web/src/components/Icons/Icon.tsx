@@ -60,6 +60,27 @@ const paths: Record<Icons, React.ReactNode> = {
       <path d="M14 3v5h5" />
     </>
   ),
+  [Icons.Calendar]: (
+    <>
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M3 10h18M8 3v4M16 3v4" />
+    </>
+  ),
+  [Icons.Clock]: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </>
+  ),
+  [Icons.Users]: (
+    <>
+      <circle cx="9" cy="8" r="3" />
+      <path d="M3.5 19c.8-3 2.8-4.5 5.5-4.5s4.7 1.5 5.5 4.5" />
+      <path d="M16 5.5a3 3 0 0 1 0 5M17.5 14.7c1.6.6 2.6 2 3 4.3" />
+    </>
+  ),
+  [Icons.ChevronLeft]: <path d="m15 18-6-6 6-6" />,
+  [Icons.ChevronRight]: <path d="m9 18 6-6-6-6" />,
 };
 
 type IconProps = {

@@ -152,13 +152,40 @@ export class AttachmentPartResponseDto {
   size: number;
 }
 
+export class EventPartResponseDto {
+  @ApiProperty({ enum: ['event'] })
+  type: 'event';
+
+  @ApiProperty({ format: 'uuid' })
+  eventId: string;
+
+  @ApiProperty({ description: 'Event name when the event was created' })
+  name: string;
+
+  @ApiProperty()
+  description: string;
+
+  @ApiProperty({ format: 'date-time' })
+  startsAt: string;
+
+  @ApiProperty({ minimum: 15, maximum: 1440 })
+  durationMinutes: number;
+
+  @ApiProperty({ minimum: 1, maximum: 100 })
+  maxSlots: number;
+}
+
 export type MessagePartResponseDto =
-  TextPartResponseDto | ImagePartResponseDto | AttachmentPartResponseDto;
+  | TextPartResponseDto
+  | ImagePartResponseDto
+  | AttachmentPartResponseDto
+  | EventPartResponseDto;
 
 @ApiExtraModels(
   TextPartResponseDto,
   ImagePartResponseDto,
   AttachmentPartResponseDto,
+  EventPartResponseDto,
 )
 export class MessageResponseDto {
   @ApiProperty({ format: 'uuid' })
@@ -184,6 +211,7 @@ export class MessageResponseDto {
         { $ref: getSchemaPath(TextPartResponseDto) },
         { $ref: getSchemaPath(ImagePartResponseDto) },
         { $ref: getSchemaPath(AttachmentPartResponseDto) },
+        { $ref: getSchemaPath(EventPartResponseDto) },
       ],
       discriminator: { propertyName: 'type' },
     },
@@ -265,5 +293,7 @@ async function toPartResponse(
         contentType: part.contentType,
         size: part.size,
       };
+    case 'event':
+      return { ...part };
   }
 }

@@ -8,15 +8,15 @@ import { Button } from '../Button/Button';
 import { Dialog } from '../Dialog/Dialog';
 import { MemberRow } from '../MemberRow/MemberRow';
 import type { MenuOption } from '../MenuButton/MenuButton';
-import styles from './MemberSidebar.module.scss';
+import styles from './MembersSection.module.scss';
 
-type MemberSidebarProps = {
+type MembersSectionProps = {
   guildId: string;
 };
 
-export function MemberSidebar({
+export function MembersSection({
   guildId,
-}: MemberSidebarProps): React.JSX.Element {
+}: MembersSectionProps): React.JSX.Element {
   const membersQuery = useGuildMembers(guildId);
   const removeMember = useRemoveGuildMember(guildId);
   const [pending, setPending] = useState<GuildMember | null>(null);
@@ -30,7 +30,7 @@ export function MemberSidebar({
   }, [guildId]);
 
   return (
-    <aside className={styles.sidebar}>
+    <div className={styles.section}>
       <nav className={styles.list} aria-label="Members">
         <h2 className={styles.heading}>Members</h2>
         {actionError ? (
@@ -98,7 +98,7 @@ export function MemberSidebar({
           </Button>
         </div>
       </Dialog>
-    </aside>
+    </div>
   );
 }
 

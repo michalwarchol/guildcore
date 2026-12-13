@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { guildMembersQueryKey, type GuildMemberList } from '../../api/guilds';
-import { MemberSidebar } from './MemberSidebar';
+import { MembersSection } from './MembersSection';
 
 const guildId = 'guild-1';
 
@@ -72,19 +72,19 @@ function SeededSidebar({
   return (
     <QueryClientProvider client={client}>
       <div style={{ display: 'flex', height: 520 }}>
-        <MemberSidebar guildId={guildId} />
+        <MembersSection guildId={guildId} />
       </div>
     </QueryClientProvider>
   );
 }
 
 const meta = {
-  title: 'Components/MemberSidebar',
-  component: MemberSidebar,
+  title: 'Components/MembersSection',
+  component: MembersSection,
   args: {
     guildId,
   },
-} satisfies Meta<typeof MemberSidebar>;
+} satisfies Meta<typeof MembersSection>;
 
 export default meta;
 

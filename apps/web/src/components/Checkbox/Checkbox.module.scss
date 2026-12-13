@@ -1,0 +1,90 @@
+.field {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+}
+
+// The native input stays on top of the custom box, so clicks and focus are real.
+.input {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+
+  &:disabled {
+    cursor: not-allowed;
+  }
+}
+
+.box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-4);
+  background: var(--color-bg);
+
+  svg {
+    width: 12px;
+    height: 12px;
+    fill: none;
+    stroke: var(--color-bg);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    visibility: hidden;
+  }
+}
+
+.input:checked + .box {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+
+  svg {
+    visibility: visible;
+  }
+}
+
+.input:hover:not(:disabled) + .box {
+  border-color: var(--color-primary-hover);
+}
+
+.input:focus-visible + .box {
+  outline: var(--space-4) solid var(--color-primary-hover);
+  outline-offset: 2px;
+}
+
+.input:disabled + .box {
+  opacity: 0.5;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.label {
+  color: var(--color-text);
+  font-size: var(--font-size-14);
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.field:has(.input:disabled) .label {
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+.description {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-12);
+}

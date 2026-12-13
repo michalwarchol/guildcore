@@ -1,10 +1,17 @@
-import type { Message } from '../../api/messages';
+import type { EventPart, Message } from '../../api/messages';
+import { eventMenuOptions } from '../EventRow/event-menu';
 import type { MenuOption } from '../MenuButton/MenuButton';
 
 export type MessageMenuHandlers = {
   onEdit: (message: Message) => void;
   onCopy: (message: Message) => void;
   onRemove: (message: Message) => void;
+  /** Opens the form that updates the event a message announces. */
+  onUpdateEvent?: (message: Message, event: EventPart) => void;
+  /** Removes the event a message announces, and with it the message. */
+  onRemoveEvent?: (message: Message, event: EventPart) => void;
+  /** Administrator or Manage Guild: may update and remove anyone's event. */
+  canManageEvents?: boolean;
 };
 
 const EXCERPT_LIMIT = 140;
@@ -13,6 +20,10 @@ export function messageText(message: Message): string {
   return message.parts
     .map((part) => (part.type === 'text' ? part.text : ''))
     .join('');
+}
+
+export function messageEvent(message: Message): EventPart | null {
+  return message.parts.find((part) => part.type === 'event') ?? null;
 }
 
 export function messageExcerpt(text: string): string {
@@ -27,9 +38,26 @@ export function messageMenuOptions(
   message: Message,
   currentUserId: string,
   handlers: MessageMenuHandlers,
+  now: Date = new Date(),
 ): MenuOption[] | undefined {
   if (message.deletedAt !== null || message.pending) {
     return undefined;
+  }
+  const event = messageEvent(message);
+  if (event) {
+    // An event message has no text to copy or edit; it goes with its event.
+    if (!handlers.canManageEvents && message.author.id !== currentUserId) {
+      return undefined;
+    }
+    const { onUpdateEvent, onRemoveEvent } = handlers;
+    return eventMenuOptions(
+      event,
+      {
+        onUpdate: onUpdateEvent && (() => onUpdateEvent(message, event)),
+        onRemove: onRemoveEvent && (() => onRemoveEvent(message, event)),
+      },
+      now,
+    );
   }
   const copy: MenuOption = {
     id: 'copy',
