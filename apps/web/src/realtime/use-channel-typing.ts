@@ -42,8 +42,9 @@ export function useChannelTyping(
     }
 
     function onMessage(message: Message): void {
-      if (message.channelId === channelId) {
-        setEntries((current) => removeTyper(current, message.author.id));
+      const author = message.author;
+      if (message.channelId === channelId && author) {
+        setEntries((current) => removeTyper(current, author.id));
       }
     }
 

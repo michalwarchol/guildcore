@@ -97,11 +97,11 @@ export class EventsRepository {
   async removeOtherParticipantsWith(
     manager: EntityManager,
     eventId: string,
-    creatorId: string,
+    creatorId: string | null,
   ): Promise<void> {
     await manager
       .getRepository(EventParticipant)
-      .delete({ eventId, userId: Not(creatorId) });
+      .delete(creatorId ? { eventId, userId: Not(creatorId) } : { eventId });
   }
 
   async deleteWith(manager: EntityManager, id: string): Promise<void> {

@@ -83,6 +83,18 @@ describe('MessageRow', () => {
     );
   });
 
+  it('names a deleted account as a deleted user', () => {
+    render(
+      <MessageRow
+        message={{ ...message('Farewell'), author: null }}
+        showAuthor
+      />,
+    );
+
+    expect(screen.getByText('Deleted user')).toBeInTheDocument();
+    expect(screen.getByText('Farewell')).toBeInTheDocument();
+  });
+
   it('hides the avatar, name, and timestamp on a continuation', () => {
     render(<MessageRow message={message('Again')} showAuthor={false} />);
 

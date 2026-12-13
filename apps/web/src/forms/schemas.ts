@@ -67,6 +67,23 @@ export const changePasswordSchema = z
     },
   );
 
+const currentPasswordSchema = z
+  .string()
+  .min(1, 'Enter your current password.')
+  .max(128, 'Password must be 8–128 characters.');
+
+export const changeEmailSchema = z.object({
+  value: emailSchema,
+  currentPassword: currentPasswordSchema,
+});
+
+export const changeUsernameSchema = z.object({
+  value: usernameSchema,
+  currentPassword: currentPasswordSchema,
+});
+
+export type ConfirmedChangeValues = z.infer<typeof changeEmailSchema>;
+
 export const loginSchema = z.object({
   email: emailSchema,
   password: passwordSchema,

@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
-import type {
-  AttachmentPart,
-  EventPart,
-  ImagePart,
-  Message,
+import {
+  authorName,
+  type AttachmentPart,
+  type EventPart,
+  type ImagePart,
+  type Message,
 } from '../../api/messages';
 import { Avatar } from '../Avatar/Avatar';
 import { EventCard } from '../EventCard/EventCard';
@@ -60,8 +61,8 @@ export function MessageRow({
         <div className={styles.avatar}>
           {showAuthor ? (
             <Avatar
-              name={message.author.displayName}
-              src={message.author.avatarUrl}
+              name={authorName(message.author)}
+              src={message.author?.avatarUrl ?? null}
               size="md"
               decorative
             />
@@ -70,7 +71,7 @@ export function MessageRow({
         <div className={styles.content}>
           {showAuthor ? (
             <header className={styles.header}>
-              <span className={styles.name}>{message.author.displayName}</span>
+              <span className={styles.name}>{authorName(message.author)}</span>
               <time className={styles.time} dateTime={message.createdAt}>
                 {time}
               </time>
@@ -96,7 +97,7 @@ export function MessageRow({
                   >
                     <img
                       src={image.url}
-                      alt={`Image ${index + 1} from ${message.author.displayName}`}
+                      alt={`Image ${index + 1} from ${authorName(message.author)}`}
                       loading="lazy"
                     />
                   </a>
@@ -140,7 +141,7 @@ export function MessageRow({
       {options && options.length > 0 ? (
         <div className={styles.actions}>
           <MenuButton
-            label={`Actions for message from ${message.author.displayName}`}
+            label={`Actions for message from ${authorName(message.author)}`}
             options={options}
           />
         </div>

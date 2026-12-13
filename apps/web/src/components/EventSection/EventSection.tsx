@@ -73,7 +73,7 @@ export function EventSection({
                 now={now}
                 options={
                   canManageEvent(
-                    event.creator.id,
+                    event.creator?.id ?? null,
                     currentUserId,
                     canManageEvents,
                   )

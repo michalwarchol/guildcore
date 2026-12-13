@@ -4,6 +4,7 @@ import { StorageModule } from '@nestjs/storage';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { validateEnv } from './config/validate-env';
 import { HealthController } from './health/health.controller';
+import { AccountModule } from './modules/account/account.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { ChannelsModule } from './modules/channels/channels.module';
 import { EventsModule } from './modules/events/events.module';
@@ -38,6 +39,7 @@ import { createStorageOptions } from './storage/storage.config';
     }),
     ImagesModule,
     AuthModule,
+    AccountModule,
     UsersModule,
     GuildsModule,
     GameTagsModule,

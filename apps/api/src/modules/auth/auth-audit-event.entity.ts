@@ -14,6 +14,9 @@ export const AUTH_AUDIT_ACTIONS = [
   'profile_update',
   'password_change',
   'session_revoke',
+  'email_change',
+  'username_change',
+  'account_delete',
 ] as const;
 
 export type AuthAuditAction = (typeof AUTH_AUDIT_ACTIONS)[number];

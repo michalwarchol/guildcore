@@ -101,9 +101,13 @@ export class EventResponseDto {
   @ApiProperty({ format: 'uuid', nullable: true })
   messageId: string | null;
 
-  @ApiProperty({ type: MessageAuthorResponseDto })
+  @ApiProperty({
+    type: MessageAuthorResponseDto,
+    nullable: true,
+    description: 'Null once the creator has deleted their account',
+  })
   @Type(() => MessageAuthorResponseDto)
-  creator: MessageAuthorResponseDto;
+  creator: MessageAuthorResponseDto | null;
 
   @ApiProperty()
   name: string;

@@ -46,7 +46,7 @@ export function messageMenuOptions(
   const event = messageEvent(message);
   if (event) {
     // An event message has no text to copy or edit; it goes with its event.
-    if (!handlers.canManageEvents && message.author.id !== currentUserId) {
+    if (!handlers.canManageEvents && message.author?.id !== currentUserId) {
       return undefined;
     }
     const { onUpdateEvent, onRemoveEvent } = handlers;
@@ -64,7 +64,7 @@ export function messageMenuOptions(
     label: 'Copy text',
     onClick: () => handlers.onCopy(message),
   };
-  if (message.author.id !== currentUserId) {
+  if (message.author?.id !== currentUserId) {
     return [copy];
   }
   return [
