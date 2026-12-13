@@ -44,6 +44,29 @@ export const profileSchema = z.object({
   }),
 });
 
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z
+      .string()
+      .min(1, 'Enter your current password.')
+      .max(128, 'Password must be 8–128 characters.'),
+    newPassword: passwordSchema,
+    confirmPassword: z.string(),
+  })
+  .refine((values) => values.confirmPassword === values.newPassword, {
+    path: ['confirmPassword'],
+    message: 'Passwords do not match.',
+  })
+  .refine(
+    (values) =>
+      values.currentPassword.length === 0 ||
+      values.newPassword !== values.currentPassword,
+    {
+      path: ['newPassword'],
+      message: 'Choose a password different from the current one.',
+    },
+  );
+
 export const loginSchema = z.object({
   email: emailSchema,
   password: passwordSchema,
@@ -150,6 +173,7 @@ export const eventSchema = z
 export type LoginValues = z.infer<typeof loginSchema>;
 export type RegisterValues = z.infer<typeof registerSchema>;
 export type ProfileValues = z.infer<typeof profileSchema>;
+export type ChangePasswordValues = z.infer<typeof changePasswordSchema>;
 export type CreateGuildValues = z.infer<typeof createGuildSchema>;
 export type CreateSectionValues = z.infer<typeof createSectionSchema>;
 export type CreateChannelValues = z.infer<typeof createChannelSchema>;

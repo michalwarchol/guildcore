@@ -231,9 +231,104 @@ describe('Authentication (e2e)', () => {
       .expect(403);
   });
 
+  it('changes the password and signs out every other session', async () => {
+    const email = uniqueEmail('password');
+    const registered = await request(server)
+      .post('/api/v1/auth/register')
+      .set('Origin', origin)
+      .send({
+        email,
+        username: uniqueUsername('password'),
+        password: 'password123',
+      })
+      .expect(201);
+    const cookies = cookieHeader(registered.headers['set-cookie']);
+    const csrf = cookieValue(registered.headers['set-cookie'], CSRF_COOKIE);
+    const other = await request(server)
+      .post('/api/v1/auth/login')
+      .set('Origin', origin)
+      .send({ email, password: 'password123' })
+      .expect(200);
+    const otherCookies = cookieHeader(other.headers['set-cookie']);
+
+    const wrong = await request(server)
+      .post('/api/v1/auth/password')
+      .set('Origin', origin)
+      .set('Cookie', cookies)
+      .set('X-CSRF-Token', csrf)
+      .send({ currentPassword: 'not-my-password', newPassword: 'password456' })
+      .expect(400);
+    expect(wrong.body.message).toEqual(['currentPassword is incorrect']);
+
+    await request(server)
+      .post('/api/v1/auth/password')
+      .set('Origin', origin)
+      .set('Cookie', cookies)
+      .set('X-CSRF-Token', csrf)
+      .send({ currentPassword: 'password123', newPassword: 'short' })
+      .expect(400);
+
+    await request(server)
+      .post('/api/v1/auth/password')
+      .set('Origin', origin)
+      .set('Cookie', cookies)
+      .set('X-CSRF-Token', csrf)
+      .send({ currentPassword: 'password123', newPassword: 'password456' })
+      .expect(204);
+
+    await request(server)
+      .get('/api/v1/users/me')
+      .set('Cookie', cookies)
+      .expect(200);
+    await request(server)
+      .get('/api/v1/users/me')
+      .set('Cookie', otherCookies)
+      .expect(401);
+    await request(server)
+      .post('/api/v1/auth/login')
+      .set('Origin', origin)
+      .send({ email, password: 'password123' })
+      .expect(401);
+    await request(server)
+      .post('/api/v1/auth/login')
+      .set('Origin', origin)
+      .send({ email, password: 'password456' })
+      .expect(200);
+  });
+
+  it('rejects a password change without a session or CSRF token', async () => {
+    const registered = await request(server)
+      .post('/api/v1/auth/register')
+      .set('Origin', origin)
+      .send({
+        email: uniqueEmail('password-guard'),
+        username: uniqueUsername('pwguard'),
+        password: 'password123',
+      })
+      .expect(201);
+    const cookies = cookieHeader(registered.headers['set-cookie']);
+    const body = { currentPassword: 'password123', newPassword: 'password456' };
+
+    await request(server)
+      .post('/api/v1/auth/password')
+      .set('Origin', origin)
+      .set('Cookie', cookies)
+      .set('X-CSRF-Token', 'not-the-token')
+      .send(body)
+      .expect(403);
+    await request(server)
+      .post('/api/v1/auth/password')
+      .set('Origin', origin)
+      .set('Cookie', `${CSRF_COOKIE}=token-1`)
+      .set('X-CSRF-Token', 'token-1')
+      .send(body)
+      .expect(401);
+  });
+
   it('publishes auth and user routes in OpenAPI', async () => {
     const response = await request(server).get('/api/docs-json').expect(200);
     expect(response.body.paths['/api/v1/auth/login']).toBeDefined();
+    expect(response.body.paths['/api/v1/auth/password']).toBeDefined();
     expect(response.body.paths['/api/v1/users/me']).toBeDefined();
   });
 });
