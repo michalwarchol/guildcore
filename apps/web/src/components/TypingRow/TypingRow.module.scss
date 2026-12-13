@@ -72,9 +72,15 @@
   }
 }
 
+// Follows the OS unless Appearance settings force motion on or off.
 @media (prefers-reduced-motion: reduce) {
-  .dot {
+  :global(:root:not([data-motion='full'])) .dot {
     animation: none;
     opacity: 0.6;
   }
+}
+
+:global(:root[data-motion='reduce']) .dot {
+  animation: none;
+  opacity: 0.6;
 }

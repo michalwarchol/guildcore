@@ -1,3 +1,5 @@
+import { hour12Option } from '../preferences/preferences';
+
 const MINUTE_MS = 60_000;
 
 /** Durations offered when creating an event, in minutes. */
@@ -135,6 +137,7 @@ export function formatEventStart(startsAt: string, locale?: string): string {
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
+    hour12: hour12Option(),
   }).format(new Date(startsAt));
 }
 
@@ -151,6 +154,7 @@ export function formatEventRange(
     ? new Intl.DateTimeFormat(locale, {
         hour: '2-digit',
         minute: '2-digit',
+        hour12: hour12Option(),
       }).format(end)
     : formatEventStart(end.toISOString(), locale);
   return `${formatEventStart(startsAt, locale)} – ${endText}`;

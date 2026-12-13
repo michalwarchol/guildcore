@@ -7,8 +7,14 @@ import {
   within,
 } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserSettingsPage } from './UserSettingsPage';
+import {
+  PREFERENCES_KEY,
+  defaultPreferences,
+  getPreferences,
+  reloadPreferences,
+} from '../../preferences/preferences';
 
 const user = {
   id: 'user-1',
@@ -484,6 +490,45 @@ describe('UserSettingsPage', () => {
       expect(JSON.parse(init?.body as string)).toEqual({
         currentPassword: 'password123',
       });
+    });
+  });
+
+  describe('appearance', () => {
+    afterEach(() => {
+      localStorage.clear();
+      reloadPreferences();
+    });
+
+    function chooseOption(trigger: string, option: string): void {
+      fireEvent.click(screen.getByRole('button', { name: trigger }));
+      fireEvent.click(screen.getByRole('option', { name: option }));
+    }
+
+    it('saves preferences on this device and applies them', async () => {
+      stubFetch();
+      renderPage('/app/settings?tab=appearance');
+
+      await screen.findByRole('heading', { name: 'Appearance' });
+      const reset = screen.getByRole('button', { name: 'Reset to defaults' });
+      expect(reset).toBeDisabled();
+
+      chooseOption('Time format: Follow system', '24-hour (20:05)');
+      chooseOption('Message density: Comfortable', 'Compact');
+      chooseOption('Motion: Follow system', 'Reduce motion');
+
+      expect(
+        screen.getByRole('button', { name: 'Time format: 24-hour (20:05)' }),
+      ).toBeInTheDocument();
+      expect(JSON.parse(localStorage.getItem(PREFERENCES_KEY) ?? '{}')).toEqual(
+        { timeFormat: '24h', density: 'compact', motion: 'reduce' },
+      );
+      expect(document.documentElement.dataset.density).toBe('compact');
+      expect(document.documentElement.dataset.motion).toBe('reduce');
+
+      fireEvent.click(reset);
+      expect(getPreferences()).toEqual(defaultPreferences);
+      expect(document.documentElement.dataset.motion).toBeUndefined();
+      expect(reset).toBeDisabled();
     });
   });
 });
