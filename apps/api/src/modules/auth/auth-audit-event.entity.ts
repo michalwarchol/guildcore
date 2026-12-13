@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   PrimaryGeneratedColumn,
 } from 'typeorm';
 
@@ -12,11 +13,13 @@ export const AUTH_AUDIT_ACTIONS = [
   'logout',
   'profile_update',
   'password_change',
+  'session_revoke',
 ] as const;
 
 export type AuthAuditAction = (typeof AUTH_AUDIT_ACTIONS)[number];
 
 @Entity({ name: 'auth_audit_events' })
+@Index('idx_auth_audit_events_user_created', ['userId', 'createdAt'])
 export class AuthAuditEvent {
   @PrimaryGeneratedColumn('uuid')
   id: string;
