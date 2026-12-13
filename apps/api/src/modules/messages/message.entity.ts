@@ -32,8 +32,8 @@ export interface AttachmentPart {
 export type FilePart = ImagePart | AttachmentPart;
 
 /**
- * A snapshot of the event as it was created, so the card renders without a
- * second request. Live participant data comes from the events endpoints.
+ * A snapshot of the event's details, rewritten when the event is updated, so
+ * the card renders without a second request. Live participant data comes from the events endpoints.
  */
 export interface EventPart {
   type: 'event';

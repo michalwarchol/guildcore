@@ -1,6 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, In, MoreThan, Repository } from 'typeorm';
+import {
+  DataSource,
+  EntityManager,
+  In,
+  MoreThan,
+  Not,
+  Repository,
+} from 'typeorm';
 import { EventParticipant } from './event-participant.entity';
 import { GuildEvent } from './event.entity';
 
@@ -82,6 +89,21 @@ export class EventsRepository {
     return manager.getRepository(GuildEvent).save(event);
   }
 
+  saveWith(manager: EntityManager, event: GuildEvent): Promise<GuildEvent> {
+    return manager.getRepository(GuildEvent).save(event);
+  }
+
+  /** Clears the sign-ups; a creator who is not going is not added back. */
+  async removeOtherParticipantsWith(
+    manager: EntityManager,
+    eventId: string,
+    creatorId: string,
+  ): Promise<void> {
+    await manager
+      .getRepository(EventParticipant)
+      .delete({ eventId, userId: Not(creatorId) });
+  }
+
   async deleteWith(manager: EntityManager, id: string): Promise<void> {
     await manager.getRepository(GuildEvent).delete({ id });
   }
@@ -91,7 +113,7 @@ export class EventsRepository {
    */
   join(eventId: string, userId: string, now: Date): Promise<JoinOutcome> {
     return this.dataSource.transaction(async (manager) => {
-      const event = await this.lock(manager, eventId);
+      const event = await this.lockWith(manager, eventId);
       if (!event) {
         return 'missing';
       }
@@ -113,7 +135,7 @@ export class EventsRepository {
 
   leave(eventId: string, userId: string, now: Date): Promise<LeaveOutcome> {
     return this.dataSource.transaction(async (manager) => {
-      const event = await this.lock(manager, eventId);
+      const event = await this.lockWith(manager, eventId);
       if (!event) {
         return 'missing';
       }
@@ -127,7 +149,8 @@ export class EventsRepository {
     });
   }
 
-  private lock(
+  /** Reads the event and holds its row until the transaction ends. */
+  lockWith(
     manager: EntityManager,
     eventId: string,
   ): Promise<GuildEvent | null> {

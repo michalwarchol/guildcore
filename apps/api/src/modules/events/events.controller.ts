@@ -7,6 +7,7 @@ import {
   HttpStatus,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Put,
   Res,
@@ -36,6 +37,8 @@ import {
   CreateEventRequestDto,
   CreateEventResponseDto,
   EventResponseDto,
+  UpdateEventRequestDto,
+  UpdateEventResponseDto,
 } from './event.dto';
 import { EventsService } from './events.service';
 
@@ -117,6 +120,38 @@ export class EventsController {
     @Param('eventId', ParseUUIDPipe) eventId: string,
   ): Promise<EventResponseDto> {
     return this.events.get(user.id, eventId);
+  }
+
+  @Patch('events/:eventId')
+  @UseGuards(ThrottlerGuard, CsrfGuard)
+  @CsrfMode('token')
+  @Throttle({
+    default: {
+      limit: EVENT_RATE_LIMIT,
+      ttl: EVENT_RATE_WINDOW_MS,
+      getTracker: (request: Record<string, unknown>) =>
+        userRateTracker(request),
+    },
+  })
+  @ApiOperation({
+    summary:
+      'Update your own event, or any event with Administrator or Manage Guild, before it starts; any change removes every participant except the creator',
+  })
+  @ApiOkResponse({ type: UpdateEventResponseDto })
+  @ApiBadRequestResponse({
+    description: 'Invalid fields, or a start time in the past',
+  })
+  @ApiConflictResponse({ description: 'The event has already started' })
+  @ApiUnauthorizedResponse()
+  @ApiForbiddenResponse()
+  @ApiNotFoundResponse()
+  @ApiTooManyRequestsResponse()
+  update(
+    @CurrentUser() user: User,
+    @Param('eventId', ParseUUIDPipe) eventId: string,
+    @Body() body: UpdateEventRequestDto,
+  ): Promise<UpdateEventResponseDto> {
+    return this.events.update(user.id, eventId, body);
   }
 
   @Put('events/:eventId/participants/me')

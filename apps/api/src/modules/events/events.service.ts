@@ -27,6 +27,8 @@ import {
   CreateEventRequestDto,
   CreateEventResponseDto,
   EventResponseDto,
+  UpdateEventRequestDto,
+  UpdateEventResponseDto,
 } from './event.dto';
 import { GuildEvent } from './event.entity';
 import { EventsRepository } from './events.repository';
@@ -77,9 +79,7 @@ export class EventsService {
       }
     }
     const startsAt = parseStart(input.startsAt, now);
-    const endsAt = new Date(
-      startsAt.getTime() + input.durationMinutes * MINUTE_MS,
-    );
+    const endsAt = endOf(startsAt, input.durationMinutes);
     const name = input.name.trim();
     const description = (input.description ?? '').trim();
 
@@ -97,20 +97,11 @@ export class EventsService {
           endsAt,
           maxSlots: input.maxSlots,
         });
-        const part: EventPart = {
-          type: 'event',
-          eventId: event.id,
-          name,
-          description,
-          startsAt: startsAt.toISOString(),
-          durationMinutes: input.durationMinutes,
-          maxSlots: input.maxSlots,
-        };
         const message = await this.messages.createEventMessage(manager, {
           channelId: channel.id,
           authorId: userId,
           clientMessageId,
-          part,
+          part: toEventPart(event),
         });
         return {
           event: await this.events.linkMessageWith(manager, event, message.id),
@@ -203,11 +194,57 @@ export class EventsService {
     }
   }
 
-  async remove(userId: string, eventId: string): Promise<void> {
-    const { event, granted } = await this.loadVisible(userId, eventId);
-    if (event.creatorId !== userId && !canManageMembers(granted)) {
-      throw new ForbiddenException('Missing permission');
+  /**
+   * Changes an event that has not started. People signed up for the old
+   * version, so any change removes every participant except the creator.
+   */
+  async update(
+    userId: string,
+    eventId: string,
+    input: UpdateEventRequestDto,
+    now: Date = new Date(),
+  ): Promise<UpdateEventResponseDto> {
+    await this.loadManageable(userId, eventId);
+    const saved = await this.events.transaction(async (manager) => {
+      const event = await this.events.lockWith(manager, eventId);
+      if (!event) {
+        throw new NotFoundException('Event not found');
+      }
+      if (event.startsAt <= now) {
+        throw new ConflictException('Event has already started');
+      }
+      if (!applyChanges(event, input, now)) {
+        return null;
+      }
+      const updated = await this.events.saveWith(manager, event);
+      await this.events.removeOtherParticipantsWith(
+        manager,
+        updated.id,
+        updated.creatorId,
+      );
+      const message = updated.messageId
+        ? await this.messages.updateEventMessage(
+            manager,
+            updated.messageId,
+            toEventPart(updated),
+          )
+        : null;
+      return { message };
+    });
+    if (!saved) {
+      return { event: await this.get(userId, eventId), message: null };
     }
+    const message = saved.message
+      ? await this.messages.toResponse(saved.message)
+      : null;
+    if (message) {
+      this.messages.announceUpdated(message);
+    }
+    return { event: await this.announceUpdated(userId, eventId), message };
+  }
+
+  async remove(userId: string, eventId: string): Promise<void> {
+    const event = await this.loadManageable(userId, eventId);
     const removedMessage = await this.events.transaction(async (manager) => {
       await this.events.deleteWith(manager, event.id);
       return event.messageId
@@ -262,6 +299,18 @@ export class EventsService {
       await this.messages.toResponse(existing);
     const [response] = await this.responses([event]);
     return { body: { event: response, message }, created: false };
+  }
+
+  /** Creators manage their own events; Administrator or Manage Guild any. */
+  private async loadManageable(
+    userId: string,
+    eventId: string,
+  ): Promise<GuildEvent> {
+    const { event, granted } = await this.loadVisible(userId, eventId);
+    if (event.creatorId !== userId && !canManageMembers(granted)) {
+      throw new ForbiddenException('Missing permission');
+    }
+    return event;
   }
 
   private async loadVisible(
@@ -329,6 +378,55 @@ export class EventsService {
       };
     });
   }
+}
+
+/** Writes the given fields onto the event; returns whether any differ. */
+function applyChanges(
+  event: GuildEvent,
+  input: UpdateEventRequestDto,
+  now: Date,
+): boolean {
+  const name = input.name?.trim() ?? event.name;
+  const description = input.description?.trim() ?? event.description;
+  const durationMinutes = input.durationMinutes ?? event.durationMinutes;
+  const maxSlots = input.maxSlots ?? event.maxSlots;
+  const startsAt = input.startsAt
+    ? parseStart(input.startsAt, now)
+    : event.startsAt;
+  if (
+    name === event.name &&
+    description === event.description &&
+    durationMinutes === event.durationMinutes &&
+    maxSlots === event.maxSlots &&
+    startsAt.getTime() === event.startsAt.getTime()
+  ) {
+    return false;
+  }
+  Object.assign(event, {
+    name,
+    description,
+    startsAt,
+    durationMinutes,
+    endsAt: endOf(startsAt, durationMinutes),
+    maxSlots,
+  });
+  return true;
+}
+
+function toEventPart(event: GuildEvent): EventPart {
+  return {
+    type: 'event',
+    eventId: event.id,
+    name: event.name,
+    description: event.description,
+    startsAt: event.startsAt.toISOString(),
+    durationMinutes: event.durationMinutes,
+    maxSlots: event.maxSlots,
+  };
+}
+
+function endOf(startsAt: Date, durationMinutes: number): Date {
+  return new Date(startsAt.getTime() + durationMinutes * MINUTE_MS);
 }
 
 function parseStart(raw: string, now: Date): Date {

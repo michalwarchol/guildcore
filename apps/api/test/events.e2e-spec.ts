@@ -174,6 +174,103 @@ describe('Channel events (e2e)', () => {
     ).toBe(0);
   });
 
+  it('updates an event and its message, and resets the sign-ups', async () => {
+    const owner = await register('updowner');
+    const creator = await register('updcreator');
+    const member = await register('updmember');
+    const outsider = await register('updout');
+    const guildId = await createGuild(owner, 'Update Guild');
+    await join(owner, creator, guildId);
+    await join(owner, member, guildId);
+    const channelId = await createChannel(owner, guildId, 'raids', 'text');
+    const created = await createEvent(
+      creator,
+      channelId,
+      eventInput({ description: 'Bring potions' }),
+    );
+    const event = created.body.event;
+    const eventId = event.id as string;
+    await participate(member, eventId, 'PUT', 200);
+
+    await request(server)
+      .patch(`/api/v1/events/${eventId}`)
+      .send({ name: 'Nope' })
+      .expect(401);
+    await updateEvent(member, eventId, { name: 'Nope' }, 403);
+    await updateEvent(outsider, eventId, { name: 'Nope' }, 404);
+    await updateEvent(creator, randomUUID(), { name: 'Nope' }, 404);
+    const invalid = [
+      { name: '   ' },
+      { startsAt: new Date(Date.now() - HOUR_MS).toISOString() },
+      { durationMinutes: 10 },
+      { maxSlots: 101 },
+      { clientMessageId: randomUUID() },
+      { creatorId: member.id },
+    ];
+    for (const body of invalid) {
+      await updateEvent(creator, eventId, body, 400);
+    }
+
+    // Saving the same values is not an update: the member keeps the place.
+    const same = await updateEvent(creator, eventId, { name: event.name }, 200);
+    expect(same.body.message).toBeNull();
+    expect(participantIds(same.body.event)).toEqual([creator.id, member.id]);
+
+    const startsAt = new Date(Date.now() + 48 * HOUR_MS).toISOString();
+    const updated = await updateEvent(
+      creator,
+      eventId,
+      { name: '  Boss night ', startsAt, durationMinutes: 60, maxSlots: 3 },
+      200,
+    );
+    expect(updated.body.event).toMatchObject({
+      id: eventId,
+      name: 'Boss night',
+      description: 'Bring potions',
+      startsAt,
+      endsAt: new Date(new Date(startsAt).getTime() + HOUR_MS).toISOString(),
+      durationMinutes: 60,
+      maxSlots: 3,
+    });
+    expect(participantIds(updated.body.event)).toEqual([creator.id]);
+
+    const history = await request(server)
+      .get(`/api/v1/channels/${channelId}/messages`)
+      .set('Cookie', member.cookies)
+      .expect(200);
+    expect(history.body.messages).toHaveLength(1);
+    expect(history.body.messages[0]).toMatchObject({
+      id: event.messageId,
+      author: { id: creator.id },
+      editedAt: expect.any(String),
+      parts: [
+        {
+          type: 'event',
+          eventId,
+          name: 'Boss night',
+          description: 'Bring potions',
+          startsAt,
+          durationMinutes: 60,
+          maxSlots: 3,
+        },
+      ],
+    });
+
+    // An administrator's change keeps the creator, not the administrator.
+    await participate(member, eventId, 'PUT', 200);
+    await participate(owner, eventId, 'PUT', 200);
+    const moderated = await updateEvent(owner, eventId, { maxSlots: 1 }, 200);
+    expect(participantIds(moderated.body.event)).toEqual([creator.id]);
+
+    await app
+      .get(DataSource)
+      .query(
+        `UPDATE events SET starts_at = now() - interval '1 minute' WHERE id = $1`,
+        [eventId],
+      );
+    await updateEvent(creator, eventId, { name: 'Too late' }, 409);
+  });
+
   it('lets a guild manager or administrator remove any event', async () => {
     const owner = await register('modowner');
     const creator = await register('modcreator');
@@ -312,11 +409,26 @@ describe('Channel events (e2e)', () => {
       await waitFor(() => seen.length === 1);
       await participate(member, eventId, 'PUT', 200);
       await waitFor(() => seen.length === 2);
+      expect(
+        await emitAck(memberSocket, 'channel.subscribe', { channelId }),
+      ).toEqual({ ok: true });
+      const edited: { id: string }[] = [];
+      memberSocket.on('message.updated', (body: { id: string }) =>
+        edited.push(body),
+      );
+      await updateEvent(owner, eventId, { name: 'Boss night' }, 200);
+      await waitFor(() => seen.length === 3 && edited.length === 1);
+      expect(seen[2].body).toMatchObject({
+        name: 'Boss night',
+        participants: [{ id: owner.id }],
+      });
+      expect(edited[0].id).toBe(created.body.message.id);
       await removeEvent(owner, eventId, 204);
-      await waitFor(() => seen.length === 3);
+      await waitFor(() => seen.length === 4);
 
       expect(seen.map((item) => item.name)).toEqual([
         'event.created',
+        'event.updated',
         'event.updated',
         'event.deleted',
       ]);
@@ -375,6 +487,21 @@ describe('Channel events (e2e)', () => {
       .set('Origin', origin)
       .set('Cookie', account.cookies)
       .set('X-CSRF-Token', account.csrf)
+      .expect(status);
+  }
+
+  function updateEvent(
+    account: Account,
+    eventId: string,
+    body: Record<string, unknown>,
+    status: number,
+  ): Promise<request.Response> {
+    return request(server)
+      .patch(`/api/v1/events/${eventId}`)
+      .set('Origin', origin)
+      .set('Cookie', account.cookies)
+      .set('X-CSRF-Token', account.csrf)
+      .send(body)
       .expect(status);
   }
 
@@ -478,6 +605,10 @@ interface Account {
   id: string;
   cookies: string;
   csrf: string;
+}
+
+function participantIds(event: { participants: { id: string }[] }): string[] {
+  return event.participants.map((participant) => participant.id);
 }
 
 function emitAck(

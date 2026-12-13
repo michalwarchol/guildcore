@@ -7,7 +7,12 @@ import {
   Repository,
 } from 'typeorm';
 import { MessageCursor } from './message-cursor';
-import { MESSAGE_KIND_USER, Message, MessagePart } from './message.entity';
+import {
+  EventPart,
+  MESSAGE_KIND_USER,
+  Message,
+  MessagePart,
+} from './message.entity';
 
 export interface NewMessage {
   channelId: string;
@@ -78,6 +83,22 @@ export class MessagesRepository {
         deletedAt: null,
       }),
     );
+  }
+
+  /** Replaces an event message's part; null when the message is gone. */
+  async updateEventPartWith(
+    manager: EntityManager,
+    messageId: string,
+    part: EventPart,
+  ): Promise<Message | null> {
+    const repository = manager.getRepository(Message);
+    const message = await repository.findOne({ where: { id: messageId } });
+    if (!message || message.deletedAt) {
+      return null;
+    }
+    message.parts = [part];
+    message.editedAt = new Date();
+    return repository.save(message);
   }
 
   async softDeleteWith(

@@ -1,4 +1,9 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  OmitType,
+  PartialType,
+} from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   IsInt,
@@ -78,6 +83,11 @@ export class CreateEventRequestDto {
   maxSlots: number;
 }
 
+/** Fields left out keep their value. */
+export class UpdateEventRequestDto extends PartialType(
+  OmitType(CreateEventRequestDto, ['clientMessageId'] as const),
+) {}
+
 export class EventResponseDto {
   @ApiProperty({ format: 'uuid' })
   id: string;
@@ -136,6 +146,20 @@ export class CreateEventResponseDto {
   @ApiProperty({ type: MessageResponseDto })
   @Type(() => MessageResponseDto)
   message: MessageResponseDto;
+}
+
+export class UpdateEventResponseDto {
+  @ApiProperty({ type: EventResponseDto })
+  @Type(() => EventResponseDto)
+  event: EventResponseDto;
+
+  @ApiProperty({
+    type: MessageResponseDto,
+    nullable: true,
+    description: 'The edited event message; null when nothing changed',
+  })
+  @Type(() => MessageResponseDto)
+  message: MessageResponseDto | null;
 }
 
 export class EventDeletedDto {

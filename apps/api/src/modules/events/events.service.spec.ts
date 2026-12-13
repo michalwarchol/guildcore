@@ -108,6 +108,13 @@ function setup({
         (_manager: unknown, input: { parts?: unknown; part: unknown }) =>
           Promise.resolve(storedMessage({ parts: [input.part as never] })),
       ),
+    updateEventMessage: jest
+      .fn()
+      .mockImplementation((_manager: unknown, _id: string, part: unknown) =>
+        Promise.resolve(
+          storedMessage({ parts: [part as never], editedAt: NOW }),
+        ),
+      ),
     removeEventMessage: jest
       .fn()
       .mockResolvedValue(storedMessage({ deletedAt: NOW })),
@@ -115,6 +122,7 @@ function setup({
       Promise.resolve({ id: message.id, channelId: message.channelId }),
     ),
     announceCreated: jest.fn(),
+    announceUpdated: jest.fn(),
     announceDeleted: jest.fn(),
   };
   const repository = {
@@ -132,6 +140,11 @@ function setup({
         (_manager: unknown, saved: GuildEvent, messageId: string) =>
           Promise.resolve(storedEvent({ id: saved.id, messageId })),
       ),
+    lockWith: jest.fn().mockResolvedValue(event),
+    saveWith: jest.fn((_manager: unknown, saved: GuildEvent) =>
+      Promise.resolve(saved),
+    ),
+    removeOtherParticipantsWith: jest.fn().mockResolvedValue(undefined),
     deleteWith: jest.fn().mockResolvedValue(undefined),
     findById: jest.fn().mockResolvedValue(event),
     findByMessageId: jest.fn().mockResolvedValue(eventByMessage),
@@ -335,6 +348,135 @@ describe('EventsService participation', () => {
     await expect(service.get('member', 'event-1')).rejects.toThrow(
       NotFoundException,
     );
+  });
+});
+
+describe('EventsService.update', () => {
+  it.each([
+    ['its creator', 'creator', EVERYONE_PERMISSIONS],
+    [
+      'a guild manager',
+      'manager',
+      Permission.VIEW_CHANNEL | Permission.MANAGE_GUILD,
+    ],
+    ['an administrator', 'admin', Permission.ADMINISTRATOR],
+  ])(
+    'lets %s update the event, keeping only its creator signed up',
+    async (_who, actor, granted) => {
+      const { service, repository, messages, broadcaster, manager } = setup({
+        granted,
+      });
+      const result = await service.update(
+        actor,
+        'event-1',
+        { name: '  Boss night ', durationMinutes: 60 },
+        NOW,
+      );
+
+      expect(repository.saveWith).toHaveBeenCalledWith(
+        manager,
+        expect.objectContaining({
+          name: 'Boss night',
+          description: 'Bring potions',
+          startsAt: new Date(LATER),
+          durationMinutes: 60,
+          endsAt: new Date(new Date(LATER).getTime() + 60 * 60_000),
+          maxSlots: 5,
+          creatorId: 'creator',
+        }),
+      );
+      expect(repository.removeOtherParticipantsWith).toHaveBeenCalledWith(
+        manager,
+        'event-1',
+        'creator',
+      );
+      expect(messages.updateEventMessage).toHaveBeenCalledWith(
+        manager,
+        'message-1',
+        {
+          type: 'event',
+          eventId: 'event-1',
+          name: 'Boss night',
+          description: 'Bring potions',
+          startsAt: LATER,
+          durationMinutes: 60,
+          maxSlots: 5,
+        },
+      );
+      expect(messages.announceUpdated).toHaveBeenCalledTimes(1);
+      expect(broadcaster.updated).toHaveBeenCalledWith(result.event);
+      expect(result.message).toMatchObject({ id: 'message-1' });
+    },
+  );
+
+  it('moves the end along with the start', async () => {
+    const { service, repository, manager } = setup();
+    await service.update(
+      'creator',
+      'event-1',
+      { startsAt: '2026-12-20T18:00:00.000Z' },
+      NOW,
+    );
+    expect(repository.saveWith).toHaveBeenCalledWith(
+      manager,
+      expect.objectContaining({
+        startsAt: new Date('2026-12-20T18:00:00.000Z'),
+        endsAt: new Date('2026-12-20T20:00:00.000Z'),
+      }),
+    );
+  });
+
+  it.each([
+    ['no fields', {}],
+    [
+      'the same values',
+      { name: 'Raid night ', startsAt: LATER, durationMinutes: 120 },
+    ],
+  ])('keeps everyone signed up when given %s', async (_what, changes) => {
+    const { service, repository, messages, broadcaster } = setup();
+    const result = await service.update('creator', 'event-1', changes, NOW);
+    expect(result).toMatchObject({ event: { id: 'event-1' }, message: null });
+    expect(repository.saveWith).not.toHaveBeenCalled();
+    expect(repository.removeOtherParticipantsWith).not.toHaveBeenCalled();
+    expect(messages.updateEventMessage).not.toHaveBeenCalled();
+    expect(messages.announceUpdated).not.toHaveBeenCalled();
+    expect(broadcaster.updated).not.toHaveBeenCalled();
+  });
+
+  it('refuses an event that has started', async () => {
+    const { service, repository } = setup({
+      event: storedEvent({ startsAt: NOW }),
+    });
+    await expect(
+      service.update('creator', 'event-1', { name: 'Late' }, NOW),
+    ).rejects.toThrow(new ConflictException('Event has already started'));
+    expect(repository.saveWith).not.toHaveBeenCalled();
+  });
+
+  it('rejects a new start in the past', async () => {
+    const { service, repository } = setup();
+    await expect(
+      service.update(
+        'creator',
+        'event-1',
+        { startsAt: '2026-12-11T11:00:00.000Z' },
+        NOW,
+      ),
+    ).rejects.toThrow(BadRequestException);
+    expect(repository.saveWith).not.toHaveBeenCalled();
+  });
+
+  it('forbids other members and hides the event from non-members', async () => {
+    const member = setup();
+    await expect(
+      member.service.update('member', 'event-1', { name: 'Mine' }, NOW),
+    ).rejects.toThrow(ForbiddenException);
+    expect(member.repository.lockWith).not.toHaveBeenCalled();
+
+    const outsider = setup({ granted: null });
+    await expect(
+      outsider.service.update('outsider', 'event-1', { name: 'Mine' }, NOW),
+    ).rejects.toThrow(NotFoundException);
   });
 });
 

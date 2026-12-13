@@ -203,6 +203,18 @@ export class MessagesService {
     });
   }
 
+  /**
+   * Rewrites the card of an event's message inside the caller's transaction
+   * and marks it edited. Call announceUpdated() once that commits.
+   */
+  updateEventMessage(
+    manager: EntityManager,
+    messageId: string,
+    part: EventPart,
+  ): Promise<Message | null> {
+    return this.messages.updateEventPartWith(manager, messageId, part);
+  }
+
   /** Soft-deletes an event's message inside the caller's transaction. */
   removeEventMessage(
     manager: EntityManager,
@@ -225,6 +237,10 @@ export class MessagesService {
 
   announceCreated(message: MessageResponseDto): void {
     this.broadcaster.created(message);
+  }
+
+  announceUpdated(message: MessageResponseDto): void {
+    this.broadcaster.updated(message);
   }
 
   announceDeleted(message: MessageResponseDto): void {
