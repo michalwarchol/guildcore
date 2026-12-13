@@ -10,7 +10,7 @@ const meta = {
     switchPrompt: 'Already playing?',
     switchHref: '#',
     switchLabel: 'Sign in',
-    children: <div>Auth layout content</div>
+    children: <div>Auth layout content</div>,
   },
 } satisfies Meta<typeof AuthLayout>;
 
@@ -25,6 +25,6 @@ export const Default: Story = {
     switchPrompt: 'Already playing?',
     switchHref: '#',
     switchLabel: 'Sign in',
-    children: <div>Auth layout content</div>
+    children: <div>Auth layout content</div>,
   },
 };

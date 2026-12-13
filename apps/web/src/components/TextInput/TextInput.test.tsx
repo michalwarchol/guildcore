@@ -15,10 +15,7 @@ describe('TextInput', () => {
 
     const field = screen.getByLabelText('Email');
     expect(field).toHaveAttribute('aria-invalid', 'true');
-    expect(field).toHaveAttribute(
-      'aria-describedby',
-      'email-hint email-error',
-    );
+    expect(field).toHaveAttribute('aria-describedby', 'email-hint email-error');
     expect(screen.getByText('Enter a valid email address.')).toHaveAttribute(
       'id',
       'email-error',

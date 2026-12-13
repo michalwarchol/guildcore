@@ -20,7 +20,6 @@ function initials(name: string): string {
     .toUpperCase();
 }
 
-
 export function Avatar({
   name,
   src,
@@ -43,11 +42,7 @@ export function Avatar({
   const face = (
     <span className={styles.face}>
       {Boolean(src) ? (
-        <img
-          className={styles.image}
-          src={src ?? undefined}
-          alt=""
-        />
+        <img className={styles.image} src={src ?? undefined} alt="" />
       ) : (
         initials(name)
       )}
