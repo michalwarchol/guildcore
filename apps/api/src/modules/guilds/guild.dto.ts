@@ -11,6 +11,7 @@ import { parseFormBoolean } from '../../storage/images';
 import { StoredImages } from '../../storage/stored-images.service';
 import { Guild } from './guild.entity';
 import { GuildMember } from './guild-member.entity';
+import { MEMBER_TIERS, type MemberTier } from './permissions';
 
 export class CreateGuildRequestDto {
   @ApiProperty({ minLength: 1, maxLength: 100 })
@@ -118,6 +119,13 @@ export class GuildMemberResponseDto {
 
   @ApiProperty({ format: 'date-time' })
   joinedAt: string;
+
+  @ApiProperty({
+    enum: MEMBER_TIERS,
+    description:
+      'administrator: has ADMINISTRATOR; moderator: has MANAGE_GUILD; member: anything else',
+  })
+  tier: MemberTier;
 }
 
 export class GuildMemberListResponseDto {
@@ -140,6 +148,7 @@ export interface GuildMemberListSource {
     displayName: string;
     avatarKey: string | null;
     joinedAt: Date;
+    tier: MemberTier;
   }>;
 }
 
@@ -157,6 +166,7 @@ export async function toGuildMemberList(
         displayName: member.displayName,
         avatarUrl: await images.sign(member.avatarKey),
         joinedAt: member.joinedAt.toISOString(),
+        tier: member.tier,
       })),
     ),
   };

@@ -156,6 +156,41 @@ describe('GuildsService members', () => {
     ]);
   });
 
+  it('gives each member the tier of their combined role permissions', async () => {
+    members.findOne.mockResolvedValue({ guildId: 'guild-id', userId: 'owner' });
+    guilds.findOne.mockResolvedValue(guildRecord(null));
+    jest
+      .spyOn(service, 'permissionsFor')
+      .mockResolvedValue(Permission.ADMINISTRATOR);
+    dataSource.query.mockResolvedValue([
+      memberRow(
+        'owner',
+        'owner',
+        'Zara Owner',
+        1,
+        String(Permission.ADMINISTRATOR | EVERYONE_PERMISSIONS),
+      ),
+      memberRow(
+        'moderator',
+        'mod',
+        'Mia Mod',
+        1,
+        Permission.MANAGE_GUILD | EVERYONE_PERMISSIONS,
+      ),
+      memberRow('member-a', 'ada', 'Ada Stone', 0, EVERYONE_PERMISSIONS),
+      memberRow('roleless', 'rob', 'Rob Roleless', null, null),
+    ]);
+
+    const list = await service.listMembers('owner', 'guild-id');
+
+    expect(list.members.map((member) => [member.id, member.tier])).toEqual([
+      ['moderator', 'moderator'],
+      ['owner', 'administrator'],
+      ['member-a', 'member'],
+      ['roleless', 'member'],
+    ]);
+  });
+
   it('hides member management from a normal member', async () => {
     members.findOne.mockResolvedValue({
       guildId: 'guild-id',
@@ -263,14 +298,16 @@ function memberRow(
   id: string,
   username: string,
   displayName: string,
-  rank: number,
+  rank: number | null,
+  permissions: string | number | null = EVERYONE_PERMISSIONS,
 ): {
   id: string;
   username: string;
   displayName: string;
   avatarKey: null;
   joinedAt: Date;
-  rank: number;
+  rank: number | null;
+  permissions: string | number | null;
 } {
   return {
     id,
@@ -279,6 +316,7 @@ function memberRow(
     avatarKey: null,
     joinedAt: new Date('2026-01-01T00:00:00.000Z'),
     rank,
+    permissions,
   };
 }
 

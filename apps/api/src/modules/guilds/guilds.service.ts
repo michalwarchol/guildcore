@@ -18,8 +18,10 @@ import { MemberRole } from './member-role.entity';
 import {
   EVERYONE_PERMISSIONS,
   Permission,
+  type MemberTier,
   canManageMembers,
   hasPermission,
+  memberTier,
 } from './permissions';
 import { Role } from './role.entity';
 
@@ -41,6 +43,7 @@ export interface ListedGuildMember {
   displayName: string;
   avatarKey: string | null;
   joinedAt: Date;
+  tier: MemberTier;
 }
 
 export interface GuildMemberList {
@@ -56,6 +59,7 @@ interface MemberQueryRow {
   avatarKey: string | null;
   joinedAt: Date | string;
   rank: string | number | null;
+  permissions: string | number | null;
 }
 
 interface RankedMember extends ListedGuildMember {
@@ -266,7 +270,8 @@ export class GuildsService {
           "user"."display_name" AS "displayName",
           "user"."avatar_key" AS "avatarKey",
           "member"."joined_at" AS "joinedAt",
-          MAX("role"."position") AS "rank"
+          MAX("role"."position") AS "rank",
+          BIT_OR("role"."permissions") AS "permissions"
         FROM "guild_members" AS "member"
         INNER JOIN "users" AS "user" ON "user"."id" = "member"."user_id"
         LEFT JOIN "member_roles" AS "assignment"
@@ -302,6 +307,7 @@ export class GuildsService {
           row.joinedAt instanceof Date ? row.joinedAt : new Date(row.joinedAt),
         rank:
           row.rank === null || row.rank === undefined ? null : Number(row.rank),
+        tier: memberTier(Number(row.permissions ?? 0)),
       }))
       .sort(compareMembers)
       .map((member) => ({
@@ -310,6 +316,7 @@ export class GuildsService {
         displayName: member.displayName,
         avatarKey: member.avatarKey,
         joinedAt: member.joinedAt,
+        tier: member.tier,
       }));
   }
 
