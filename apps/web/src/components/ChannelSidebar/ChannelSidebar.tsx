@@ -1,13 +1,22 @@
-import { useEffect, useId, useRef, useState, type DragEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type DragEvent,
+} from 'react';
 import {
   useChannelTree,
   useDeleteChannel,
   useDeleteSection,
   useMoveChannel,
+  useRenameChannel,
   useReorderSections,
   type Channel,
   type ChannelSection,
 } from '../../api/channels';
+import { Alert } from '../Alert/Alert';
 import { Button } from '../Button/Button';
 import { CreateChannelModal } from '../CreateChannelModal/CreateChannelModal';
 import { ChannelRow } from '../ChannelRow/ChannelRow';
@@ -45,6 +54,7 @@ export function ChannelSidebar({
 }: ChannelSidebarProps): React.JSX.Element {
   const treeQuery = useChannelTree(guildId);
   const moveChannel = useMoveChannel(guildId);
+  const renameChannel = useRenameChannel(guildId);
   const deleteChannel = useDeleteChannel(guildId);
   const deleteSection = useDeleteSection(guildId);
   const reorderSections = useReorderSections(guildId);
@@ -58,6 +68,8 @@ export function ChannelSidebar({
   const [drag, setDrag] = useState<DragPayload | null>(null);
   const [dropLine, setDropLine] = useState<DropLine | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const dismissNotice = useCallback(() => setNotice(null), []);
   const menuRef = useRef<HTMLDivElement>(null);
   const removeTitleId = useId();
   const removeSectionTitleId = useId();
@@ -71,6 +83,7 @@ export function ChannelSidebar({
     setDrag(null);
     setDropLine(null);
     setActionError(null);
+    setNotice(null);
   }, [guildId]);
 
   useEffect(() => {
@@ -103,6 +116,17 @@ export function ChannelSidebar({
   function moveTo(channelId: string, sectionId: string | null): void {
     setActionError(null);
     moveChannel.mutate({ channelId, sectionId }, { onError: fail });
+  }
+
+  function rename(channelId: string, name: string): void {
+    setActionError(null);
+    renameChannel.mutate(
+      { channelId, name },
+      {
+        onSuccess: () => setNotice(`Channel renamed to ${name}`),
+        onError: fail,
+      },
+    );
   }
 
   function reorder(sectionIds: string[]): void {
@@ -244,6 +268,7 @@ export function ChannelSidebar({
                     canManage={canManage}
                     selected={selectedChannelId === channel.id}
                     onSelect={() => onSelectChannel(channel.id)}
+                    onRename={(name) => rename(channel.id, name)}
                     onRemove={() => setPendingRemove(channel)}
                     onDragStart={(event) =>
                       beginDrag(event, {
@@ -294,6 +319,7 @@ export function ChannelSidebar({
                 canManage={canManage}
                 selected={selectedChannelId === channel.id}
                 onSelect={() => onSelectChannel(channel.id)}
+                onRename={(name) => rename(channel.id, name)}
                 onRemove={() => setPendingRemove(channel)}
                 onDragStart={(event) =>
                   beginDrag(event, {
@@ -329,6 +355,9 @@ export function ChannelSidebar({
             New channel
           </Button>
         </div>
+      ) : null}
+      {notice ? (
+        <Alert message={notice} variant="info" onDismiss={dismissNotice} />
       ) : null}
       <CreateSectionDialog
         guildId={guildId}

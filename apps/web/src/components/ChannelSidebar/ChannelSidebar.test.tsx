@@ -270,6 +270,26 @@ describe('ChannelSidebar', () => {
     });
   });
 
+  it('renames a channel and announces it', async () => {
+    renderSidebar();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Actions for lobby' }),
+    );
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
+    const input = screen.getByRole('textbox', { name: 'Channel name' });
+    fireEvent.change(input, { target: { value: '  hangout  ' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(
+      await screen.findByText('Channel renamed to hangout'),
+    ).toBeInTheDocument();
+    const patch = calls.find(
+      (call) =>
+        call.method === 'PATCH' && call.url.endsWith('/channels/channel-lobby'),
+    );
+    expect(patch?.body).toBe(JSON.stringify({ name: 'hangout' }));
+  });
+
   it('removes a section and keeps the confirm copy about its channels', async () => {
     renderSidebar();
     fireEvent.click(

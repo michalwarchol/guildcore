@@ -7,7 +7,10 @@ type TextInputProps = {
   hint?: string;
   error?: string;
   ref?: React.Ref<HTMLInputElement>;
-} & Omit<InputHTMLAttributes<HTMLInputElement>, 'id' | 'aria-invalid' | 'aria-describedby'>;
+} & Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  'id' | 'aria-invalid' | 'aria-describedby'
+>;
 
 export function TextInput({
   id,

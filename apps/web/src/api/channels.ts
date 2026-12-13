@@ -74,6 +74,54 @@ export function useMoveChannel(guildId: string) {
   });
 }
 
+function renameInTree(
+  tree: ChannelTree,
+  channelId: string,
+  name: string,
+): ChannelTree {
+  const rename = (channel: Channel): Channel =>
+    channel.id === channelId ? { ...channel, name } : channel;
+  return {
+    ...tree,
+    sections: tree.sections.map((section) => ({
+      ...section,
+      channels: section.channels.map(rename),
+    })),
+    channels: tree.channels.map(rename),
+  };
+}
+
+export function useRenameChannel(guildId: string) {
+  const queryClient = useQueryClient();
+  const queryKey = channelTreeQueryKey(guildId);
+  return useMutation({
+    mutationFn: (input: { channelId: string; name: string }) =>
+      request<Channel>(`/api/v1/channels/${input.channelId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ name: input.name }),
+      }),
+    onMutate: async (input) => {
+      await queryClient.cancelQueries({ queryKey });
+      const previous = queryClient.getQueryData<ChannelTree>(queryKey);
+      if (previous) {
+        queryClient.setQueryData<ChannelTree>(
+          queryKey,
+          renameInTree(previous, input.channelId, input.name),
+        );
+      }
+      return { previous };
+    },
+    onError: (_error, _input, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(queryKey, context.previous);
+      }
+    },
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey });
+    },
+  });
+}
+
 export function useDeleteChannel(guildId: string) {
   const queryClient = useQueryClient();
   return useMutation({
