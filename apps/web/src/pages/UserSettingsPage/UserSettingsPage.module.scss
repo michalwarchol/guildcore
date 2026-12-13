@@ -117,6 +117,30 @@
   font-size: var(--font-size-14);
 }
 
+.preference {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
+}
+
+.preference > :last-child {
+  flex: none;
+  width: 220px;
+}
+
+.preferenceText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.preferenceLabel {
+  font-size: var(--font-size-14);
+  font-weight: 600;
+}
+
 .note,
 .status {
   margin: 0;

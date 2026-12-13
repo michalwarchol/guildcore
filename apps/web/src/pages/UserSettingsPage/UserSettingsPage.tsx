@@ -7,6 +7,7 @@ import { IconButton } from '../../components/IconButton/IconButton';
 import { Icons } from '../../components/Icons/Icons';
 import { routes } from '../../routes';
 import { AccountTab } from './AccountTab';
+import { AppearanceTab } from './AppearanceTab';
 import { ProfileTab } from './ProfileTab';
 import { SecurityTab } from './SecurityTab';
 import styles from './UserSettingsPage.module.scss';
@@ -23,6 +24,7 @@ const tabs = [
   { id: 'profile', label: 'Profile', icon: Icons.User },
   { id: 'security', label: 'Security', icon: Icons.Lock },
   { id: 'account', label: 'Account', icon: Icons.Settings },
+  { id: 'appearance', label: 'Appearance', icon: Icons.Palette },
 ] as const satisfies readonly SettingsTab[];
 
 type SettingsTabId = (typeof tabs)[number]['id'];
@@ -98,6 +100,7 @@ export function UserSettingsPage(): React.JSX.Element {
           {user && activeTab === 'profile' ? <ProfileTab user={user} /> : null}
           {user && activeTab === 'security' ? <SecurityTab /> : null}
           {user && activeTab === 'account' ? <AccountTab user={user} /> : null}
+          {user && activeTab === 'appearance' ? <AppearanceTab /> : null}
         </main>
       </div>
     </div>
