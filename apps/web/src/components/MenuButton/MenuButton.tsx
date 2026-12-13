@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../Icons/Icon';
 import { Icons } from '../Icons/Icons';
@@ -10,18 +17,32 @@ export type MenuOption = {
   onClick: (id: string | number) => void;
   variant?: 'default' | 'danger';
   divider?: boolean;
+  icon?: Icons;
+};
+
+export type MenuTriggerProps = {
+  ref: Ref<HTMLButtonElement>;
+  'aria-haspopup': 'menu';
+  'aria-expanded': boolean;
+  onClick: () => void;
 };
 
 export type MenuButtonProps = {
   label: string;
   options: MenuOption[];
   defaultOpen?: boolean;
+  /** Replaces the default "more" button. Spread the props onto a button. */
+  renderTrigger?: (props: MenuTriggerProps) => ReactNode;
+  /** Non-interactive content shown above the menu items. */
+  header?: ReactNode;
 };
 
 export function MenuButton({
   label,
   options,
   defaultOpen = false,
+  renderTrigger,
+  header,
 }: MenuButtonProps): React.JSX.Element {
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -84,42 +105,54 @@ export function MenuButton({
     };
   }, [open]);
 
+  const triggerProps: MenuTriggerProps = {
+    ref: buttonRef,
+    'aria-haspopup': 'menu',
+    'aria-expanded': open,
+    onClick: () => setOpen((current) => !current),
+  };
+
   return (
     <div className={styles.root} ref={rootRef}>
-      <button
-        ref={buttonRef}
-        type="button"
-        className={styles.menuButton}
-        aria-label={label}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((current) => !current)}
-      >
-        <Icon name={Icons.More} />
-      </button>
+      {renderTrigger ? (
+        renderTrigger(triggerProps)
+      ) : (
+        <button
+          {...triggerProps}
+          type="button"
+          className={styles.menuButton}
+          aria-label={label}
+        >
+          <Icon name={Icons.More} />
+        </button>
+      )}
       {open
         ? createPortal(
-            <div className={styles.menu} role="menu" ref={menuRef}>
-              {options.map((option) => (
-                <button
-                  key={option.id}
-                  type="button"
-                  className={[
-                    styles.menuItem,
-                    option.variant === 'danger' ? styles.danger : '',
-                    option.divider ? styles.divider : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' ')}
-                  role="menuitem"
-                  onClick={() => {
-                    setOpen(false);
-                    option.onClick(option.id);
-                  }}
-                >
-                  {option.label}
-                </button>
-              ))}
+            <div className={styles.menu} ref={menuRef}>
+              {header ? <div className={styles.header}>{header}</div> : null}
+              <div className={styles.items} role="menu" aria-label={label}>
+                {options.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    className={[
+                      styles.menuItem,
+                      option.variant === 'danger' ? styles.danger : '',
+                      option.divider ? styles.divider : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                    role="menuitem"
+                    onClick={() => {
+                      setOpen(false);
+                      option.onClick(option.id);
+                    }}
+                  >
+                    {option.icon ? <Icon name={option.icon} /> : null}
+                    {option.label}
+                  </button>
+                ))}
+              </div>
             </div>,
             document.body,
           )

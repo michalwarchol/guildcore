@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { Icons } from '../Icons/Icons';
 import { MenuButton, type MenuOption } from './MenuButton';
 import styles from './MenuButton.module.scss';
 
@@ -53,6 +54,55 @@ describe('MenuButton', () => {
     fireEvent.pointerDown(document.body);
 
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('renders an icon before the option label', () => {
+    render(
+      <MenuButton
+        label="Actions"
+        options={[
+          {
+            id: 'settings',
+            label: 'Settings',
+            icon: Icons.Settings,
+            onClick: vi.fn(),
+          },
+        ]}
+        defaultOpen
+      />,
+    );
+
+    expect(
+      screen.getByRole('menuitem', { name: 'Settings' }).querySelector('svg'),
+    ).toBeInTheDocument();
+  });
+
+  it('uses a custom trigger and shows a header', () => {
+    render(
+      <MenuButton
+        label="Account"
+        options={options()}
+        header={<p>Rowan Ash</p>}
+        renderTrigger={(trigger) => (
+          <button type="button" {...trigger}>
+            Open account
+          </button>
+        )}
+      />,
+    );
+
+    const trigger = screen.getByRole('button', { name: 'Open account' });
+    expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(
+      screen.queryByRole('button', { name: 'Account' }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(trigger);
+
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('menu', { name: 'Account' })).toBeInTheDocument();
+    expect(screen.getByText('Rowan Ash')).toBeInTheDocument();
   });
 
   it('closes when Escape is pressed', () => {

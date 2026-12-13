@@ -1,4 +1,4 @@
-import { type ButtonHTMLAttributes } from 'react';
+import { type ButtonHTMLAttributes, type Ref } from 'react';
 import styles from './Avatar.module.scss';
 
 type AvatarSize = 'sm' | 'md' | 'lg';
@@ -9,6 +9,7 @@ type AvatarProps = {
   size?: AvatarSize;
   online?: boolean;
   decorative?: boolean;
+  ref?: Ref<HTMLButtonElement>;
 } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'aria-label'>;
 
 function initials(name: string): string {
@@ -28,6 +29,7 @@ export function Avatar({
   decorative = false,
   className,
   type = 'button',
+  ref,
   ...props
 }: AvatarProps): React.JSX.Element {
   const classNames = [
@@ -62,7 +64,13 @@ export function Avatar({
   const label = online ? `${name}, online` : name;
 
   return (
-    <button {...props} type={type} className={classNames} aria-label={label}>
+    <button
+      {...props}
+      ref={ref}
+      type={type}
+      className={classNames}
+      aria-label={label}
+    >
       {face}
       {dot}
     </button>
