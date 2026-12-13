@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useState } from 'react';
 import { currentUserQueryKey, type UserProfile } from '../../api/auth';
+import type { AuthActivity, SessionSummary } from '../../api/sessions';
 import { UserSettingsPage } from './UserSettingsPage';
 
 const user: UserProfile = {
@@ -11,6 +12,28 @@ const user: UserProfile = {
   displayName: 'Rowan Ash',
   avatarUrl: null,
 };
+
+const storySessions: SessionSummary[] = [
+  {
+    id: 'session-current',
+    userAgent:
+      'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0',
+    ip: '203.0.113.7',
+    createdAt: '2026-12-01T10:00:00.000Z',
+    lastSeenAt: '2026-12-13T10:00:00.000Z',
+    expiresAt: '2026-12-27T10:00:00.000Z',
+    current: true,
+  },
+];
+
+const storyActivity: AuthActivity[] = [
+  {
+    id: 'event-1',
+    action: 'login_success',
+    ip: '203.0.113.7',
+    createdAt: '2026-12-01T10:00:00.000Z',
+  },
+];
 
 type PageState = 'loaded' | 'withAvatar' | 'loading' | 'error';
 
@@ -70,6 +93,12 @@ function SeededPage({ state }: { state: PageState }): React.JSX.Element {
       }
       if (state === 'loading') {
         return new Promise(() => undefined);
+      }
+      if (url.endsWith('/api/v1/auth/sessions')) {
+        return Response.json(storySessions);
+      }
+      if (url.endsWith('/api/v1/auth/activity')) {
+        return Response.json(storyActivity);
       }
       if (init?.method === 'PATCH' && init.body instanceof FormData) {
         const displayName = init.body.get('displayName');
