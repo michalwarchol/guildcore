@@ -110,6 +110,18 @@ const paths: Record<Icons, React.ReactNode> = {
       <circle cx="15.5" cy="8.5" r="1" fill="currentColor" stroke="none" />
     </>
   ),
+  [Icons.Monitor]: (
+    <>
+      <rect x="3" y="4" width="18" height="12" rx="2" />
+      <path d="M8 20h8M12 16v4" />
+    </>
+  ),
+  [Icons.Smartphone]: (
+    <>
+      <rect x="7" y="3" width="10" height="18" rx="2" />
+      <path d="M11 18h2" />
+    </>
+  ),
   [Icons.Trash]: (
     <>
       <path d="M4 7h16M10 11v6M14 11v6" />

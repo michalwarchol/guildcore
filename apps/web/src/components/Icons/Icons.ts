@@ -23,4 +23,6 @@ export enum Icons {
   Shield = 'shield',
   Palette = 'palette',
   Trash = 'trash',
+  Monitor = 'monitor',
+  Smartphone = 'smartphone',
 }
