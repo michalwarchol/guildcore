@@ -3,6 +3,8 @@ const FIELD_NAMES = [
   'email',
   'username',
   'password',
+  'currentPassword',
+  'newPassword',
   'name',
   'description',
   'emoji',

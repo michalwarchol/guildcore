@@ -72,6 +72,21 @@ export function useRegister() {
   });
 }
 
+export interface ChangePasswordInput {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export function useChangePassword() {
+  return useMutation({
+    mutationFn: (input: ChangePasswordInput) =>
+      request<void>('/api/v1/auth/password', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+  });
+}
+
 export function useLogout() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
