@@ -2,13 +2,15 @@ import { useEffect, useId, useState } from 'react';
 import { useChannelTree, type ChannelTree } from '../../api/channels';
 import { dropEnded } from '../../api/event-cache';
 import {
-  canRemoveEvent,
+  canManageEvent,
   useGuildEvents,
   useRemoveEvent,
   type GuildEvent,
 } from '../../api/events';
 import { useGuildMembers } from '../../api/guilds';
 import { useNow } from '../../events/use-now';
+import { EventModal } from '../EventModal/EventModal';
+import { eventMenuOptions } from '../EventRow/event-menu';
 import { EventRow } from '../EventRow/EventRow';
 import { RemoveEventDialog } from '../RemoveEventDialog/RemoveEventDialog';
 import styles from './EventSection.module.scss';
@@ -29,6 +31,7 @@ export function EventSection({
   const membersQuery = useGuildMembers(guildId);
   const removeEvent = useRemoveEvent();
   const now = useNow();
+  const [updating, setUpdating] = useState<GuildEvent | null>(null);
   const [pending, setPending] = useState<GuildEvent | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const canManageEvents = membersQuery.data?.canManageMembers ?? false;
@@ -36,6 +39,7 @@ export function EventSection({
   const events = eventsQuery.data ? dropEnded(eventsQuery.data, now) : null;
 
   useEffect(() => {
+    setUpdating(null);
     setPending(null);
     setRemoveError(null);
   }, [guildId]);
@@ -68,22 +72,22 @@ export function EventSection({
                 currentUserId={currentUserId}
                 now={now}
                 options={
-                  canRemoveEvent(
+                  canManageEvent(
                     event.creator.id,
                     currentUserId,
                     canManageEvents,
                   )
-                    ? [
+                    ? eventMenuOptions(
+                        event,
                         {
-                          id: 'remove',
-                          label: 'Remove event',
-                          variant: 'danger',
-                          onClick: () => {
+                          onUpdate: () => setUpdating(event),
+                          onRemove: () => {
                             setRemoveError(null);
                             setPending(event);
                           },
                         },
-                      ]
+                        now,
+                      )
                     : undefined
                 }
               />
@@ -91,6 +95,14 @@ export function EventSection({
           ))}
         </ul>
       )}
+      {updating ? (
+        <EventModal
+          channelId={updating.channelId}
+          event={updating}
+          open
+          onClose={() => setUpdating(null)}
+        />
+      ) : null}
       <RemoveEventDialog
         open={pending !== null}
         eventName={pending?.name ?? ''}

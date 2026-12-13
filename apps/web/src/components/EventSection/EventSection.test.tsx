@@ -38,6 +38,15 @@ function renderSection({
           ? new Response(null, { status: 204 })
           : Response.json({ message: 'nope' }, { status: removeStatus });
       }
+      if (method === 'PATCH') {
+        const changes = JSON.parse(
+          typeof init?.body === 'string' ? init.body : '{}',
+        ) as Partial<GuildEvent>;
+        return Response.json({
+          event: { ...events?.[0], ...changes },
+          message: null,
+        });
+      }
       if (url.endsWith('/events')) {
         return events
           ? Response.json(events)
@@ -94,7 +103,7 @@ describe('EventSection', () => {
     ).toBeInTheDocument();
   });
 
-  it('only offers removal to the creator or a manager', async () => {
+  it('only offers actions to the creator or a manager', async () => {
     renderSection({
       events: [
         guildEvent('mine', {
@@ -114,6 +123,53 @@ describe('EventSection', () => {
     ).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Actions for Their event' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('updates an event from its row', async () => {
+    renderSection({
+      events: [guildEvent('theirs', { name: 'Their event' })],
+      canManage: true,
+    });
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Actions for Their event' }),
+    );
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Update event' }));
+    expect(screen.getByRole('dialog', { name: 'Update event' })).toBeVisible();
+    const name = screen.getByLabelText('Event name');
+    expect(name).toHaveValue('Their event');
+    fireEvent.change(name, { target: { value: 'Boss night' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText('Boss night')).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringContaining('/api/v1/events/theirs'),
+      expect.objectContaining({
+        method: 'PATCH',
+        body: JSON.stringify({ name: 'Boss night' }),
+      }),
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('cannot update an event that is live', async () => {
+    renderSection({
+      events: [
+        guildEvent('live', {
+          name: 'Live event',
+          startsAt: new Date(Date.now() - 60_000).toISOString(),
+        }),
+      ],
+      canManage: true,
+    });
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Actions for Live event' }),
+    );
+    expect(
+      screen.getByRole('menuitem', { name: 'Remove event' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('menuitem', { name: 'Update event' }),
     ).not.toBeInTheDocument();
   });
 

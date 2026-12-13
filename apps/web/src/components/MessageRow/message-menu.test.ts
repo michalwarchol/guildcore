@@ -91,34 +91,63 @@ describe('messageMenuOptions', () => {
       maxSlots: 5,
     };
     const eventMessage = message({ parts: [event] });
+    const before = new Date('2026-12-12T19:59:00.000Z');
+    const started = new Date('2026-12-12T20:00:00.000Z');
 
-    it('lets the creator remove the event, and nothing else', () => {
+    it('lets the creator update or remove the event, and nothing else', () => {
+      const onUpdateEvent = vi.fn();
       const onRemoveEvent = vi.fn();
-      const options = messageMenuOptions(eventMessage, 'user-1', {
-        ...handlers,
-        onRemoveEvent,
-      });
-      expect(options?.map((option) => option.label)).toEqual(['Remove event']);
-      options?.[0]?.onClick('remove-event');
+      const options = messageMenuOptions(
+        eventMessage,
+        'user-1',
+        { ...handlers, onUpdateEvent, onRemoveEvent },
+        before,
+      );
+      expect(options?.map((option) => option.label)).toEqual([
+        'Update event',
+        'Remove event',
+      ]);
+      options?.[0]?.onClick('update-event');
+      expect(onUpdateEvent).toHaveBeenCalledWith(eventMessage, event);
+      options?.[1]?.onClick('remove-event');
       expect(onRemoveEvent).toHaveBeenCalledWith(eventMessage, event);
     });
 
-    it('lets a manager remove anyone’s event', () => {
+    it('lets a manager update and remove anyone’s event', () => {
       expect(
-        messageMenuOptions(eventMessage, 'user-2', {
-          ...handlers,
-          onRemoveEvent: vi.fn(),
-          canManageEvents: true,
-        })?.map((option) => option.id),
+        messageMenuOptions(
+          eventMessage,
+          'user-2',
+          {
+            ...handlers,
+            onUpdateEvent: vi.fn(),
+            onRemoveEvent: vi.fn(),
+            canManageEvents: true,
+          },
+          before,
+        )?.map((option) => option.id),
+      ).toEqual(['update-event', 'remove-event']);
+    });
+
+    it('only offers removal once the event has started', () => {
+      expect(
+        messageMenuOptions(
+          eventMessage,
+          'user-1',
+          { ...handlers, onUpdateEvent: vi.fn(), onRemoveEvent: vi.fn() },
+          started,
+        )?.map((option) => option.id),
       ).toEqual(['remove-event']);
     });
 
     it('offers nothing to other members', () => {
       expect(
-        messageMenuOptions(eventMessage, 'user-2', {
-          ...handlers,
-          onRemoveEvent: vi.fn(),
-        }),
+        messageMenuOptions(
+          eventMessage,
+          'user-2',
+          { ...handlers, onUpdateEvent: vi.fn(), onRemoveEvent: vi.fn() },
+          before,
+        ),
       ).toBeUndefined();
     });
   });

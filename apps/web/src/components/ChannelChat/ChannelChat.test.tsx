@@ -550,6 +550,17 @@ describe('ChannelChat', () => {
               { status: 201 },
             );
           }
+          if (method === 'PATCH' && url.endsWith('/events/event-1')) {
+            const changes = JSON.parse(readBody(init)) as Partial<EventPart>;
+            return Response.json({
+              event: { ...liveEvent([me]), ...changes },
+              message: {
+                ...eventMessage(),
+                parts: [{ ...part, ...changes }],
+                editedAt: '2026-12-12T10:00:00.000Z',
+              },
+            });
+          }
           if (url.endsWith('/participants/me') && method === 'PUT') {
             return Response.json(liveEvent([host, me]));
           }
@@ -588,6 +599,43 @@ describe('ChannelChat', () => {
       expect(
         within(card).getByRole('checkbox', { name: 'Going' }),
       ).toBeChecked();
+    });
+
+    it('updates the event from the message menu', async () => {
+      stubEvents([eventMessage()]);
+      renderChat();
+      const card = await screen.findByRole('region', { name: 'Raid night' });
+      await waitFor(() =>
+        expect(
+          within(card).getByRole('checkbox', { name: 'Going' }),
+        ).toBeEnabled(),
+      );
+
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: 'Actions for message from Rowan Ash',
+        }),
+      );
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Update event' }));
+      const dialog = screen.getByRole('dialog', { name: 'Update event' });
+      const name = within(dialog).getByLabelText('Event name');
+      expect(name).toHaveValue('Raid night');
+      fireEvent.change(name, { target: { value: 'Boss night' } });
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: 'Save changes' }),
+      );
+
+      const updated = await screen.findByRole('region', { name: 'Boss night' });
+      expect(within(updated).getByText('1 / 5')).toBeInTheDocument();
+      expect(screen.getByText('edited')).toBeInTheDocument();
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
+
+      // The same modal goes back to creating afterwards.
+      fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
+      const create = screen.getByRole('dialog', { name: 'New event' });
+      expect(within(create).getByLabelText('Event name')).toHaveValue('');
     });
 
     it('joins from the card and removes the event from the message menu', async () => {

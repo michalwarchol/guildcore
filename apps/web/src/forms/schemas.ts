@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import {
   combineLocalDateTime,
-  DURATION_PRESETS,
   EVENT_DESCRIPTION_LIMIT,
+  EVENT_MAX_DURATION,
   EVENT_MAX_SLOTS,
+  EVENT_MIN_DURATION,
   EVENT_MIN_SLOTS,
   EVENT_NAME_LIMIT,
   isTimeValue,
@@ -94,7 +95,7 @@ export const createChannelSchema = z.object({
 
 const slotsMessage = `Enter a whole number from ${EVENT_MIN_SLOTS} to ${EVENT_MAX_SLOTS}.`;
 
-export const createEventSchema = z
+export const eventSchema = z
   .object({
     name: z
       .string()
@@ -108,12 +109,14 @@ export const createEventSchema = z
       .string()
       .refine((value) => parseDateValue(value) !== null, 'Choose a date.'),
     time: z.string().refine(isTimeValue, 'Enter a time like 20:30.'),
-    durationMinutes: z
-      .string()
-      .refine(
-        (value) => DURATION_PRESETS.some((preset) => String(preset) === value),
-        'Choose a duration.',
-      ),
+    durationMinutes: z.string().refine((value) => {
+      const minutes = Number(value);
+      return (
+        Number.isInteger(minutes) &&
+        minutes >= EVENT_MIN_DURATION &&
+        minutes <= EVENT_MAX_DURATION
+      );
+    }, 'Choose a duration.'),
     description: z
       .string()
       .trim()
@@ -143,5 +146,4 @@ export type RegisterValues = z.infer<typeof registerSchema>;
 export type CreateGuildValues = z.infer<typeof createGuildSchema>;
 export type CreateSectionValues = z.infer<typeof createSectionSchema>;
 export type CreateChannelValues = z.infer<typeof createChannelSchema>;
-export type CreateEventInputValues = z.input<typeof createEventSchema>;
-export type CreateEventValues = z.infer<typeof createEventSchema>;
+export type EventValues = z.infer<typeof eventSchema>;

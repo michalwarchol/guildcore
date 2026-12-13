@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { GuildEvent } from '../../api/events';
+import { eventMenuOptions } from './event-menu';
 import { EventRow } from './EventRow';
 
 const start = new Date(Date.now() + 26 * 60 * 60 * 1000);
@@ -61,13 +62,9 @@ export const Live: Story = {
 
 export const WithActions: Story = {
   args: {
-    options: [
-      {
-        id: 'remove',
-        label: 'Remove event',
-        variant: 'danger',
-        onClick: () => undefined,
-      },
-    ],
+    options: eventMenuOptions(event, {
+      onUpdate: () => undefined,
+      onRemove: () => undefined,
+    }),
   },
 };

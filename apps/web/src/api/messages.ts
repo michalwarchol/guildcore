@@ -82,7 +82,7 @@ export interface AttachmentPart {
   size: number;
 }
 
-/** Snapshot of an event when it was posted; live data comes from api/events. */
+/** Snapshot of an event's details; live data comes from api/events. */
 export interface EventPart {
   type: 'event';
   eventId: string;

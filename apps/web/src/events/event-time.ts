@@ -5,6 +5,8 @@ export const DURATION_PRESETS = [
   15, 30, 45, 60, 90, 120, 180, 240, 360, 480, 720, 1440,
 ] as const;
 
+export const EVENT_MIN_DURATION = 15;
+export const EVENT_MAX_DURATION = 1440;
 export const EVENT_NAME_LIMIT = 100;
 export const EVENT_DESCRIPTION_LIMIT = 1000;
 export const EVENT_MIN_SLOTS = 1;

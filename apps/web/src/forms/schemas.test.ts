@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createEventSchema } from './schemas';
+import { eventSchema } from './schemas';
 
 const valid = {
   name: '  Raid night ',
@@ -11,7 +11,7 @@ const valid = {
 };
 
 function errorsFor(values: Record<string, string>): Record<string, string> {
-  const result = createEventSchema.safeParse(values);
+  const result = eventSchema.safeParse(values);
   if (result.success) {
     return {};
   }
@@ -20,7 +20,7 @@ function errorsFor(values: Record<string, string>): Record<string, string> {
   );
 }
 
-describe('createEventSchema', () => {
+describe('eventSchema', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 11, 11, 12, 0));
@@ -31,7 +31,7 @@ describe('createEventSchema', () => {
   });
 
   it('accepts a complete event and trims the name', () => {
-    const result = createEventSchema.parse(valid);
+    const result = eventSchema.parse(valid);
     expect(result.name).toBe('Raid night');
   });
 
@@ -55,6 +55,15 @@ describe('createEventSchema', () => {
     });
     expect(errorsFor({ ...valid, maxSlots: '101' })).toHaveProperty('maxSlots');
     expect(errorsFor({ ...valid, maxSlots: '2.5' })).toHaveProperty('maxSlots');
+  });
+
+  it('accepts any whole duration from 15 minutes to a day', () => {
+    expect(errorsFor({ ...valid, durationMinutes: '75' })).toEqual({});
+    for (const durationMinutes of ['', '14', '1441', '20.5']) {
+      expect(errorsFor({ ...valid, durationMinutes })).toEqual({
+        durationMinutes: 'Choose a duration.',
+      });
+    }
   });
 
   it('rejects a start that is not in the future', () => {

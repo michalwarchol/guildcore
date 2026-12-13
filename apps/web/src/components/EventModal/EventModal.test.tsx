@@ -2,8 +2,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eventQueryKey } from '../../api/event-cache';
+import type { EventDetails } from '../../api/events';
 import { messagesQueryKey } from '../../api/messages';
-import { CreateEventModal } from './CreateEventModal';
+import { EventModal } from './EventModal';
 
 const channelId = 'channel-1';
 
@@ -44,7 +45,10 @@ function created(body: Record<string, unknown>) {
   };
 }
 
-function renderModal(respond: (body: Record<string, unknown>) => Response): {
+function renderModal(
+  respond: (body: Record<string, unknown>) => Response,
+  event?: EventDetails,
+): {
   onClose: ReturnType<typeof vi.fn>;
   queryClient: QueryClient;
 } {
@@ -61,9 +65,10 @@ function renderModal(respond: (body: Record<string, unknown>) => Response): {
   const onClose = vi.fn();
   render(
     <QueryClientProvider client={queryClient}>
-      <CreateEventModal
+      <EventModal
         channelId={channelId}
         channelName="raids"
+        event={event}
         open
         onClose={onClose}
       />
@@ -78,7 +83,7 @@ function fillName(name: string): void {
   });
 }
 
-describe('CreateEventModal', () => {
+describe('EventModal creating an event', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 11, 11, 12, 10));
@@ -189,5 +194,111 @@ describe('CreateEventModal', () => {
     expect(
       await screen.findByText('maxSlots must not be greater than 100'),
     ).toBeInTheDocument();
+  });
+});
+
+describe('EventModal updating an event', () => {
+  const event: EventDetails = {
+    id: 'event-1',
+    channelId,
+    name: 'Raid night',
+    description: 'Bring potions',
+    startsAt: new Date(2026, 11, 12, 20, 15, 30).toISOString(),
+    durationMinutes: 75,
+    maxSlots: 8,
+  };
+
+  function updated(changes: Record<string, unknown>): Response {
+    return Response.json({
+      event: { ...created({ ...event, ...changes }).event },
+      message: null,
+    });
+  }
+
+  function save(): void {
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 11, 12, 10));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('starts from the event and warns that sign-ups are reset', () => {
+    renderModal(updated, event);
+    expect(
+      screen.getByRole('dialog', { name: 'Update event' }),
+    ).toHaveAccessibleDescription(
+      'Saving changes removes everyone except the host. They will need to sign up again.',
+    );
+    expect(screen.getByLabelText('Event name')).toHaveValue('Raid night');
+    expect(screen.getByLabelText(/Description/)).toHaveValue('Bring potions');
+    expect(screen.getByLabelText(/Max slots/)).toHaveValue(8);
+    expect(screen.getByRole('combobox', { name: 'Time' })).toHaveValue('20:15');
+    expect(
+      screen.getByRole('button', { name: /^Date .*12.*2026/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Duration: 1 h 15 min' }),
+    ).toBeInTheDocument();
+  });
+
+  it('sends only what was edited', async () => {
+    const { onClose, queryClient } = renderModal(updated, event);
+    fillName('Boss night');
+    fireEvent.change(screen.getByLabelText(/Max slots/), {
+      target: { value: '4' },
+    });
+    save();
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    const [url, init] = vi.mocked(fetch).mock.calls[0];
+    expect(url).toEqual(expect.stringContaining('/api/v1/events/event-1'));
+    expect(init?.method).toBe('PATCH');
+    expect(readBody(init)).toEqual({ name: 'Boss night', maxSlots: 4 });
+    expect(queryClient.getQueryData(eventQueryKey('event-1'))).toMatchObject({
+      name: 'Boss night',
+      maxSlots: 4,
+    });
+  });
+
+  it('sends the new start when the time changes', async () => {
+    const { onClose } = renderModal(updated, event);
+    const time = screen.getByRole('combobox', { name: 'Time' });
+    fireEvent.change(time, { target: { value: '21:00' } });
+    fireEvent.blur(time);
+    save();
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(readBody(vi.mocked(fetch).mock.calls[0][1])).toEqual({
+      startsAt: new Date(2026, 11, 12, 21, 0).toISOString(),
+    });
+  });
+
+  it('closes without a request when nothing changed', async () => {
+    const { onClose } = renderModal(updated, event);
+    save();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [403, 'You cannot update this event.'],
+    [404, 'This event no longer exists.'],
+    [409, 'This event has already started.'],
+  ])('explains a %i and stays open', async (status, text) => {
+    const { onClose } = renderModal(
+      () => Response.json({ message: 'nope' }, { status }),
+      event,
+    );
+    fillName('Boss night');
+    save();
+    expect(await screen.findByRole('alert')).toHaveTextContent(text);
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

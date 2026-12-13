@@ -1,13 +1,16 @@
 import type { EventPart, Message } from '../../api/messages';
+import { eventMenuOptions } from '../EventRow/event-menu';
 import type { MenuOption } from '../MenuButton/MenuButton';
 
 export type MessageMenuHandlers = {
   onEdit: (message: Message) => void;
   onCopy: (message: Message) => void;
   onRemove: (message: Message) => void;
+  /** Opens the form that updates the event a message announces. */
+  onUpdateEvent?: (message: Message, event: EventPart) => void;
   /** Removes the event a message announces, and with it the message. */
   onRemoveEvent?: (message: Message, event: EventPart) => void;
-  /** Administrator or Manage Guild: may remove anyone's event. */
+  /** Administrator or Manage Guild: may update and remove anyone's event. */
   canManageEvents?: boolean;
 };
 
@@ -35,6 +38,7 @@ export function messageMenuOptions(
   message: Message,
   currentUserId: string,
   handlers: MessageMenuHandlers,
+  now: Date = new Date(),
 ): MenuOption[] | undefined {
   if (message.deletedAt !== null || message.pending) {
     return undefined;
@@ -42,19 +46,18 @@ export function messageMenuOptions(
   const event = messageEvent(message);
   if (event) {
     // An event message has no text to copy or edit; it goes with its event.
-    const mayRemove =
-      handlers.canManageEvents === true || message.author.id === currentUserId;
-    const onRemoveEvent = handlers.onRemoveEvent;
-    return mayRemove && onRemoveEvent
-      ? [
-          {
-            id: 'remove-event',
-            label: 'Remove event',
-            variant: 'danger',
-            onClick: () => onRemoveEvent(message, event),
-          },
-        ]
-      : undefined;
+    if (!handlers.canManageEvents && message.author.id !== currentUserId) {
+      return undefined;
+    }
+    const { onUpdateEvent, onRemoveEvent } = handlers;
+    return eventMenuOptions(
+      event,
+      {
+        onUpdate: onUpdateEvent && (() => onUpdateEvent(message, event)),
+        onRemove: onRemoveEvent && (() => onRemoveEvent(message, event)),
+      },
+      now,
+    );
   }
   const copy: MenuOption = {
     id: 'copy',

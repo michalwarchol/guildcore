@@ -1,7 +1,13 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useCurrentUser } from '../../api/auth';
 import { ApiError } from '../../api/errors';
-import { useRemoveEvent } from '../../api/events';
+import { eventQueryKey } from '../../api/event-cache';
+import {
+  useRemoveEvent,
+  type EventDetails,
+  type GuildEvent,
+} from '../../api/events';
 import { useGuildMembers } from '../../api/guilds';
 import {
   chronologicalMessages,
@@ -18,7 +24,7 @@ import { useChannelTyping } from '../../realtime/use-channel-typing';
 import { useTypingEmitter } from '../../realtime/use-typing-emitter';
 import { Alert, type AlertVariant } from '../Alert/Alert';
 import { Button } from '../Button/Button';
-import { CreateEventModal } from '../CreateEventModal/CreateEventModal';
+import { EventModal } from '../EventModal/EventModal';
 import { Dialog } from '../Dialog/Dialog';
 import { LiveEventCard } from '../EventCard/LiveEventCard';
 import { MessageComposer } from '../MessageComposer/MessageComposer';
@@ -47,6 +53,7 @@ type Editing = {
 };
 
 export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
+  const queryClient = useQueryClient();
   const currentUser = useCurrentUser();
   const messagesQuery = useMessages(channel.id);
   const sendMessage = useSendMessage(channel.id);
@@ -68,6 +75,7 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
   const [pendingRemove, setPendingRemove] = useState<Message | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const [creatingEvent, setCreatingEvent] = useState(false);
+  const [updatingEvent, setUpdatingEvent] = useState<EventDetails | null>(null);
   const [pendingEventRemoval, setPendingEventRemoval] =
     useState<PendingEventRemoval | null>(null);
   const [removeEventError, setRemoveEventError] = useState<string | null>(null);
@@ -84,9 +92,24 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
     setPendingRemove(null);
     setRemoveError(null);
     setCreatingEvent(false);
+    setUpdatingEvent(null);
     setPendingEventRemoval(null);
     setRemoveEventError(null);
   }, [channel.id]);
+
+  function beginEventUpdate(part: EventPart): void {
+    const live = queryClient.getQueryData<GuildEvent>(
+      eventQueryKey(part.eventId),
+    );
+    setUpdatingEvent(
+      live ?? { ...part, id: part.eventId, channelId: channel.id },
+    );
+  }
+
+  function closeEventModal(): void {
+    setCreatingEvent(false);
+    setUpdatingEvent(null);
+  }
 
   function closeEventRemoval(): void {
     setPendingEventRemoval(null);
@@ -241,6 +264,7 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
                       setRemoveError(null);
                       setPendingRemove(message);
                     },
+                    onUpdateEvent: (_message, event) => beginEventUpdate(event),
                     onRemoveEvent: (message, event) => {
                       setRemoveEventError(null);
                       setPendingEventRemoval({ message, event });
@@ -281,11 +305,12 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
         onCreateEvent={() => setCreatingEvent(true)}
         onSend={send}
       />
-      <CreateEventModal
+      <EventModal
         channelId={channel.id}
         channelName={channel.name}
-        open={creatingEvent}
-        onClose={() => setCreatingEvent(false)}
+        event={updatingEvent}
+        open={creatingEvent || updatingEvent !== null}
+        onClose={closeEventModal}
       />
       <RemoveEventDialog
         open={pendingEventRemoval !== null}

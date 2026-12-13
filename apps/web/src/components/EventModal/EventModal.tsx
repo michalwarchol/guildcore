@@ -2,7 +2,12 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useId, useRef } from 'react';
 import { Controller, useForm, type FieldErrors } from 'react-hook-form';
 import { ApiError, FORM_MESSAGES } from '../../api/errors';
-import { useCreateEvent, type CreatedEvent } from '../../api/events';
+import {
+  useCreateEvent,
+  useUpdateEvent,
+  type EventChanges,
+  type EventDetails,
+} from '../../api/events';
 import {
   combineLocalDateTime,
   DURATION_PRESETS,
@@ -15,7 +20,7 @@ import {
   toTimeValue,
 } from '../../events/event-time';
 import { applyApiError } from '../../forms/apply-api-error';
-import { createEventSchema, type CreateEventValues } from '../../forms/schemas';
+import { eventSchema, type EventValues } from '../../forms/schemas';
 import { Button } from '../Button/Button';
 import { DatePicker } from '../DatePicker/DatePicker';
 import { Dialog } from '../Dialog/Dialog';
@@ -24,7 +29,7 @@ import { Select, type SelectOption } from '../Select/Select';
 import { Textarea } from '../Textarea/Textarea';
 import { TextInput } from '../TextInput/TextInput';
 import { TimePicker } from '../TimePicker/TimePicker';
-import styles from './CreateEventModal.module.scss';
+import styles from './EventModal.module.scss';
 
 const fieldOrder = [
   'name',
@@ -47,21 +52,23 @@ const durationOptions: SelectOption[] = DURATION_PRESETS.map((minutes) => ({
   label: formatDuration(minutes),
 }));
 
-export type CreateEventModalProps = {
+export type EventModalProps = {
   channelId: string;
-  channelName: string;
+  channelName?: string;
+  /** The event to update; without it the form creates a new one. */
+  event?: EventDetails | null;
   open: boolean;
   onClose: () => void;
-  onCreated?: (created: CreatedEvent) => void;
 };
 
-export function CreateEventModal({
+/** Creates an event in a channel, or updates an existing one. */
+export function EventModal({
   channelId,
   channelName,
+  event = null,
   open,
   onClose,
-  onCreated,
-}: CreateEventModalProps): React.JSX.Element {
+}: EventModalProps): React.JSX.Element {
   const titleId = useId();
   const descriptionId = useId();
   const nameId = useId();
@@ -74,6 +81,7 @@ export function CreateEventModal({
   // Reused on retry, so a request that reached the server is not posted twice.
   const clientMessageId = useRef<string | null>(null);
   const createEvent = useCreateEvent(channelId);
+  const updateEvent = useUpdateEvent();
   const {
     register,
     control,
@@ -81,46 +89,66 @@ export function CreateEventModal({
     reset,
     setError,
     setFocus,
-    formState: { errors },
-  } = useForm<CreateEventValues>({
-    resolver: zodResolver(createEventSchema),
-    defaultValues: defaultValues(new Date()),
+    formState: { errors, dirtyFields },
+  } = useForm<EventValues>({
+    resolver: zodResolver(eventSchema),
+    defaultValues: newEventValues(new Date()),
   });
 
   openRef.current = open;
 
   useEffect(() => {
     if (open) {
-      reset(defaultValues(new Date()));
+      reset(event ? eventValues(event) : newEventValues(new Date()));
       clientMessageId.current = null;
     }
-  }, [open, reset]);
+  }, [open, event, reset]);
 
-  const onInvalid = (formErrors: FieldErrors<CreateEventValues>): void => {
+  const onInvalid = (formErrors: FieldErrors<EventValues>): void => {
     const first = fieldOrder.find((name) => formErrors[name]);
     if (first) {
       setFocus(first);
     }
   };
 
-  const onSubmit = async (values: CreateEventValues): Promise<void> => {
+  const onSubmit = async (values: EventValues): Promise<void> => {
     const start = combineLocalDateTime(values.date, values.time);
     if (!start) {
       setError('time', { message: 'Enter a time like 20:30.' });
       return;
     }
-    clientMessageId.current ??= crypto.randomUUID();
+    const details = {
+      name: values.name,
+      description: values.description,
+      startsAt: start.toISOString(),
+      durationMinutes: Number(values.durationMinutes),
+      maxSlots: Number(values.maxSlots),
+    };
     try {
-      const created = await createEvent.mutateAsync({
-        clientMessageId: clientMessageId.current,
-        name: values.name,
-        description: values.description,
-        startsAt: start.toISOString(),
-        durationMinutes: Number(values.durationMinutes),
-        maxSlots: Number(values.maxSlots),
-      });
-      clientMessageId.current = null;
-      onCreated?.(created);
+      if (event) {
+        // Only what was edited, so saving never undoes someone else's change.
+        const changes: EventChanges = {
+          ...(dirtyFields.name && { name: details.name }),
+          ...(dirtyFields.description && { description: details.description }),
+          ...((dirtyFields.date || dirtyFields.time) && {
+            startsAt: details.startsAt,
+          }),
+          ...(dirtyFields.durationMinutes && {
+            durationMinutes: details.durationMinutes,
+          }),
+          ...(dirtyFields.maxSlots && { maxSlots: details.maxSlots }),
+        };
+        if (Object.keys(changes).length > 0) {
+          await updateEvent.mutateAsync({ eventId: event.id, changes });
+        }
+      } else {
+        clientMessageId.current ??= crypto.randomUUID();
+        await createEvent.mutateAsync({
+          clientMessageId: clientMessageId.current,
+          ...details,
+        });
+        clientMessageId.current = null;
+      }
       onClose();
     } catch (error) {
       if (!openRef.current) {
@@ -137,14 +165,18 @@ export function CreateEventModal({
           }
           return;
         }
-        setError('root', { message: failureMessage(error.status) });
+        setError('root', {
+          message: event
+            ? updateFailureMessage(error.status)
+            : createFailureMessage(error.status),
+        });
         return;
       }
       setError('root', { message: FORM_MESSAGES.unreachable });
     }
   };
 
-  const pending = createEvent.isPending;
+  const pending = createEvent.isPending || updateEvent.isPending;
 
   return (
     <Dialog
@@ -154,19 +186,21 @@ export function CreateEventModal({
           onClose();
         }
       }}
-      title="New event"
+      title={event ? 'Update event' : 'New event'}
       titleId={titleId}
       describedBy={descriptionId}
     >
       <p className={styles.intro} id={descriptionId}>
-        Posted in #{channelName}. You join it automatically.
+        {event
+          ? 'Saving changes removes everyone except the host. They will need to sign up again.'
+          : `Posted in #${channelName}. You join it automatically.`}
       </p>
       <form
         className={styles.form}
         aria-labelledby={titleId}
         noValidate
-        onSubmit={(event) => {
-          void handleSubmit(onSubmit, onInvalid)(event);
+        onSubmit={(submitted) => {
+          void handleSubmit(onSubmit, onInvalid)(submitted);
         }}
       >
         {errors.root?.message ? (
@@ -228,7 +262,7 @@ export function CreateEventModal({
                   id={durationId}
                   ref={field.ref}
                   label="Duration"
-                  options={durationOptions}
+                  options={durationOptionsFor(event?.durationMinutes)}
                   value={field.value}
                   onChange={field.onChange}
                   disabled={pending}
@@ -245,7 +279,7 @@ export function CreateEventModal({
             min={EVENT_MIN_SLOTS}
             max={EVENT_MAX_SLOTS}
             step={1}
-            hint="Including you"
+            hint={event ? 'Including the host' : 'Including you'}
             error={errors.maxSlots?.message}
             disabled={pending}
             {...register('maxSlots')}
@@ -271,7 +305,7 @@ export function CreateEventModal({
             Cancel
           </Button>
           <Button type="submit" disabled={pending} aria-busy={pending}>
-            Create event
+            {event ? 'Save changes' : 'Create event'}
           </Button>
         </div>
       </form>
@@ -279,7 +313,33 @@ export function CreateEventModal({
   );
 }
 
-function defaultValues(now: Date): CreateEventValues {
+/** The presets, plus the event's own duration when it is not one of them. */
+function durationOptionsFor(minutes: number | undefined): SelectOption[] {
+  if (
+    minutes === undefined ||
+    DURATION_PRESETS.some((preset) => preset === minutes)
+  ) {
+    return durationOptions;
+  }
+  return [
+    ...durationOptions,
+    { value: String(minutes), label: formatDuration(minutes) },
+  ].sort((a, b) => Number(a.value) - Number(b.value));
+}
+
+function eventValues(event: EventDetails): EventValues {
+  const start = new Date(event.startsAt);
+  return {
+    name: event.name,
+    date: toDateValue(start),
+    time: toTimeValue(start),
+    durationMinutes: String(event.durationMinutes),
+    description: event.description,
+    maxSlots: String(event.maxSlots),
+  };
+}
+
+function newEventValues(now: Date): EventValues {
   const start = nextWholeHour(now);
   return {
     name: '',
@@ -291,7 +351,23 @@ function defaultValues(now: Date): CreateEventValues {
   };
 }
 
-function failureMessage(status: number): string {
+function updateFailureMessage(status: number): string {
+  if (status === 403) {
+    return 'You cannot update this event.';
+  }
+  if (status === 404) {
+    return 'This event no longer exists.';
+  }
+  if (status === 409) {
+    return 'This event has already started.';
+  }
+  if (status === 429) {
+    return 'Too many changes. Wait a moment and try again.';
+  }
+  return 'Event could not be updated.';
+}
+
+function createFailureMessage(status: number): string {
   if (status === 403) {
     return 'You cannot create events in this channel.';
   }

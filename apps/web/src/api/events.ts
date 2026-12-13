@@ -8,6 +8,7 @@ import {
 } from './event-cache';
 import {
   markDeleted,
+  replaceMessage,
   upsertIncoming,
   type MessageHistory,
 } from './message-cache';
@@ -38,9 +39,29 @@ export interface CreateEventInput {
   maxSlots: number;
 }
 
+/** What a member can change; also what the update form starts from. */
+export type EventDetails = Pick<
+  GuildEvent,
+  | 'id'
+  | 'channelId'
+  | 'name'
+  | 'description'
+  | 'startsAt'
+  | 'durationMinutes'
+  | 'maxSlots'
+>;
+
+export type EventChanges = Partial<Omit<EventDetails, 'id' | 'channelId'>>;
+
 export interface CreatedEvent {
   event: GuildEvent;
   message: Message;
+}
+
+export interface UpdatedEvent {
+  event: GuildEvent;
+  /** Null when nothing changed. */
+  message: Message | null;
 }
 
 /** The fields a client needs to remove an event and its message. */
@@ -58,8 +79,8 @@ export function isParticipant(
   );
 }
 
-/** Creators remove their own events; Administrator or Manage Guild remove any. */
-export function canRemoveEvent(
+/** Creators update and remove their own events; Administrator or Manage Guild any. */
+export function canManageEvent(
   creatorId: string,
   userId: string | undefined,
   canManageEvents: boolean,
@@ -109,6 +130,32 @@ export function useCreateEvent(channelId: string) {
         messagesQueryKey(channelId),
         (current) => upsertIncoming(current, message),
       );
+      applyEvent(queryClient, event);
+    },
+  });
+}
+
+export function useUpdateEvent() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      eventId,
+      changes,
+    }: {
+      eventId: string;
+      changes: EventChanges;
+    }) =>
+      request<UpdatedEvent>(`/api/v1/events/${eventId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(changes),
+      }),
+    onSuccess: ({ event, message }) => {
+      if (message) {
+        queryClient.setQueryData<MessageHistory>(
+          messagesQueryKey(message.channelId),
+          (current) => replaceMessage(current, message),
+        );
+      }
       applyEvent(queryClient, event);
     },
   });

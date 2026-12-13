@@ -18,6 +18,7 @@ export type MessageListActions = {
   onEdit: (message: Message) => void;
   onCopy: (message: Message) => void;
   onRemove: (message: Message) => void;
+  onUpdateEvent?: (message: Message, event: EventPart) => void;
   onRemoveEvent?: (message: Message, event: EventPart) => void;
   canManageEvents?: boolean;
 };
