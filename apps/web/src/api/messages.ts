@@ -62,6 +62,13 @@ export interface MessageAuthor {
   avatarUrl: string | null;
 }
 
+export const DELETED_USER_NAME = 'Deleted user';
+
+/** The name to show for an author, who is null after deleting their account. */
+export function authorName(author: MessageAuthor | null): string {
+  return author?.displayName ?? DELETED_USER_NAME;
+}
+
 export interface TextPart {
   type: 'text';
   text: string;
@@ -98,7 +105,8 @@ export type MessagePart = TextPart | ImagePart | AttachmentPart | EventPart;
 export interface Message {
   id: string;
   channelId: string;
-  author: MessageAuthor;
+  /** Null once the author has deleted their account. */
+  author: MessageAuthor | null;
   clientMessageId: string | null;
   kind: 'user';
   parts: MessagePart[];

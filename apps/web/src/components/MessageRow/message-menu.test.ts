@@ -80,6 +80,16 @@ describe('messageMenuOptions', () => {
     expect(options?.map((option) => option.id)).toEqual(['copy']);
   });
 
+  it('offers only copy on a deleted account’s message', () => {
+    const options = messageMenuOptions(
+      message({ author: null }),
+      'user-1',
+      handlers,
+    );
+
+    expect(options?.map((option) => option.id)).toEqual(['copy']);
+  });
+
   describe('on an event message', () => {
     const event = {
       type: 'event' as const,
@@ -138,6 +148,27 @@ describe('messageMenuOptions', () => {
           started,
         )?.map((option) => option.id),
       ).toEqual(['remove-event']);
+    });
+
+    it('leaves a deleted account’s event to managers', () => {
+      const orphan = message({ parts: [event], author: null });
+      const eventHandlers = {
+        ...handlers,
+        onUpdateEvent: vi.fn(),
+        onRemoveEvent: vi.fn(),
+      };
+
+      expect(
+        messageMenuOptions(orphan, 'user-1', eventHandlers, before),
+      ).toBeUndefined();
+      expect(
+        messageMenuOptions(
+          orphan,
+          'user-2',
+          { ...eventHandlers, canManageEvents: true },
+          before,
+        )?.map((option) => option.id),
+      ).toEqual(['update-event', 'remove-event']);
     });
 
     it('offers nothing to other members', () => {

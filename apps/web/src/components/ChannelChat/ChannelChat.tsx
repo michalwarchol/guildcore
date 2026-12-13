@@ -15,6 +15,7 @@ import {
   useRemoveMessage,
   useSendMessage,
   useUpdateMessage,
+  authorName,
   type EventPart,
   type Message,
   type MessageFiles,
@@ -333,7 +334,7 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
         titleId={removeTitleId}
       >
         <p className={styles.confirm}>
-          {`Remove ${pendingRemove?.author.displayName}'s message? This cannot be undone.`}
+          {`Remove ${authorName(pendingRemove?.author ?? null)}'s message? This cannot be undone.`}
         </p>
         {pendingRemove ? (
           <blockquote className={styles.quote}>

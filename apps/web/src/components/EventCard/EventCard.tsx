@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { isParticipant, type GuildEvent } from '../../api/events';
-import type { EventPart } from '../../api/messages';
+import { authorName, type EventPart } from '../../api/messages';
 import {
   eventStatus,
   formatDuration,
@@ -92,7 +92,7 @@ export function EventCard({
         {event ? (
           <div className={styles.fact}>
             <dt>Host</dt>
-            <dd>{event.creator.displayName}</dd>
+            <dd>{authorName(event.creator)}</dd>
           </div>
         ) : null}
       </dl>

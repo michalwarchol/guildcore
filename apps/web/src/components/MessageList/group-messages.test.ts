@@ -51,6 +51,17 @@ describe('groupMessages', () => {
     expect(grouped.map((item) => item.showAuthor)).toEqual([true, false]);
   });
 
+  it('never groups messages from deleted accounts', () => {
+    const deleted = (id: string): Message => ({
+      ...message(id, 'gone', 'Gone'),
+      author: null,
+    });
+
+    const grouped = groupMessages([deleted('1'), deleted('2')]);
+
+    expect(grouped.map((item) => item.showAuthor)).toEqual([true, true]);
+  });
+
   it('starts a new run when the same author continues after 30 minutes', () => {
     const grouped = groupMessages([
       message('1', 'rowan', 'Rowan', '2026-12-03T12:00:00.000Z'),

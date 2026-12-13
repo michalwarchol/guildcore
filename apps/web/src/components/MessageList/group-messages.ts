@@ -17,7 +17,12 @@ export function groupMessages(messages: Message[]): GroupedMessage[] {
 }
 
 function startsRun(previous: Message, message: Message): boolean {
-  if (message.author.id !== previous.author.id) {
+  // Deleted authors are anonymous, so their messages never share a header.
+  if (
+    !message.author ||
+    !previous.author ||
+    message.author.id !== previous.author.id
+  ) {
     return true;
   }
   const previousAt = Date.parse(previous.createdAt);

@@ -119,7 +119,10 @@ describe('message cache', () => {
     });
   });
   it('builds a pending message with file parts and no empty text', () => {
-    const author = message('m', 'x').author;
+    const { author } = message('m', 'x');
+    if (!author) {
+      throw new Error('The fixture message has an author');
+    }
     const pending = optimisticMessage(
       'channel-1',
       {

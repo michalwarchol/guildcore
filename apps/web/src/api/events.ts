@@ -19,7 +19,8 @@ export interface GuildEvent {
   guildId: string;
   channelId: string;
   messageId: string | null;
-  creator: MessageAuthor;
+  /** Null once the creator has deleted their account. */
+  creator: MessageAuthor | null;
   name: string;
   description: string;
   startsAt: string;
@@ -81,11 +82,14 @@ export function isParticipant(
 
 /** Creators update and remove their own events; Administrator or Manage Guild any. */
 export function canManageEvent(
-  creatorId: string,
+  creatorId: string | null,
   userId: string | undefined,
   canManageEvents: boolean,
 ): boolean {
-  return canManageEvents || (userId !== undefined && creatorId === userId);
+  return (
+    canManageEvents ||
+    (userId !== undefined && creatorId !== null && creatorId === userId)
+  );
 }
 
 export function useGuildEvents(guildId: string) {
