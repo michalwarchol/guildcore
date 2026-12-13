@@ -5,7 +5,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, QueryFailedError, Repository } from 'typeorm';
+import {
+  DataSource,
+  EntityManager,
+  QueryFailedError,
+  Repository,
+} from 'typeorm';
 import { StoredImages } from '../../storage/stored-images.service';
 import { GuildMember } from './guild-member.entity';
 import { Guild } from './guild.entity';
@@ -70,6 +75,20 @@ export class GuildsService {
     private readonly roles: Repository<Role>,
     private readonly images: StoredImages,
   ) {}
+
+  /** Names of the guilds the user owns, read with `manager` when given. */
+  async namesOwnedBy(
+    userId: string,
+    manager?: EntityManager,
+  ): Promise<string[]> {
+    const repository = manager?.getRepository(Guild) ?? this.guilds;
+    const owned = await repository.find({
+      select: { name: true },
+      where: { ownerId: userId },
+      order: { name: 'ASC' },
+    });
+    return owned.map((guild) => guild.name);
+  }
 
   async create(ownerId: string, input: GuildWrite): Promise<Guild> {
     try {

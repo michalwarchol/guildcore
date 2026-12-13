@@ -1,4 +1,8 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, QueryFailedError, Repository } from 'typeorm';
 import { StoredImages } from '../../storage/stored-images.service';
@@ -91,6 +95,69 @@ export class UsersService {
     }
     await this.discardReplacedImage(previousKey, patch.avatarKey);
     return saved;
+  }
+
+  async changeEmail(userId: string, email: string): Promise<User> {
+    return this.changeIdentity(
+      userId,
+      { email },
+      'Email is already registered',
+    );
+  }
+
+  async changeUsername(userId: string, username: string): Promise<User> {
+    return this.changeIdentity(
+      userId,
+      { username },
+      'Username is already taken',
+    );
+  }
+
+  /**
+   * Deletes the user once `assertDeletable` passes. The user row is locked
+   * first, so nothing can start referencing it (such as a new guild) between
+   * the check and the delete. Messages and events they authored stay, with a
+   * null author.
+   */
+  async deleteUser(
+    userId: string,
+    assertDeletable: (manager: EntityManager) => Promise<void>,
+  ): Promise<void> {
+    const avatarKey = await this.users.manager.transaction(async (manager) => {
+      const repository = manager.getRepository(User);
+      const user = await repository.findOne({
+        where: { id: userId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!user) {
+        throw new NotFoundException('User not found');
+      }
+      await assertDeletable(manager);
+      await repository.delete({ id: userId });
+      return user.avatarKey;
+    });
+    await this.discardReplacedImage(avatarKey, null);
+  }
+
+  private async changeIdentity(
+    userId: string,
+    patch: { email: string } | { username: string },
+    conflictMessage: string,
+  ): Promise<User> {
+    const user = await this.users.findOne({ where: { id: userId } });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+    const owner = await this.users.findOne({ where: patch });
+    if (owner && owner.id !== userId) {
+      throw new ConflictException(conflictMessage);
+    }
+    Object.assign(user, patch);
+    try {
+      return await this.users.save(user);
+    } catch (error) {
+      throw mapUniqueViolation(error);
+    }
   }
 
   private async discardNewImage(key: string | null | undefined): Promise<void> {

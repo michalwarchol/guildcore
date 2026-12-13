@@ -18,11 +18,7 @@ import {
   RegisterRequestDto,
 } from './auth.dto';
 import { hashPassword, verifyPassword } from './password';
-import {
-  ClientInfo,
-  IssuedSession,
-  SessionService,
-} from './session.service';
+import { ClientInfo, IssuedSession, SessionService } from './session.service';
 import {
   ACTIVITY_DEFAULT_LIMIT,
   AuthActivityResponseDto,
@@ -114,6 +110,30 @@ export class AuthService {
     }
   }
 
+  /** Throws a field error unless `password` is the user's current one. */
+  async assertPassword(
+    userId: string,
+    password: string,
+  ): Promise<AuthCredential> {
+    const credential = await this.credentials.findOne({ where: { userId } });
+    if (
+      !credential ||
+      !(await verifyPassword(credential.passwordHash, password))
+    ) {
+      throw new BadRequestException(['currentPassword is incorrect']);
+    }
+    return credential;
+  }
+
+  /** Records an account security event for the activity list. */
+  async recordEvent(
+    action: AuthAuditAction,
+    userId: string | null,
+    ip: string | null,
+  ): Promise<void> {
+    await this.record(action, userId, ip);
+  }
+
   /**
    * Replaces the password and signs out every other session, keeping the
    * session that made the request.
@@ -124,13 +144,7 @@ export class AuthService {
     input: ChangePasswordRequestDto,
     ip: string | null,
   ): Promise<void> {
-    const credential = await this.credentials.findOne({ where: { userId } });
-    if (
-      !credential ||
-      !(await verifyPassword(credential.passwordHash, input.currentPassword))
-    ) {
-      throw new BadRequestException(['currentPassword is incorrect']);
-    }
+    const credential = await this.assertPassword(userId, input.currentPassword);
     if (await verifyPassword(credential.passwordHash, input.newPassword)) {
       throw new BadRequestException([
         'newPassword must differ from the current password',
@@ -165,9 +179,7 @@ export class AuthService {
     ip: string | null,
   ): Promise<void> {
     if (sessionId === currentSessionId) {
-      throw new BadRequestException(
-        'Use logout to end the current session',
-      );
+      throw new BadRequestException('Use logout to end the current session');
     }
     if (!(await this.sessions.revokeOwn(userId, sessionId))) {
       throw new NotFoundException('Session not found');
