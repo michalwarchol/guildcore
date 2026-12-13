@@ -2,6 +2,7 @@ import { useId } from 'react';
 import { Avatar } from '../Avatar/Avatar';
 import { IconButton } from '../IconButton/IconButton';
 import { Icons } from '../Icons/Icons';
+import { MenuButton, type MenuOption } from '../MenuButton/MenuButton';
 import { Select } from '../Select/Select';
 import styles from './Header.module.scss';
 
@@ -13,6 +14,7 @@ export type HeaderGuild = {
 
 export type HeaderUser = {
   displayName: string;
+  username: string;
   avatarUrl: string | null;
 };
 
@@ -25,7 +27,8 @@ type HeaderProps = {
   onInvite?: () => void;
   invitePending?: boolean;
   onOpenSettings?: () => void;
-  onUserClick?: () => void;
+  onOpenUserSettings?: () => void;
+  onLogout?: () => void;
 };
 
 export function Header({
@@ -37,9 +40,26 @@ export function Header({
   onInvite,
   invitePending = false,
   onOpenSettings,
-  onUserClick,
+  onOpenUserSettings,
+  onLogout,
 }: HeaderProps): React.JSX.Element {
   const guildSelectId = useId();
+  const userMenuOptions: MenuOption[] = [
+    {
+      id: 'settings',
+      label: 'User settings',
+      icon: Icons.Settings,
+      divider: true,
+      onClick: () => onOpenUserSettings?.(),
+    },
+    {
+      id: 'logout',
+      label: 'Log out',
+      icon: Icons.LogOut,
+      variant: 'danger',
+      onClick: () => onLogout?.(),
+    },
+  ];
 
   return (
     <header className={styles.header}>
@@ -87,11 +107,23 @@ export function Header({
         />
       </div>
       {user ? (
-        <Avatar
-          name={user.displayName}
-          src={user.avatarUrl}
-          size="md"
-          onClick={onUserClick}
+        <MenuButton
+          label="Account"
+          options={userMenuOptions}
+          header={
+            <div className={styles.account}>
+              <span className={styles.accountName}>{user.displayName}</span>
+              <span className={styles.accountHandle}>@{user.username}</span>
+            </div>
+          }
+          renderTrigger={(trigger) => (
+            <Avatar
+              {...trigger}
+              name={user.displayName}
+              src={user.avatarUrl}
+              size="md"
+            />
+          )}
         />
       ) : null}
     </header>

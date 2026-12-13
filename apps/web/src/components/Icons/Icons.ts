@@ -17,4 +17,10 @@ export enum Icons {
   Users = 'users',
   ChevronLeft = 'chevron-left',
   ChevronRight = 'chevron-right',
+  User = 'user',
+  LogOut = 'log-out',
+  Lock = 'lock',
+  Shield = 'shield',
+  Palette = 'palette',
+  Trash = 'trash',
 }

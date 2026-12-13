@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { useCurrentUser } from '../../api/auth';
+import { useCurrentUser, useLogout } from '../../api/auth';
 import { findChannel, useChannelTree } from '../../api/channels';
 import { ApiError } from '../../api/errors';
 import { useGuilds, type Guild } from '../../api/guilds';
@@ -41,6 +41,7 @@ export function AppHomePage(): React.JSX.Element {
     variant: AlertVariant;
   } | null>(null);
   const createInvitation = useCreateInvitation();
+  const logout = useLogout();
   const channelTree = useChannelTree(selectedGuildId);
   const selectedChannel = findChannel(channelTree.data, selectedChannelId);
   const dismissNotice = useCallback(() => setNotice(null), []);
@@ -165,9 +166,25 @@ export function AppHomePage(): React.JSX.Element {
             void navigate(guildSettingsPath(selectedGuildId));
           }
         }}
+        onOpenUserSettings={() => {
+          void navigate(routes.userSettings);
+        }}
+        onLogout={() => {
+          logout.mutate(undefined, {
+            onError: () =>
+              setNotice({
+                message: 'You could not be logged out. Try again.',
+                variant: 'danger',
+              }),
+          });
+        }}
         user={
           data
-            ? { displayName: data.displayName, avatarUrl: data.avatarUrl }
+            ? {
+                displayName: data.displayName,
+                username: data.username,
+                avatarUrl: data.avatarUrl,
+              }
             : undefined
         }
       />

@@ -5,6 +5,7 @@ export const routes = {
   invite: '/invite/:code',
   app: '/app',
   guildSettings: '/app/guilds/:guildId/settings',
+  userSettings: '/app/settings',
 } as const;
 
 export const guildParam = 'guild';

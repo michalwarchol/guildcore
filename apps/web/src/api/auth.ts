@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FORM_MESSAGES, parseNestError, type ApiError } from './errors';
+import { useNavigate } from 'react-router';
+import { routes } from '../routes';
+import { ApiError, FORM_MESSAGES, parseNestError } from './errors';
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 export const currentUserQueryKey = ['users', 'me'] as const;
@@ -66,6 +68,27 @@ export function useRegister() {
     },
     onSuccess: (user) => {
       queryClient.setQueryData(currentUserQueryKey, user);
+    },
+  });
+}
+
+export function useLogout() {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  return useMutation({
+    mutationFn: async () => {
+      try {
+        await request<void>('/api/v1/auth/logout', { method: 'POST' });
+      } catch (error) {
+        // An expired session is already signed out.
+        if (!(error instanceof ApiError && error.status === 401)) {
+          throw error;
+        }
+      }
+    },
+    onSuccess: async () => {
+      await navigate(routes.login, { replace: true });
+      queryClient.clear();
     },
   });
 }
