@@ -1,4 +1,5 @@
 import { type ButtonHTMLAttributes, type Ref } from 'react';
+import type { MemberTier } from '../../api/guilds';
 import styles from './Avatar.module.scss';
 
 type AvatarSize = 'sm' | 'md' | 'lg';
@@ -8,6 +9,7 @@ type AvatarProps = {
   src?: string | null;
   size?: AvatarSize;
   online?: boolean;
+  tier?: MemberTier;
   decorative?: boolean;
   ref?: Ref<HTMLButtonElement>;
 } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'aria-label'>;
@@ -26,6 +28,7 @@ export function Avatar({
   src,
   size = 'md',
   online = false,
+  tier,
   decorative = false,
   className,
   type = 'button',
@@ -35,6 +38,8 @@ export function Avatar({
   const classNames = [
     styles.avatar,
     styles[size],
+    tier ? styles.tier : '',
+    tier ? styles[tier] : '',
     decorative ? styles.decorative : '',
     className,
   ]
@@ -54,7 +59,7 @@ export function Avatar({
 
   if (decorative) {
     return (
-      <span className={classNames} aria-hidden="true">
+      <span className={classNames} data-tier={tier} aria-hidden="true">
         {face}
         {dot}
       </span>
@@ -69,6 +74,7 @@ export function Avatar({
       ref={ref}
       type={type}
       className={classNames}
+      data-tier={tier}
       aria-label={label}
     >
       {face}

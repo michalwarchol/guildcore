@@ -9,6 +9,7 @@ const member: GuildMember = {
   displayName: 'Rowan Ash',
   avatarUrl: null,
   joinedAt: '2026-01-01T00:00:00.000Z',
+  tier: 'member',
 };
 
 const meta = {
@@ -36,4 +37,20 @@ export const WithRemoveAction: Story = {
       },
     ],
   },
+};
+
+export const Tiers: Story = {
+  render: (args) => (
+    <div style={{ display: 'grid', gap: 4, width: 240 }}>
+      <MemberRow
+        {...args}
+        member={{ ...member, displayName: 'Zara Owner', tier: 'administrator' }}
+      />
+      <MemberRow
+        {...args}
+        member={{ ...member, displayName: 'Mia Moderator', tier: 'moderator' }}
+      />
+      <MemberRow {...args} member={{ ...member, tier: 'member' }} />
+    </div>
+  ),
 };

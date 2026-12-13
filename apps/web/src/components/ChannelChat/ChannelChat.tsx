@@ -1,5 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useCurrentUser } from '../../api/auth';
 import { ApiError } from '../../api/errors';
 import { eventQueryKey } from '../../api/event-cache';
@@ -8,7 +15,7 @@ import {
   type EventDetails,
   type GuildEvent,
 } from '../../api/events';
-import { useGuildMembers } from '../../api/guilds';
+import { useGuildMembers, type MemberTier } from '../../api/guilds';
 import {
   chronologicalMessages,
   useMessages,
@@ -63,6 +70,13 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
   const removeEvent = useRemoveEvent();
   const members = useGuildMembers(channel.guildId);
   const canManageEvents = members.data?.canManageMembers === true;
+  const memberTiers = useMemo(
+    () =>
+      new Map<string, MemberTier>(
+        members.data?.members.map((member) => [member.id, member.tier]) ?? [],
+      ),
+    [members.data],
+  );
   const subscribeError = useChannelMessages(channel.id);
   const typingUsers = useChannelTyping(channel.id, currentUser.data?.id);
   const typing = useTypingEmitter(channel.id);
@@ -253,6 +267,7 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
             }}
             editingMessageId={editing?.id ?? null}
             typingUsers={typingUsers}
+            memberTiers={memberTiers}
             actions={
               currentUser.data
                 ? {

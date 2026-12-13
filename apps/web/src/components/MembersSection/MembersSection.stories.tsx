@@ -16,6 +16,15 @@ const members: GuildMemberList = {
       displayName: 'Zara Owner',
       avatarUrl: null,
       joinedAt: '2026-01-01T00:00:00.000Z',
+      tier: 'administrator',
+    },
+    {
+      id: 'user-mia',
+      username: 'mia',
+      displayName: 'Mia Moderator',
+      avatarUrl: null,
+      joinedAt: '2026-01-01T12:00:00.000Z',
+      tier: 'moderator',
     },
     {
       id: 'user-ada',
@@ -23,6 +32,7 @@ const members: GuildMemberList = {
       displayName: 'Ada Member',
       avatarUrl: null,
       joinedAt: '2026-01-02T00:00:00.000Z',
+      tier: 'member',
     },
   ],
 };

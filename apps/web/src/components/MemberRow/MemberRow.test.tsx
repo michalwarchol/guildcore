@@ -10,9 +10,27 @@ const member: GuildMember = {
   displayName: 'Rowan Ash',
   avatarUrl: null,
   joinedAt: '2026-01-01T00:00:00.000Z',
+  tier: 'member',
 };
 
 describe('MemberRow', () => {
+  it.each(['administrator', 'moderator', 'member'] as const)(
+    'shows the %s tier on the avatar and name',
+    (tier) => {
+      const { container } = render(<MemberRow member={{ ...member, tier }} />);
+
+      expect(container.querySelectorAll(`[data-tier="${tier}"]`)).toHaveLength(
+        2,
+      );
+    },
+  );
+
+  it('names an elevated tier for screen readers', () => {
+    render(<MemberRow member={{ ...member, tier: 'administrator' }} />);
+
+    expect(screen.getByText(', Administrator')).toBeInTheDocument();
+  });
+
   it('shows the display name, username, and avatar initials', () => {
     render(<MemberRow member={member} />);
 

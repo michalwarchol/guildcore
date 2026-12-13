@@ -190,6 +190,7 @@ describe('AppHomePage', () => {
                 displayName: user.displayName,
                 avatarUrl: null,
                 joinedAt: ashenKeep.createdAt,
+                tier: 'administrator',
               },
             ],
           });
@@ -410,6 +411,7 @@ describe('AppHomePage', () => {
                 displayName: user.displayName,
                 avatarUrl: null,
                 joinedAt: northwatch.createdAt,
+                tier: 'administrator',
               },
             ],
           });

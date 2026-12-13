@@ -25,4 +25,18 @@ describe('TypingRow', () => {
       'https://cdn.test/m.png',
     );
   });
+
+  it('rings the avatar and colors the name by tier', () => {
+    const { container } = render(
+      <TypingRow
+        user={{ displayName: 'Rowan Ash', avatarUrl: null }}
+        tier="administrator"
+      />,
+    );
+
+    expect(
+      container.querySelectorAll('[data-tier="administrator"]'),
+    ).toHaveLength(2);
+    expect(screen.getByText('Rowan Ash is typing')).toBeInTheDocument();
+  });
 });

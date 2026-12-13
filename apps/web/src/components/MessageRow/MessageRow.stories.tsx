@@ -34,6 +34,24 @@ type Story = StoryObj<typeof meta>;
 
 export const WithAuthor: Story = {};
 
+export const AdministratorAuthor: Story = {
+  args: {
+    authorTier: 'administrator',
+  },
+};
+
+export const ModeratorAuthor: Story = {
+  args: {
+    authorTier: 'moderator',
+  },
+};
+
+export const MemberAuthor: Story = {
+  args: {
+    authorTier: 'member',
+  },
+};
+
 export const Continuation: Story = {
   args: {
     showAuthor: false,

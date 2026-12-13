@@ -66,6 +66,7 @@ export function memberList(canManageMembers: boolean): GuildMemberList {
         displayName: 'Zara Owner',
         avatarUrl: null,
         joinedAt: '2026-01-01T00:00:00.000Z',
+        tier: 'administrator',
       },
       {
         id: 'ada',
@@ -73,6 +74,7 @@ export function memberList(canManageMembers: boolean): GuildMemberList {
         displayName: 'Ada Member',
         avatarUrl: null,
         joinedAt: '2026-01-02T00:00:00.000Z',
+        tier: 'member',
       },
     ],
   };

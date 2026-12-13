@@ -20,6 +20,23 @@
   }
 }
 
+.tier {
+  // An outline takes no layout space, so tiered avatars keep their size.
+  outline: 2px solid var(--tier-color);
+}
+
+.administrator {
+  --tier-color: var(--color-tier-admin);
+}
+
+.moderator {
+  --tier-color: var(--color-tier-moderator);
+}
+
+.member {
+  --tier-color: var(--color-tier-member);
+}
+
 .decorative {
   cursor: default;
 }

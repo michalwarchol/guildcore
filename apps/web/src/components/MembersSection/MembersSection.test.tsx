@@ -17,6 +17,7 @@ const list: GuildMemberList = {
       displayName: 'Zara Owner',
       avatarUrl: null,
       joinedAt: '2026-01-01T00:00:00.000Z',
+      tier: 'administrator',
     },
     {
       id: 'user-ada',
@@ -24,6 +25,7 @@ const list: GuildMemberList = {
       displayName: 'Ada Member',
       avatarUrl: null,
       joinedAt: '2026-01-02T00:00:00.000Z',
+      tier: 'member',
     },
   ],
 };
@@ -142,6 +144,7 @@ describe('MembersSection', () => {
             displayName: 'Self Manager',
             avatarUrl: null,
             joinedAt: '2026-01-03T00:00:00.000Z',
+            tier: 'member',
           },
         ],
       },
