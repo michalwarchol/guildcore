@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
+import { fn } from 'storybook/test';
 import { Header, type HeaderGuild } from './Header';
 
 const portrait = `https://i.pravatar.cc/150?img=12`;
@@ -16,7 +17,9 @@ const meta = {
     guilds,
     selectedGuildId: 'ashen',
     onGuildChange: () => undefined,
-    user: { displayName: 'Rowan Ash', avatarUrl: null },
+    user: { displayName: 'Rowan Ash', username: 'rowan', avatarUrl: null },
+    onOpenUserSettings: fn(),
+    onLogout: fn(),
   },
 } satisfies Meta<typeof Header>;
 

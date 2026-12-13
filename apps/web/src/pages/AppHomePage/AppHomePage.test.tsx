@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useSearchParams } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppHomePage } from './AppHomePage';
@@ -52,6 +58,10 @@ function renderPage(path = '/app'): void {
           <Route
             path="/app/guilds/:guildId/settings"
             element={<h1>Settings stand-in</h1>}
+          />
+          <Route
+            path="/app/settings"
+            element={<h1>User settings stand-in</h1>}
           />
           <Route path="/login" element={<SignedOutLogin />} />
         </Routes>
@@ -347,6 +357,38 @@ describe('AppHomePage', () => {
     expect(
       await screen.findByRole('heading', { name: 'Settings stand-in' }),
     ).toBeInTheDocument();
+  });
+
+  it('opens user settings from the avatar menu', async () => {
+    renderPage();
+
+    const banner = await screen.findByRole('banner');
+    fireEvent.click(
+      await within(banner).findByRole('button', { name: 'Rowan Ash' }),
+    );
+    fireEvent.click(screen.getByRole('menuitem', { name: 'User settings' }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'User settings stand-in' }),
+    ).toBeInTheDocument();
+  });
+
+  it('logs out from the avatar menu', async () => {
+    renderPage();
+
+    const banner = await screen.findByRole('banner');
+    fireEvent.click(
+      await within(banner).findByRole('button', { name: 'Rowan Ash' }),
+    );
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Log out' }));
+
+    expect(
+      await screen.findByRole('heading', { name: /Sign in stand-in/ }),
+    ).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/api\/v1\/auth\/logout$/),
+      expect.objectContaining({ method: 'POST' }),
+    );
   });
 
   it('selects the guild named in the query', async () => {
