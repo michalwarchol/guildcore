@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { listMessages, messagesQueryKey, type Message } from '../api/messages';
 import {
   mergeNewestPage,
+  replaceMessage,
   upsertIncoming,
   type MessageHistory,
 } from '../api/message-cache';
@@ -31,13 +32,23 @@ export function useChannelMessages(channelId: string): string | null {
       });
     }
 
-    function apply(message: Message): void {
+    function onCreated(message: Message): void {
       if (message.channelId !== channelId) {
         return;
       }
       queryClient.setQueryData<MessageHistory>(
         messagesQueryKey(channelId),
         (current) => upsertIncoming(current, message),
+      );
+    }
+
+    function onChanged(message: Message): void {
+      if (message.channelId !== channelId) {
+        return;
+      }
+      queryClient.setQueryData<MessageHistory>(
+        messagesQueryKey(channelId),
+        (current) => replaceMessage(current, message),
       );
     }
 
@@ -66,9 +77,9 @@ export function useChannelMessages(channelId: string): string | null {
     }
 
     socket.on('connect', onConnect);
-    socket.on('message.created', apply);
-    socket.on('message.updated', apply);
-    socket.on('message.deleted', apply);
+    socket.on('message.created', onCreated);
+    socket.on('message.updated', onChanged);
+    socket.on('message.deleted', onChanged);
 
     if (socket.connected) {
       subscribe();
@@ -78,9 +89,9 @@ export function useChannelMessages(channelId: string): string | null {
       active = false;
       socket.emit('channel.unsubscribe', { channelId });
       socket.off('connect', onConnect);
-      socket.off('message.created', apply);
-      socket.off('message.updated', apply);
-      socket.off('message.deleted', apply);
+      socket.off('message.created', onCreated);
+      socket.off('message.updated', onChanged);
+      socket.off('message.deleted', onChanged);
       releaseMessagesSocket();
     };
   }, [channelId, queryClient]);
