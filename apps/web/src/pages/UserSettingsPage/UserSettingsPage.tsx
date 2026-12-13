@@ -1,9 +1,15 @@
 import { useEffect, useId } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { useCurrentUser, type UserProfile } from '../../api/auth';
+import {
+  useChangePassword,
+  useCurrentUser,
+  type ChangePasswordInput,
+  type UserProfile,
+} from '../../api/auth';
 import { ApiError } from '../../api/errors';
 import { useUpdateProfile } from '../../api/users';
 import { Avatar } from '../../components/Avatar/Avatar';
+import { ChangePasswordForm } from '../../components/ChangePasswordForm/ChangePasswordForm';
 import { Icon } from '../../components/Icons/Icon';
 import { IconButton } from '../../components/IconButton/IconButton';
 import { Icons } from '../../components/Icons/Icons';
@@ -24,6 +30,7 @@ type SettingsTab = {
 
 const tabs = [
   { id: 'profile', label: 'Profile', icon: Icons.User },
+  { id: 'security', label: 'Security', icon: Icons.Lock },
 ] as const satisfies readonly SettingsTab[];
 
 type SettingsTabId = (typeof tabs)[number]['id'];
@@ -97,6 +104,7 @@ export function UserSettingsPage(): React.JSX.Element {
             </p>
           ) : null}
           {user && activeTab === 'profile' ? <ProfileTab user={user} /> : null}
+          {user && activeTab === 'security' ? <SecurityTab /> : null}
         </main>
       </div>
     </div>
@@ -149,5 +157,27 @@ function ProfileTab({ user }: { user: UserProfile }): React.JSX.Element {
         </dl>
       </section>
     </>
+  );
+}
+
+function SecurityTab(): React.JSX.Element {
+  const passwordTitleId = useId();
+  const changePassword = useChangePassword();
+
+  async function submitPassword(values: ChangePasswordInput): Promise<void> {
+    await changePassword.mutateAsync(values);
+  }
+
+  return (
+    <section className={styles.section} aria-labelledby={passwordTitleId}>
+      <h2 id={passwordTitleId}>Password</h2>
+      <p className={styles.note}>
+        Changing your password signs you out on every other device.
+      </p>
+      <ChangePasswordForm
+        pending={changePassword.isPending}
+        onSubmit={submitPassword}
+      />
+    </section>
   );
 }
