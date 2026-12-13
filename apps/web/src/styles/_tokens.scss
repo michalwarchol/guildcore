@@ -31,5 +31,13 @@
 
   --header-height: 56px;
 
+  --message-row-padding-y: var(--space-4);
+  --message-group-gap: var(--space-16);
+
   --font-brand: 'Cinzel', serif;
+}
+
+:root[data-density='compact'] {
+  --message-row-padding-y: 1px;
+  --message-group-gap: var(--space-8);
 }

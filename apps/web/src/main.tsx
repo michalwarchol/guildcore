@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { trackInputModality } from './input-modality';
+import { trackPreferences } from './preferences/preferences';
 import './styles/global.scss';
 
 const queryClient = new QueryClient({
@@ -12,6 +13,7 @@ const queryClient = new QueryClient({
 });
 
 trackInputModality();
+trackPreferences();
 
 const root = document.getElementById('root');
 if (!root) {

@@ -11,7 +11,7 @@
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr);
   column-gap: var(--space-12);
-  padding: var(--space-4) var(--space-16);
+  padding: var(--message-row-padding-y) var(--space-16);
 }
 
 .actions {
@@ -36,7 +36,7 @@
 }
 
 .groupStart {
-  margin-top: var(--space-16);
+  margin-top: var(--message-group-gap);
 }
 
 .row:first-child {

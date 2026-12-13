@@ -11,6 +11,7 @@ import {
   toDateValue,
   toTimeValue,
 } from './event-time';
+import { reloadPreferences, setPreferences } from '../preferences/preferences';
 
 describe('event time helpers', () => {
   it('round-trips local dates and rejects impossible days', () => {
@@ -76,5 +77,18 @@ describe('event time helpers', () => {
     expect(formatEventRange(start, 300, 'en-GB')).toBe(
       'Sat 12 Dec, 20:00 – Sun 13 Dec, 01:00',
     );
+  });
+
+  it('formats event times with the chosen clock', () => {
+    const start = new Date(2026, 11, 12, 20, 0).toISOString();
+    setPreferences({ timeFormat: '12h' });
+    try {
+      expect(formatEventRange(start, 120, 'en-GB')).toMatch(
+        /^Sat 12 Dec, 0?8:00\s?pm – 10:00\s?pm$/i,
+      );
+    } finally {
+      localStorage.clear();
+      reloadPreferences();
+    }
   });
 });
