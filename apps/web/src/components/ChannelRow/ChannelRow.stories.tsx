@@ -29,6 +29,7 @@ const meta = {
     canManage: false,
     selected: false,
     onSelect: fn(),
+    onRename: fn(),
     onRemove: fn(),
     onDragStart: fn(),
   },

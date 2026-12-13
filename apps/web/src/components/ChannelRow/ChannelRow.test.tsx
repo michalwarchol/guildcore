@@ -40,6 +40,7 @@ function renderRow(
         canManage
         selected={false}
         onSelect={vi.fn()}
+        onRename={vi.fn()}
         onRemove={vi.fn()}
         onDragStart={vi.fn()}
         {...props}
@@ -57,6 +58,7 @@ describe('ChannelRow', () => {
           canManage={false}
           selected={false}
           onSelect={vi.fn()}
+          onRename={vi.fn()}
           onRemove={vi.fn()}
           onDragStart={vi.fn()}
         />
@@ -85,6 +87,7 @@ describe('ChannelRow', () => {
           canManage={false}
           selected
           onSelect={vi.fn()}
+          onRename={vi.fn()}
           onRemove={vi.fn()}
           onDragStart={vi.fn()}
         />
@@ -140,5 +143,78 @@ describe('ChannelRow', () => {
       { dataTransfer: transfer },
     );
     expect(onDragStart).toHaveBeenCalledOnce();
+  });
+
+  describe('rename', () => {
+    function startRename(): HTMLInputElement {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Actions for general' }),
+      );
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
+      return screen.getByRole('textbox', {
+        name: 'Channel name',
+      }) as HTMLInputElement;
+    }
+
+    it('swaps the name for a focused input holding the current name', () => {
+      renderRow();
+      const input = startRename();
+      expect(input).toHaveValue('general');
+      expect(input).toHaveFocus();
+      expect(
+        screen.queryByRole('button', { name: 'general, text channel' }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Actions for general' }),
+      ).not.toBeInTheDocument();
+      expect(input.closest('li')).toHaveAttribute('draggable', 'false');
+    });
+
+    it('saves once on Enter, even when the input then blurs', () => {
+      const onRename = vi.fn();
+      renderRow({ onRename });
+      const input = startRename();
+      fireEvent.change(input, { target: { value: ' new-name ' } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      fireEvent.blur(input);
+      expect(onRename).toHaveBeenCalledOnce();
+      expect(onRename).toHaveBeenCalledWith('new-name');
+      expect(
+        screen.getByRole('button', { name: 'general, text channel' }),
+      ).toBeInTheDocument();
+    });
+
+    it('saves when the input loses focus', () => {
+      const onRename = vi.fn();
+      renderRow({ onRename });
+      const input = startRename();
+      fireEvent.change(input, { target: { value: 'new-name' } });
+      fireEvent.blur(input);
+      expect(onRename).toHaveBeenCalledWith('new-name');
+    });
+
+    it('cancels on Escape', () => {
+      const onRename = vi.fn();
+      renderRow({ onRename });
+      const input = startRename();
+      fireEvent.change(input, { target: { value: 'new-name' } });
+      fireEvent.keyDown(input, { key: 'Escape' });
+      fireEvent.blur(input);
+      expect(onRename).not.toHaveBeenCalled();
+      expect(
+        screen.getByRole('button', { name: 'general, text channel' }),
+      ).toBeInTheDocument();
+    });
+
+    it('ignores an empty or unchanged name', () => {
+      const onRename = vi.fn();
+      renderRow({ onRename });
+      let input = startRename();
+      fireEvent.change(input, { target: { value: '   ' } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      input = startRename();
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(onRename).not.toHaveBeenCalled();
+    });
   });
 });
