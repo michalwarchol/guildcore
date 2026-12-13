@@ -339,7 +339,7 @@ export class EventsService {
       events.map((event) => event.id),
     );
     const userIds = new Set<string>([
-      ...events.map((event) => event.creatorId),
+      ...events.flatMap((event) => (event.creatorId ? [event.creatorId] : [])),
       ...participants.map((participant) => participant.userId),
     ]);
     const users = await this.users.findByIds([...userIds]);
@@ -352,10 +352,9 @@ export class EventsService {
       ),
     );
     return events.map((event) => {
-      const creator = authors.get(event.creatorId);
-      if (!creator) {
-        throw new NotFoundException('Event not found');
-      }
+      const creator = event.creatorId
+        ? (authors.get(event.creatorId) ?? null)
+        : null;
       return {
         id: event.id,
         guildId: event.guildId,

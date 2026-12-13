@@ -55,8 +55,9 @@ export class Message {
   @Column({ name: 'channel_id', type: 'uuid' })
   channelId: string;
 
-  @Column({ name: 'author_id', type: 'uuid' })
-  authorId: string;
+  /** Null once the author has deleted their account. */
+  @Column({ name: 'author_id', type: 'uuid', nullable: true })
+  authorId: string | null;
 
   @Column({ name: 'client_message_id', type: 'uuid', nullable: true })
   clientMessageId: string | null;

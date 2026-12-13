@@ -358,17 +358,19 @@ export class MessagesService {
 
   private async responses(messages: Message[]): Promise<MessageResponseDto[]> {
     const authors = await this.users.findByIds(
-      messages.map((message) => message.authorId),
+      messages.flatMap((message) =>
+        message.authorId ? [message.authorId] : [],
+      ),
     );
     const byId = new Map(authors.map((author) => [author.id, author]));
     return Promise.all(
-      messages.map((message) => {
-        const author = byId.get(message.authorId);
-        if (!author) {
-          throw new NotFoundException('Message not found');
-        }
-        return toMessageResponse(message, author, this.images);
-      }),
+      messages.map((message) =>
+        toMessageResponse(
+          message,
+          message.authorId ? (byId.get(message.authorId) ?? null) : null,
+          this.images,
+        ),
+      ),
     );
   }
 }

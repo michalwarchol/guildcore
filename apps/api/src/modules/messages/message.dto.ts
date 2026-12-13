@@ -194,9 +194,13 @@ export class MessageResponseDto {
   @ApiProperty({ format: 'uuid' })
   channelId: string;
 
-  @ApiProperty({ type: MessageAuthorResponseDto })
+  @ApiProperty({
+    type: MessageAuthorResponseDto,
+    nullable: true,
+    description: 'Null once the author has deleted their account',
+  })
   @Type(() => MessageAuthorResponseDto)
-  author: MessageAuthorResponseDto;
+  author: MessageAuthorResponseDto | null;
 
   @ApiProperty({ format: 'uuid', nullable: true })
   clientMessageId: string | null;
@@ -251,13 +255,13 @@ export async function toMessageAuthor(
 
 export async function toMessageResponse(
   message: Message,
-  author: User,
+  author: User | null,
   images: StoredImages,
 ): Promise<MessageResponseDto> {
   return {
     id: message.id,
     channelId: message.channelId,
-    author: await toMessageAuthor(author, images),
+    author: author ? await toMessageAuthor(author, images) : null,
     clientMessageId: message.clientMessageId,
     kind: message.kind,
     parts: await Promise.all(

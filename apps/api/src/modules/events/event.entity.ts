@@ -17,8 +17,9 @@ export class GuildEvent {
   @Column({ name: 'channel_id', type: 'uuid' })
   channelId: string;
 
-  @Column({ name: 'creator_id', type: 'uuid' })
-  creatorId: string;
+  /** Null once the creator has deleted their account. */
+  @Column({ name: 'creator_id', type: 'uuid', nullable: true })
+  creatorId: string | null;
 
   @Column({ name: 'message_id', type: 'uuid', nullable: true })
   messageId: string | null;
