@@ -38,6 +38,12 @@ const displayNameSchema = z
     message: 'Display name must be 64 characters or fewer.',
   });
 
+export const profileSchema = z.object({
+  displayName: displayNameSchema.refine((value) => value.length > 0, {
+    message: 'Enter a display name.',
+  }),
+});
+
 export const loginSchema = z.object({
   email: emailSchema,
   password: passwordSchema,
@@ -143,6 +149,7 @@ export const eventSchema = z
 
 export type LoginValues = z.infer<typeof loginSchema>;
 export type RegisterValues = z.infer<typeof registerSchema>;
+export type ProfileValues = z.infer<typeof profileSchema>;
 export type CreateGuildValues = z.infer<typeof createGuildSchema>;
 export type CreateSectionValues = z.infer<typeof createSectionSchema>;
 export type CreateChannelValues = z.infer<typeof createChannelSchema>;
