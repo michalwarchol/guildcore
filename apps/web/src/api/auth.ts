@@ -78,12 +78,17 @@ export interface ChangePasswordInput {
 }
 
 export function useChangePassword() {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: ChangePasswordInput) =>
       request<void>('/api/v1/auth/password', {
         method: 'POST',
         body: JSON.stringify(input),
       }),
+    onSuccess: () => {
+      // Other sessions were revoked and a password_change event was recorded.
+      void queryClient.invalidateQueries({ queryKey: ['auth'] });
+    },
   });
 }
 

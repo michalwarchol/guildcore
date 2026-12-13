@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -17,7 +18,18 @@ import {
   RegisterRequestDto,
 } from './auth.dto';
 import { hashPassword, verifyPassword } from './password';
-import { IssuedSession, SessionService } from './session.service';
+import {
+  ClientInfo,
+  IssuedSession,
+  SessionService,
+} from './session.service';
+import {
+  ACTIVITY_DEFAULT_LIMIT,
+  AuthActivityResponseDto,
+  SessionResponseDto,
+  toActivityResponse,
+  toSessionResponse,
+} from './sessions.dto';
 
 const INVALID_LOGIN = 'Invalid email or password';
 
@@ -45,7 +57,7 @@ export class AuthService {
 
   async register(
     input: RegisterRequestDto,
-    ip: string | null,
+    client: ClientInfo,
   ): Promise<AuthenticatedUser> {
     const passwordHash = await hashPassword(input.password);
     const displayName = input.displayName?.trim() || input.username;
@@ -62,8 +74,8 @@ export class AuthService {
         });
         return created;
       });
-      await this.record('register', user.id, ip);
-      const session = await this.sessions.issue(user.id);
+      await this.record('register', user.id, client.ip);
+      const session = await this.sessions.issue(user.id, client);
       return { profile: await toUserResponse(user, this.images), session };
     } catch (error) {
       if (error instanceof ConflictException) {
@@ -78,7 +90,7 @@ export class AuthService {
 
   async login(
     input: LoginRequestDto,
-    ip: string | null,
+    client: ClientInfo,
   ): Promise<AuthenticatedUser> {
     const user = await this.users.findByEmail(input.email);
     const credential = user
@@ -87,18 +99,18 @@ export class AuthService {
     const hash = credential?.passwordHash ?? (await this.dummyHash);
     const passwordMatches = await verifyPassword(hash, input.password);
     if (!user || !credential || !passwordMatches) {
-      await this.record('login_failure', user?.id ?? null, ip);
+      await this.record('login_failure', user?.id ?? null, client.ip);
       throw new UnauthorizedException(INVALID_LOGIN);
     }
-    await this.record('login_success', user.id, ip);
-    const session = await this.sessions.issue(user.id);
+    await this.record('login_success', user.id, client.ip);
+    const session = await this.sessions.issue(user.id, client);
     return { profile: await toUserResponse(user, this.images), session };
   }
 
   async logout(rawToken: string | undefined, ip: string | null): Promise<void> {
-    const userId = await this.sessions.revokeByToken(rawToken);
-    if (userId) {
-      await this.record('logout', userId, ip);
+    const revoked = await this.sessions.revokeByToken(rawToken);
+    if (revoked) {
+      await this.record('logout', revoked.userId, ip);
     }
   }
 
@@ -125,13 +137,70 @@ export class AuthService {
       ]);
     }
     const passwordHash = await hashPassword(input.newPassword);
-    await this.dataSource.transaction(async (manager) => {
+    const revokedIds = await this.dataSource.transaction(async (manager) => {
       await manager
         .getRepository(AuthCredential)
         .update({ userId }, { passwordHash });
-      await this.sessions.revokeAllExcept(userId, currentSessionId, manager);
+      return this.sessions.revokeAllExcept(userId, currentSessionId, manager);
     });
+    this.sessions.disconnectSockets(revokedIds);
     await this.record('password_change', userId, ip);
+  }
+
+  async listSessions(
+    userId: string,
+    currentSessionId: string,
+  ): Promise<SessionResponseDto[]> {
+    const sessions = await this.sessions.listActive(userId);
+    return sessions.map((session) =>
+      toSessionResponse(session, currentSessionId),
+    );
+  }
+
+  /** Signs out one other session. The current one must use logout. */
+  async revokeSession(
+    userId: string,
+    currentSessionId: string,
+    sessionId: string,
+    ip: string | null,
+  ): Promise<void> {
+    if (sessionId === currentSessionId) {
+      throw new BadRequestException(
+        'Use logout to end the current session',
+      );
+    }
+    if (!(await this.sessions.revokeOwn(userId, sessionId))) {
+      throw new NotFoundException('Session not found');
+    }
+    await this.record('session_revoke', userId, ip);
+  }
+
+  /** Signs out every session except the current one. */
+  async revokeOtherSessions(
+    userId: string,
+    currentSessionId: string,
+    ip: string | null,
+  ): Promise<void> {
+    const revokedIds = await this.sessions.revokeAllExcept(
+      userId,
+      currentSessionId,
+    );
+    this.sessions.disconnectSockets(revokedIds);
+    if (revokedIds.length > 0) {
+      await this.record('session_revoke', userId, ip);
+    }
+  }
+
+  async listActivity(
+    userId: string,
+    limit = ACTIVITY_DEFAULT_LIMIT,
+  ): Promise<AuthActivityResponseDto[]> {
+    const events = await this.audits.find({
+      where: { userId },
+      order: { createdAt: 'DESC' },
+      take: limit,
+    });
+    return events.map(toActivityResponse);
   }
 
   async recordProfileUpdate(userId: string, ip: string | null): Promise<void> {

@@ -33,14 +33,69 @@ function json(body: unknown, status = 200): Response {
   return Response.json(body, { status });
 }
 
-type Handler = (init?: RequestInit) => Response;
+const sessions = [
+  {
+    id: 'session-current',
+    userAgent:
+      'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0',
+    ip: '203.0.113.7',
+    createdAt: '2026-12-01T10:00:00.000Z',
+    lastSeenAt: '2026-12-13T10:00:00.000Z',
+    expiresAt: '2026-12-27T10:00:00.000Z',
+    current: true,
+  },
+  {
+    id: 'session-phone',
+    userAgent:
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
+    ip: '198.51.100.4',
+    createdAt: '2026-12-05T08:00:00.000Z',
+    lastSeenAt: '2026-12-12T21:30:00.000Z',
+    expiresAt: '2026-12-19T08:00:00.000Z',
+    current: false,
+  },
+];
+
+const activity = [
+  {
+    id: 'event-2',
+    action: 'login_failure',
+    ip: '192.0.2.9',
+    createdAt: '2026-12-12T22:00:00.000Z',
+  },
+  {
+    id: 'event-1',
+    action: 'login_success',
+    ip: '203.0.113.7',
+    createdAt: '2026-12-01T10:00:00.000Z',
+  },
+];
+
+type Handler = (init?: RequestInit, url?: string) => Response;
+
+function requestUrl(input: RequestInfo | URL): string {
+  if (typeof input === 'string') {
+    return input;
+  }
+  if (input instanceof URL) {
+    return input.href;
+  }
+  return input.url;
+}
 
 function stubFetch(
   mutate: Handler = () => json(user),
 ): ReturnType<typeof vi.fn> {
-  const mock = vi.fn(async (_input: RequestInfo, init?: RequestInit) => {
+  const mock = vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+    const url = requestUrl(input);
     if (init?.method && init.method !== 'GET') {
-      return mutate(init);
+      return mutate(init, url);
+    }
+    if (url.endsWith('/api/v1/auth/sessions')) {
+      return json(sessions);
+    }
+    if (url.endsWith('/api/v1/auth/activity')) {
+      return json(activity);
     }
     return json(user);
   });
@@ -239,6 +294,77 @@ describe('UserSettingsPage', () => {
       expect(screen.getByLabelText('Current password')).toHaveAttribute(
         'aria-invalid',
         'true',
+      );
+    });
+
+    it('lists sessions and recent activity', async () => {
+      stubFetch();
+      renderPage('/app/settings?tab=security');
+
+      expect(await screen.findByText('Firefox on Linux')).toBeInTheDocument();
+      expect(screen.getByText('This device')).toBeInTheDocument();
+      expect(screen.getByText('Safari on iOS')).toBeInTheDocument();
+      expect(
+        screen.getAllByRole('button', { name: /^Sign out .*, last active/ }),
+      ).toHaveLength(1);
+      expect(
+        await screen.findByText('Failed sign-in attempt'),
+      ).toBeInTheDocument();
+      expect(screen.getByText('Signed in')).toBeInTheDocument();
+    });
+
+    it('signs out another session', async () => {
+      const fetchMock = stubFetch(() => new Response(null, { status: 204 }));
+      renderPage('/app/settings?tab=security');
+
+      fireEvent.click(
+        await screen.findByRole('button', { name: /^Sign out Safari on iOS/ }),
+      );
+
+      await waitFor(() => {
+        expect(screen.queryByText('Safari on iOS')).not.toBeInTheDocument();
+      });
+      const deleteCall = fetchMock.mock.calls.find(
+        ([, init]) => (init as RequestInit | undefined)?.method === 'DELETE',
+      );
+      expect(String(deleteCall?.[0])).toMatch(
+        /\/api\/v1\/auth\/sessions\/session-phone$/,
+      );
+    });
+
+    it('signs out all other sessions', async () => {
+      const fetchMock = stubFetch(() => new Response(null, { status: 204 }));
+      renderPage('/app/settings?tab=security');
+
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: 'Sign out all other sessions',
+        }),
+      );
+
+      await waitFor(() => {
+        expect(screen.queryByText('Safari on iOS')).not.toBeInTheDocument();
+      });
+      expect(screen.getByText('Firefox on Linux')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Sign out all other sessions' }),
+      ).not.toBeInTheDocument();
+      const deleteCall = fetchMock.mock.calls.find(
+        ([, init]) => (init as RequestInit | undefined)?.method === 'DELETE',
+      );
+      expect(String(deleteCall?.[0])).toMatch(/\/api\/v1\/auth\/sessions$/);
+    });
+
+    it('reports a session that could not be signed out', async () => {
+      stubFetch(() => json({ message: 'Session not found' }, 404));
+      renderPage('/app/settings?tab=security');
+
+      fireEvent.click(
+        await screen.findByRole('button', { name: /^Sign out Safari on iOS/ }),
+      );
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'This session could not be signed out.',
       );
     });
   });

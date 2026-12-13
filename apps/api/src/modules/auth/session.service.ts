@@ -1,9 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, IsNull, Not, Repository } from 'typeorm';
+import {
+  EntityManager,
+  In,
+  IsNull,
+  MoreThan,
+  Not,
+  Repository,
+} from 'typeorm';
 import { User } from '../users/user.entity';
 import { UsersService } from '../users/users.service';
 import { Session } from './session.entity';
+import { SessionSockets } from './session-sockets';
 import {
   generateOpaqueToken,
   hashSessionToken,
@@ -18,6 +26,19 @@ export interface ResolvedSession {
   rotatedToken?: string;
 }
 
+/** Where a session was started from, as reported by the client. */
+export interface ClientInfo {
+  ip: string | null;
+  userAgent: string | null;
+}
+
+export interface RevokedSession {
+  userId: string;
+  sessionId: string;
+}
+
+const NO_CLIENT: ClientInfo = { ip: null, userAgent: null };
+
 export interface IssuedSession {
   id: string;
   token: string;
@@ -30,9 +51,13 @@ export class SessionService {
     @InjectRepository(Session)
     private readonly sessions: Repository<Session>,
     private readonly users: UsersService,
+    private readonly sockets: SessionSockets,
   ) {}
 
-  async issue(userId: string): Promise<IssuedSession> {
+  async issue(
+    userId: string,
+    client: ClientInfo = NO_CLIENT,
+  ): Promise<IssuedSession> {
     const token = generateOpaqueToken();
     const now = new Date();
     const expiresAt = new Date(now.getTime() + SESSION_TTL_MS);
@@ -43,6 +68,8 @@ export class SessionService {
         expiresAt,
         revokedAt: null,
         lastSeenAt: now,
+        ip: client.ip?.slice(0, 64) ?? null,
+        userAgent: client.userAgent?.slice(0, 256) ?? null,
       }),
     );
     return { id: session.id, token, expiresAt };
@@ -72,7 +99,11 @@ export class SessionService {
     ) {
       session.revokedAt = now;
       await this.sessions.save(session);
-      const issued = await this.issue(user.id);
+      const issued = await this.issue(user.id, {
+        ip: session.ip,
+        userAgent: session.userAgent,
+      });
+      this.sockets.move(session.id, issued.id);
       return { user, sessionId: issued.id, rotatedToken: issued.token };
     }
     if (
@@ -85,33 +116,75 @@ export class SessionService {
     return { user, sessionId: session.id };
   }
 
-  async revokeByToken(rawToken: string | undefined): Promise<string | null> {
+  async revokeByToken(
+    rawToken: string | undefined,
+  ): Promise<RevokedSession | null> {
     if (!rawToken) {
       return null;
     }
     const session = await this.sessions.findOne({
       where: { sessionHash: hashSessionToken(rawToken) },
     });
-    if (!session || session.revokedAt) {
-      return session?.userId ?? null;
+    if (!session) {
+      return null;
     }
-    session.revokedAt = new Date();
-    await this.sessions.save(session);
-    return session.userId;
+    if (!session.revokedAt) {
+      session.revokedAt = new Date();
+      await this.sessions.save(session);
+      this.sockets.disconnect([session.id]);
+    }
+    return { userId: session.userId, sessionId: session.id };
   }
 
-  /** Revokes every active session of the user except `keepSessionId`. */
+  /** Active sessions of the user, most recently used first. */
+  listActive(userId: string): Promise<Session[]> {
+    return this.sessions.find({
+      where: { userId, revokedAt: IsNull(), expiresAt: MoreThan(new Date()) },
+      order: { lastSeenAt: 'DESC', createdAt: 'DESC' },
+    });
+  }
+
+  /** Revokes one active session, only if it belongs to the user. */
+  async revokeOwn(userId: string, sessionId: string): Promise<boolean> {
+    const result = await this.sessions.update(
+      { id: sessionId, userId, revokedAt: IsNull() },
+      { revokedAt: new Date() },
+    );
+    const revoked = (result.affected ?? 0) > 0;
+    if (revoked) {
+      this.sockets.disconnect([sessionId]);
+    }
+    return revoked;
+  }
+
+  /** Drops the sockets of sessions revoked inside a caller's transaction. */
+  disconnectSockets(sessionIds: readonly string[]): void {
+    this.sockets.disconnect(sessionIds);
+  }
+
+  /**
+   * Revokes every active session of the user except `keepSessionId` and
+   * returns the ids it revoked. Call `disconnectSockets` with them once the
+   * transaction commits.
+   */
   async revokeAllExcept(
     userId: string,
     keepSessionId: string,
     manager?: EntityManager,
-  ): Promise<number> {
+  ): Promise<string[]> {
     const repository = manager?.getRepository(Session) ?? this.sessions;
-    const result = await repository.update(
-      { userId, id: Not(keepSessionId), revokedAt: IsNull() },
-      { revokedAt: new Date() },
-    );
-    return result.affected ?? 0;
+    const others = await repository.find({
+      select: { id: true },
+      where: { userId, id: Not(keepSessionId), revokedAt: IsNull() },
+    });
+    const ids = others.map((session) => session.id);
+    if (ids.length > 0) {
+      await repository.update(
+        { id: In(ids), revokedAt: IsNull() },
+        { revokedAt: new Date() },
+      );
+    }
+    return ids;
   }
 
   private isActive(session: Session): boolean {

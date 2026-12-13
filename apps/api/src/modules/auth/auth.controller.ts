@@ -29,6 +29,7 @@ import {
   LoginRequestDto,
   RegisterRequestDto,
 } from './auth.dto';
+import { clientInfo, clientIp } from './client-info';
 import { CsrfGuard, CsrfMode } from './csrf.guard';
 import {
   type AuthenticatedRequest,
@@ -59,7 +60,7 @@ export class AuthController {
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<UserResponseDto> {
-    return this.establish(this.auth.register(body, clientIp(request)), response);
+    return this.establish(this.auth.register(body, clientInfo(request)), response);
   }
 
   @Post('login')
@@ -76,7 +77,7 @@ export class AuthController {
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<UserResponseDto> {
-    return this.establish(this.auth.login(body, clientIp(request)), response);
+    return this.establish(this.auth.login(body, clientInfo(request)), response);
   }
 
   @Post('logout')
@@ -137,8 +138,4 @@ export class AuthController {
     );
     return result.profile;
   }
-}
-
-function clientIp(request: Request): string | null {
-  return request.ip ?? null;
 }

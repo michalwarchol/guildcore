@@ -1,23 +1,13 @@
-import { useEffect, useId } from 'react';
+import { useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import {
-  useChangePassword,
-  useCurrentUser,
-  type ChangePasswordInput,
-  type UserProfile,
-} from '../../api/auth';
+import { useCurrentUser } from '../../api/auth';
 import { ApiError } from '../../api/errors';
-import { useUpdateProfile } from '../../api/users';
-import { Avatar } from '../../components/Avatar/Avatar';
-import { ChangePasswordForm } from '../../components/ChangePasswordForm/ChangePasswordForm';
 import { Icon } from '../../components/Icons/Icon';
 import { IconButton } from '../../components/IconButton/IconButton';
 import { Icons } from '../../components/Icons/Icons';
-import {
-  ProfileForm,
-  type ProfileSubmit,
-} from '../../components/ProfileForm/ProfileForm';
 import { routes } from '../../routes';
+import { ProfileTab } from './ProfileTab';
+import { SecurityTab } from './SecurityTab';
 import styles from './UserSettingsPage.module.scss';
 
 export const settingsTabParam = 'tab';
@@ -108,76 +98,5 @@ export function UserSettingsPage(): React.JSX.Element {
         </main>
       </div>
     </div>
-  );
-}
-
-function ProfileTab({ user }: { user: UserProfile }): React.JSX.Element {
-  const profileTitleId = useId();
-  const accountTitleId = useId();
-  const updateProfile = useUpdateProfile();
-
-  async function saveProfile(values: ProfileSubmit): Promise<void> {
-    await updateProfile.mutateAsync(values);
-  }
-
-  return (
-    <>
-      <section className={styles.section} aria-labelledby={profileTitleId}>
-        <h2 id={profileTitleId}>Profile</h2>
-        <div className={styles.identity}>
-          <Avatar
-            name={user.displayName}
-            src={user.avatarUrl}
-            size="lg"
-            decorative
-          />
-          <div className={styles.identityText}>
-            <span className={styles.identityName}>{user.displayName}</span>
-            <span className={styles.identityHandle}>@{user.username}</span>
-          </div>
-        </div>
-        <ProfileForm
-          displayName={user.displayName}
-          avatarUrl={user.avatarUrl}
-          pending={updateProfile.isPending}
-          onSubmit={saveProfile}
-        />
-      </section>
-      <section className={styles.section} aria-labelledby={accountTitleId}>
-        <h2 id={accountTitleId}>Account</h2>
-        <dl className={styles.details}>
-          <div>
-            <dt>Username</dt>
-            <dd>{user.username}</dd>
-          </div>
-          <div>
-            <dt>Email</dt>
-            <dd>{user.email}</dd>
-          </div>
-        </dl>
-      </section>
-    </>
-  );
-}
-
-function SecurityTab(): React.JSX.Element {
-  const passwordTitleId = useId();
-  const changePassword = useChangePassword();
-
-  async function submitPassword(values: ChangePasswordInput): Promise<void> {
-    await changePassword.mutateAsync(values);
-  }
-
-  return (
-    <section className={styles.section} aria-labelledby={passwordTitleId}>
-      <h2 id={passwordTitleId}>Password</h2>
-      <p className={styles.note}>
-        Changing your password signs you out on every other device.
-      </p>
-      <ChangePasswordForm
-        pending={changePassword.isPending}
-        onSubmit={submitPassword}
-      />
-    </section>
   );
 }
