@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserSettingsPage } from './UserSettingsPage';
@@ -85,6 +91,7 @@ function requestUrl(input: RequestInfo | URL): string {
 
 function stubFetch(
   mutate: Handler = () => json(user),
+  guilds: unknown[] = [],
 ): ReturnType<typeof vi.fn> {
   const mock = vi.fn(async (input: RequestInfo, init?: RequestInit) => {
     const url = requestUrl(input);
@@ -97,6 +104,9 @@ function stubFetch(
     if (url.endsWith('/api/v1/auth/activity')) {
       return json(activity);
     }
+    if (url.endsWith('/api/v1/guilds')) {
+      return json(guilds);
+    }
     return json(user);
   });
   vi.stubGlobal('fetch', mock);
@@ -108,7 +118,7 @@ describe('UserSettingsPage', () => {
     document.cookie = 'guildcore.csrf=token-1';
   });
 
-  it('shows the profile and account details', async () => {
+  it('shows the profile', async () => {
     stubFetch();
     renderPage();
 
@@ -119,7 +129,6 @@ describe('UserSettingsPage', () => {
       'aria-current',
       'page',
     );
-    expect(screen.getByText('rowan@example.com')).toBeInTheDocument();
     expect(screen.getByText('@rowan')).toBeInTheDocument();
   });
 
@@ -366,6 +375,115 @@ describe('UserSettingsPage', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent(
         'This session could not be signed out.',
       );
+    });
+  });
+
+  describe('account', () => {
+    const ownedGuild = {
+      id: 'ashen-keep',
+      name: 'Ashen Keep',
+      description: null,
+      iconUrl: null,
+      ownerId: user.id,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+
+    function requestTo(
+      fetchMock: ReturnType<typeof vi.fn>,
+      method: string,
+    ): [string, RequestInit] | undefined {
+      const call = fetchMock.mock.calls.find(
+        ([, init]) => (init as RequestInit | undefined)?.method === method,
+      );
+      return call ? [String(call[0]), call[1] as RequestInit] : undefined;
+    }
+
+    it('changes the email after confirming the password', async () => {
+      const fetchMock = stubFetch(() =>
+        json({ ...user, email: 'rowan@guild.example' }),
+      );
+      renderPage('/app/settings?tab=account');
+
+      const email = await screen.findByRole('textbox', { name: 'Email' });
+      expect(email).toHaveValue('rowan@example.com');
+      fireEvent.change(email, { target: { value: 'Rowan@Guild.example' } });
+      fireEvent.change(screen.getAllByLabelText('Current password')[0], {
+        target: { value: 'password123' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Change email' }));
+
+      expect(await screen.findByText('Email changed.')).toBeInTheDocument();
+      const [url, init] = requestTo(fetchMock, 'PATCH') ?? [];
+      expect(url).toMatch(/\/api\/v1\/users\/me\/email$/);
+      expect(JSON.parse(init?.body as string)).toEqual({
+        email: 'rowan@guild.example',
+        currentPassword: 'password123',
+      });
+    });
+
+    it('explains a taken username', async () => {
+      stubFetch(() => json({ message: 'Username is already taken' }, 409));
+      renderPage('/app/settings?tab=account');
+
+      fireEvent.change(
+        await screen.findByRole('textbox', { name: 'Username' }),
+        { target: { value: 'mira' } },
+      );
+      fireEvent.change(screen.getAllByLabelText('Current password')[1], {
+        target: { value: 'password123' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Change username' }));
+
+      expect(
+        await screen.findByText('This username is taken.'),
+      ).toBeInTheDocument();
+    });
+
+    it('blocks deletion while the user owns guilds', async () => {
+      stubFetch(undefined, [ownedGuild]);
+      renderPage('/app/settings?tab=account');
+
+      expect(
+        await screen.findByText(
+          'You own Ashen Keep. Delete that guild before deleting your account.',
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Delete account' }),
+      ).toBeDisabled();
+    });
+
+    it('deletes the account after typing the username and password', async () => {
+      const fetchMock = stubFetch(() => new Response(null, { status: 204 }));
+      renderPage('/app/settings?tab=account');
+
+      const open = await screen.findByRole('button', {
+        name: 'Delete account',
+      });
+      await waitFor(() => expect(open).toBeEnabled());
+      fireEvent.click(open);
+      const dialog = await screen.findByRole('dialog');
+      const confirm = within(dialog).getByRole('button', {
+        name: 'Delete my account',
+      });
+      expect(confirm).toBeDisabled();
+      fireEvent.change(within(dialog).getByLabelText('Username'), {
+        target: { value: 'rowan' },
+      });
+      fireEvent.change(within(dialog).getByLabelText('Current password'), {
+        target: { value: 'password123' },
+      });
+      fireEvent.click(confirm);
+
+      expect(
+        await screen.findByRole('heading', { name: 'Sign in' }),
+      ).toBeInTheDocument();
+      const [url, init] = requestTo(fetchMock, 'DELETE') ?? [];
+      expect(url).toMatch(/\/api\/v1\/users\/me$/);
+      expect(JSON.parse(init?.body as string)).toEqual({
+        currentPassword: 'password123',
+      });
     });
   });
 });
