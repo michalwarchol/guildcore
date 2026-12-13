@@ -1,4 +1,4 @@
-import { Repository } from 'typeorm';
+import { IsNull, Not, Repository } from 'typeorm';
 import { UsersService } from '../users/users.service';
 import { Session } from './session.entity';
 import { SessionService } from './session.service';
@@ -9,6 +9,7 @@ describe('SessionService', () => {
     findOne: jest.fn(),
     save: jest.fn(async (value: Session) => value),
     create: jest.fn((value: Partial<Session>) => value),
+    update: jest.fn(async () => ({ affected: 2 })),
   };
   const users = {
     findById: jest.fn(),
@@ -43,5 +44,20 @@ describe('SessionService', () => {
       service.resolve('revoked', { rotate: false }),
     ).resolves.toBeNull();
     expect(users.findById).not.toHaveBeenCalled();
+  });
+
+  it('revokes only the other active sessions of the user', async () => {
+    await expect(service.revokeAllExcept('user-id', 'keep-id')).resolves.toBe(
+      2,
+    );
+
+    const [where, patch] = sessions.update.mock.calls[0] as unknown as [
+      Record<string, unknown>,
+      { revokedAt: Date },
+    ];
+    expect(where.userId).toBe('user-id');
+    expect(where.id).toEqual(Not('keep-id'));
+    expect(where.revokedAt).toEqual(IsNull());
+    expect(patch.revokedAt).toBeInstanceOf(Date);
   });
 });

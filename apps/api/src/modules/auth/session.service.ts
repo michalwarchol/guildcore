@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, IsNull, Not, Repository } from 'typeorm';
 import { User } from '../users/user.entity';
 import { UsersService } from '../users/users.service';
 import { Session } from './session.entity';
@@ -98,6 +98,20 @@ export class SessionService {
     session.revokedAt = new Date();
     await this.sessions.save(session);
     return session.userId;
+  }
+
+  /** Revokes every active session of the user except `keepSessionId`. */
+  async revokeAllExcept(
+    userId: string,
+    keepSessionId: string,
+    manager?: EntityManager,
+  ): Promise<number> {
+    const repository = manager?.getRepository(Session) ?? this.sessions;
+    const result = await repository.update(
+      { userId, id: Not(keepSessionId), revokedAt: IsNull() },
+      { revokedAt: new Date() },
+    );
+    return result.affected ?? 0;
   }
 
   private isActive(session: Session): boolean {

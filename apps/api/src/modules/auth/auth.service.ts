@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   UnauthorizedException,
@@ -10,7 +11,11 @@ import { toUserResponse, UserResponseDto } from '../users/user.dto';
 import { UsersService } from '../users/users.service';
 import { AuthAuditAction, AuthAuditEvent } from './auth-audit-event.entity';
 import { AuthCredential } from './auth-credential.entity';
-import { LoginRequestDto, RegisterRequestDto } from './auth.dto';
+import {
+  ChangePasswordRequestDto,
+  LoginRequestDto,
+  RegisterRequestDto,
+} from './auth.dto';
 import { hashPassword, verifyPassword } from './password';
 import { IssuedSession, SessionService } from './session.service';
 
@@ -95,6 +100,38 @@ export class AuthService {
     if (userId) {
       await this.record('logout', userId, ip);
     }
+  }
+
+  /**
+   * Replaces the password and signs out every other session, keeping the
+   * session that made the request.
+   */
+  async changePassword(
+    userId: string,
+    currentSessionId: string,
+    input: ChangePasswordRequestDto,
+    ip: string | null,
+  ): Promise<void> {
+    const credential = await this.credentials.findOne({ where: { userId } });
+    if (
+      !credential ||
+      !(await verifyPassword(credential.passwordHash, input.currentPassword))
+    ) {
+      throw new BadRequestException(['currentPassword is incorrect']);
+    }
+    if (await verifyPassword(credential.passwordHash, input.newPassword)) {
+      throw new BadRequestException([
+        'newPassword must differ from the current password',
+      ]);
+    }
+    const passwordHash = await hashPassword(input.newPassword);
+    await this.dataSource.transaction(async (manager) => {
+      await manager
+        .getRepository(AuthCredential)
+        .update({ userId }, { passwordHash });
+      await this.sessions.revokeAllExcept(userId, currentSessionId, manager);
+    });
+    await this.record('password_change', userId, ip);
   }
 
   async recordProfileUpdate(userId: string, ip: string | null): Promise<void> {

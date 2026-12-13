@@ -5,12 +5,14 @@ import {
   Post,
   Req,
   Res,
+  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import {
   ApiCookieAuth,
+  ApiBadRequestResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNoContentResponse,
@@ -22,9 +24,18 @@ import {
 import type { Request, Response } from 'express';
 import { UserResponseDto } from '../users/user.dto';
 import { AuthService } from './auth.service';
-import { LoginRequestDto, RegisterRequestDto } from './auth.dto';
+import {
+  ChangePasswordRequestDto,
+  LoginRequestDto,
+  RegisterRequestDto,
+} from './auth.dto';
 import { CsrfGuard, CsrfMode } from './csrf.guard';
-import { clearAuthCookies, writeAuthCookies } from './session-auth.guard';
+import {
+  type AuthenticatedRequest,
+  clearAuthCookies,
+  SessionAuthGuard,
+  writeAuthCookies,
+} from './session-auth.guard';
 import { SESSION_COOKIE } from './session-token';
 
 @ApiTags('auth')
@@ -82,6 +93,36 @@ export class AuthController {
     const rawToken = request.cookies?.[SESSION_COOKIE] as string | undefined;
     await this.auth.logout(rawToken, clientIp(request));
     clearAuthCookies(response, this.config.getOrThrow<string>('apiUrl'));
+  }
+
+  @Post('password')
+  @HttpCode(204)
+  @CsrfMode('token')
+  @UseGuards(SessionAuthGuard, ThrottlerGuard)
+  @ApiCookieAuth('guildcore.session')
+  @ApiOperation({
+    summary: 'Change the password and sign out every other session',
+  })
+  @ApiNoContentResponse()
+  @ApiBadRequestResponse({
+    description: 'Current password is wrong or the new one is invalid',
+  })
+  @ApiUnauthorizedResponse()
+  @ApiForbiddenResponse({ description: 'Origin or CSRF token was rejected' })
+  async changePassword(
+    @Body() body: ChangePasswordRequestDto,
+    @Req() request: AuthenticatedRequest,
+  ): Promise<void> {
+    const { currentUser, sessionId } = request;
+    if (!currentUser || !sessionId) {
+      throw new UnauthorizedException();
+    }
+    await this.auth.changePassword(
+      currentUser.id,
+      sessionId,
+      body,
+      clientIp(request),
+    );
   }
 
   private async establish(
