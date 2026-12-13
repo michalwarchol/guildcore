@@ -310,6 +310,72 @@ describe('Guilds and channels (e2e)', () => {
     expect(cleared.body.message).toBe('gameTag must be a known game');
   });
 
+  it('reports each member tier from their role permissions', async () => {
+    const owner = await register('tierowner');
+    const moderator = await register('tiermoderator');
+    const member = await register('tiermember');
+    const guildId = (
+      await request(server)
+        .post('/api/v1/guilds')
+        .set('Origin', origin)
+        .set('Cookie', owner.cookies)
+        .set('X-CSRF-Token', owner.csrf)
+        .send({ name: 'Tier Guild' })
+        .expect(201)
+    ).body.id as string;
+
+    const invitation = await request(server)
+      .post(`/api/v1/guilds/${guildId}/invitations`)
+      .set('Origin', origin)
+      .set('Cookie', owner.cookies)
+      .set('X-CSRF-Token', owner.csrf)
+      .expect(201);
+    for (const person of [moderator, member]) {
+      await request(server)
+        .post(`/api/v1/invitations/${invitation.body.token}/accept`)
+        .set('Origin', origin)
+        .set('Cookie', person.cookies)
+        .set('X-CSRF-Token', person.csrf)
+        .expect(200);
+    }
+
+    const dataSource = app.get(DataSource);
+    const moderatorRole = await dataSource.getRepository(Role).save(
+      dataSource.getRepository(Role).create({
+        guildId,
+        name: 'Moderator',
+        permissions: Permission.MANAGE_GUILD,
+        position: 1,
+        isDefault: false,
+      }),
+    );
+    await dataSource.getRepository(MemberRole).save(
+      dataSource.getRepository(MemberRole).create({
+        guildId,
+        userId: moderator.id,
+        roleId: moderatorRole.id,
+      }),
+    );
+
+    const list = await request(server)
+      .get(`/api/v1/guilds/${guildId}/members`)
+      .set('Cookie', member.cookies)
+      .expect(200);
+    const tiers = new Map(
+      list.body.members.map((person: { id: string; tier: string }) => [
+        person.id,
+        person.tier,
+      ]),
+    );
+    expect(tiers).toEqual(
+      new Map([
+        [owner.id, 'administrator'],
+        [moderator.id, 'moderator'],
+        [member.id, 'member'],
+      ]),
+    );
+  });
+
   it('lists members by role and lets a manager remove anyone but the owner', async () => {
     const owner = await register('membersowner');
     const member = await register('membersmember');

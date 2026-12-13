@@ -6,9 +6,11 @@ import {
   type ImagePart,
   type Message,
 } from '../../api/messages';
+import type { MemberTier } from '../../api/guilds';
 import { Avatar } from '../Avatar/Avatar';
 import { EventCard } from '../EventCard/EventCard';
 import { FileCard } from '../FileCard/FileCard';
+import { MemberName } from '../MemberName/MemberName';
 import { MenuButton, type MenuOption } from '../MenuButton/MenuButton';
 import { formatMessageTime } from './format-message-time';
 import { messageText } from './message-menu';
@@ -17,6 +19,8 @@ import styles from './MessageRow.module.scss';
 export type MessageRowProps = {
   message: Message;
   showAuthor: boolean;
+  /** The author's tier in the guild; unknown for deleted users and former members. */
+  authorTier?: MemberTier;
   editing?: boolean;
   options?: MenuOption[];
   /** Renders a live event card; without it the posted snapshot is shown. */
@@ -26,6 +30,7 @@ export type MessageRowProps = {
 export function MessageRow({
   message,
   showAuthor,
+  authorTier,
   editing = false,
   options,
   renderEvent,
@@ -64,6 +69,7 @@ export function MessageRow({
               name={authorName(message.author)}
               src={message.author?.avatarUrl ?? null}
               size="md"
+              tier={authorTier}
               decorative
             />
           ) : null}
@@ -71,7 +77,9 @@ export function MessageRow({
         <div className={styles.content}>
           {showAuthor ? (
             <header className={styles.header}>
-              <span className={styles.name}>{authorName(message.author)}</span>
+              <MemberName className={styles.name} tier={authorTier}>
+                {authorName(message.author)}
+              </MemberName>
               <time className={styles.time} dateTime={message.createdAt}>
                 {time}
               </time>

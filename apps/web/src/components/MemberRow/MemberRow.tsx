@@ -1,5 +1,6 @@
 import type { GuildMember } from '../../api/guilds';
 import { Avatar } from '../Avatar/Avatar';
+import { MemberName } from '../MemberName/MemberName';
 import { MenuButton, type MenuOption } from '../MenuButton/MenuButton';
 import styles from './MemberRow.module.scss';
 
@@ -19,10 +20,13 @@ export function MemberRow({
           name={member.displayName}
           src={member.avatarUrl}
           size="md"
+          tier={member.tier}
           decorative
         />
         <div className={styles.text}>
-          <span className={styles.name}>{member.displayName}</span>
+          <MemberName className={styles.name} tier={member.tier}>
+            {member.displayName}
+          </MemberName>
           <span className={styles.username}>{member.username}</span>
         </div>
       </div>

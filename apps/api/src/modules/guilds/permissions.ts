@@ -29,3 +29,21 @@ export function canManageMembers(granted: number): boolean {
     (granted & Permission.MANAGE_GUILD) !== 0
   );
 }
+
+export const MEMBER_TIERS = ['administrator', 'moderator', 'member'] as const;
+
+export type MemberTier = (typeof MEMBER_TIERS)[number];
+
+/**
+ * The tier shown next to a member. Tests the bits directly: hasPermission
+ * lets ADMINISTRATOR pass every check, which would hide the difference.
+ */
+export function memberTier(granted: number): MemberTier {
+  if ((granted & Permission.ADMINISTRATOR) !== 0) {
+    return 'administrator';
+  }
+  if ((granted & Permission.MANAGE_GUILD) !== 0) {
+    return 'moderator';
+  }
+  return 'member';
+}

@@ -3,6 +3,7 @@ import {
   Permission,
   canManageMembers,
   hasPermission,
+  memberTier,
 } from './permissions';
 
 describe('hasPermission', () => {
@@ -36,5 +37,20 @@ describe('canManageMembers', () => {
     expect(canManageMembers(Permission.ADMINISTRATOR)).toBe(true);
     expect(canManageMembers(Permission.MANAGE_GUILD)).toBe(true);
     expect(canManageMembers(EVERYONE_PERMISSIONS)).toBe(false);
+  });
+});
+
+describe('memberTier', () => {
+  it.each([
+    [0, 'member'],
+    [EVERYONE_PERMISSIONS, 'member'],
+    [Permission.MANAGE_CHANNELS | EVERYONE_PERMISSIONS, 'member'],
+    [Permission.MANAGE_GUILD, 'moderator'],
+    [Permission.MANAGE_GUILD | EVERYONE_PERMISSIONS, 'moderator'],
+    [Permission.ADMINISTRATOR, 'administrator'],
+    [Permission.ADMINISTRATOR | Permission.MANAGE_GUILD, 'administrator'],
+    [Permission.ADMINISTRATOR | EVERYONE_PERMISSIONS, 'administrator'],
+  ] as const)('maps %i to %s', (granted, tier) => {
+    expect(memberTier(granted)).toBe(tier);
   });
 });

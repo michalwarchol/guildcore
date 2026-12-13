@@ -42,6 +42,16 @@ export const Online: Story = {
   },
 };
 
+export const Tiers: Story = {
+  render: (args) => (
+    <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
+      <Avatar {...args} name="Ada Admin" tier="administrator" />
+      <Avatar {...args} name="Mia Moderator" tier="moderator" src={portrait} />
+      <Avatar {...args} name="Rowan Member" tier="member" />
+    </div>
+  ),
+};
+
 export const Decorative: Story = {
   args: {
     decorative: true,

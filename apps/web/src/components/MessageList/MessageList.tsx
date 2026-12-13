@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import type { MemberTier } from '../../api/guilds';
 import type { EventPart, Message } from '../../api/messages';
 import type { TypingUser } from '../../realtime/typing';
 import { messageMenuOptions } from '../MessageRow/message-menu';
@@ -32,6 +33,8 @@ export type MessageListProps = {
   editingMessageId?: string | null;
   /** Other members typing right now; shown after the newest message. */
   typingUsers?: TypingUser[];
+  /** Guild member tiers by user id, for author rings and name colors. */
+  memberTiers?: ReadonlyMap<string, MemberTier>;
   /** Renders the card of a message that announces an event. */
   renderEvent?: (part: EventPart, message: Message) => ReactNode;
 };
@@ -46,6 +49,7 @@ export function MessageList({
   actions,
   editingMessageId = null,
   typingUsers = NO_TYPERS,
+  memberTiers,
   renderEvent,
 }: MessageListProps): React.JSX.Element {
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -157,6 +161,11 @@ export function MessageList({
               key={item.message.id}
               message={item.message}
               showAuthor={item.showAuthor}
+              authorTier={
+                item.message.author
+                  ? memberTiers?.get(item.message.author.id)
+                  : undefined
+              }
               editing={item.message.id === editingMessageId}
               renderEvent={renderEvent}
               options={
@@ -173,7 +182,11 @@ export function MessageList({
         )}
         <div aria-live="polite" aria-atomic="false">
           {typingUsers.map((user) => (
-            <TypingRow key={user.id} user={user} />
+            <TypingRow
+              key={user.id}
+              user={user}
+              tier={memberTiers?.get(user.id)}
+            />
           ))}
         </div>
       </div>

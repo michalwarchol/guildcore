@@ -293,4 +293,20 @@ describe('MessageRow', () => {
     expect(screen.getByText('Message deleted')).toBeInTheDocument();
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
+
+  it('marks the author with their tier, and stays neutral without one', () => {
+    const { container, rerender } = render(
+      <MessageRow message={message('Hi')} showAuthor authorTier="moderator" />,
+    );
+
+    expect(container.querySelectorAll('[data-tier="moderator"]')).toHaveLength(
+      2,
+    );
+    expect(screen.getByRole('article')).toHaveTextContent(
+      'Rowan Ash, Moderator',
+    );
+
+    rerender(<MessageRow message={message('Hi')} showAuthor />);
+    expect(container.querySelector('[data-tier]')).toBeNull();
+  });
 });

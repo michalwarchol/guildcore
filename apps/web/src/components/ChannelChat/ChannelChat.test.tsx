@@ -92,6 +92,31 @@ function ownMessage(id: string, text: string): Message {
   };
 }
 
+function membersResponse(): Response {
+  return Response.json({
+    ownerId: 'user-2',
+    canManageMembers: false,
+    members: [
+      {
+        id: 'user-2',
+        username: 'mina',
+        displayName: 'Mina Cole',
+        avatarUrl: null,
+        joinedAt: '2026-12-01T00:00:00.000Z',
+        tier: 'administrator',
+      },
+      {
+        id: 'user-1',
+        username: 'rowan',
+        displayName: 'Rowan Ash',
+        avatarUrl: null,
+        joinedAt: '2026-12-02T00:00:00.000Z',
+        tier: 'member',
+      },
+    ],
+  });
+}
+
 function renderChat(): void {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -167,12 +192,26 @@ describe('ChannelChat', () => {
         if (url.includes('/users/me')) {
           return currentUserResponse();
         }
+        if (url.endsWith('/members')) {
+          return membersResponse();
+        }
         return Response.json({
           messages: [message('m1', 'Already here')],
           nextCursor: null,
         });
       }),
     );
+  });
+
+  it('colors message authors by their guild tier', async () => {
+    renderChat();
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Mina Cole').closest('[data-tier]'),
+      ).toHaveAttribute('data-tier', 'administrator');
+    });
+    expect(screen.getByText(', Administrator')).toBeInTheDocument();
   });
 
   it('subscribes, appends a live message, and sends without duplicating the echo', async () => {
@@ -355,6 +394,9 @@ describe('ChannelChat', () => {
         if (url.includes('/users/me')) {
           return currentUserResponse();
         }
+        if (url.endsWith('/members')) {
+          return membersResponse();
+        }
         if (method === 'PATCH') {
           const body = JSON.parse(readBody(init)) as {
             parts: Array<{ type: 'text'; text: string }>;
@@ -434,6 +476,9 @@ describe('ChannelChat', () => {
         const method = (init?.method ?? 'GET').toUpperCase();
         if (url.includes('/users/me')) {
           return currentUserResponse();
+        }
+        if (url.endsWith('/members')) {
+          return membersResponse();
         }
         if (method === 'DELETE') {
           return new Response(null, { status: 204 });

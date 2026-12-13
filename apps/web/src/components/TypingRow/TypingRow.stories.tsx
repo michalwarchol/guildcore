@@ -18,6 +18,12 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 
+export const Moderator: Story = {
+  args: {
+    tier: 'moderator',
+  },
+};
+
 export const WithAvatar: Story = {
   args: {
     user: { displayName: 'Mina Cole', avatarUrl: AVATAR },

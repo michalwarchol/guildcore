@@ -39,12 +39,22 @@ export function guildQueryKey(guildId: string) {
   return ['guilds', guildId] as const;
 }
 
+/** Worked out by the API: ADMINISTRATOR, then MANAGE_GUILD, otherwise member. */
+export type MemberTier = 'administrator' | 'moderator' | 'member';
+
+export const MEMBER_TIER_LABELS: Record<MemberTier, string> = {
+  administrator: 'Administrator',
+  moderator: 'Moderator',
+  member: 'Member',
+};
+
 export interface GuildMember {
   id: string;
   username: string;
   displayName: string;
   avatarUrl: string | null;
   joinedAt: string;
+  tier: MemberTier;
 }
 
 export interface GuildMemberList {
