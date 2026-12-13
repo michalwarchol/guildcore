@@ -1,21 +1,27 @@
 import { Logger } from '@nestjs/common';
 import {
+  OnGatewayConnection,
   OnGatewayInit,
   WebSocketGateway,
 } from '@nestjs/websockets';
-import type { Server } from 'socket.io';
+import type { Server, Socket } from 'socket.io';
 import { SessionService } from './session.service';
+import { sessionRoom, SessionSockets } from './session-sockets';
 import { readCookie, SESSION_COOKIE } from './session-token';
 
 @WebSocketGateway({
   cors: { origin: true, credentials: true },
 })
-export class SessionGateway implements OnGatewayInit {
+export class SessionGateway implements OnGatewayInit, OnGatewayConnection {
   private readonly logger = new Logger(SessionGateway.name);
 
-  constructor(private readonly sessions: SessionService) {}
+  constructor(
+    private readonly sessions: SessionService,
+    private readonly sessionSockets: SessionSockets,
+  ) {}
 
   afterInit(server: Server): void {
+    this.sessionSockets.bind(server);
     server.use((socket, next) => {
       const token = readCookie(
         socket.handshake.headers.cookie,
@@ -29,6 +35,7 @@ export class SessionGateway implements OnGatewayInit {
             return;
           }
           socket.data.userId = resolved.user.id;
+          socket.data.sessionId = resolved.sessionId;
           next();
         })
         .catch((error: unknown) => {
@@ -36,5 +43,12 @@ export class SessionGateway implements OnGatewayInit {
           next(error instanceof Error ? error : new Error('unauthorized'));
         });
     });
+  }
+
+  async handleConnection(socket: Socket): Promise<void> {
+    const sessionId: unknown = socket.data.sessionId;
+    if (typeof sessionId === 'string') {
+      await socket.join(sessionRoom(sessionId));
+    }
   }
 }
