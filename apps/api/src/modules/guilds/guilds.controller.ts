@@ -9,6 +9,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Req,
   UploadedFile,
   UseGuards,
@@ -47,6 +48,7 @@ import {
   GuildMemberListResponseDto,
   GuildResponseDto,
   UpdateGuildRequestDto,
+  UpdateMemberTierRequestDto,
   toGuildDetail,
   toGuildMemberList,
   toGuildResponse,
@@ -180,6 +182,28 @@ export class GuildsController {
     });
     commitUpload(request);
     return toGuildResponse(guild, this.images);
+  }
+
+  @Put(':id/members/:userId/tier')
+  @HttpCode(204)
+  @UseGuards(ThrottlerGuard, CsrfGuard)
+  @CsrfMode('token')
+  @ApiOperation({
+    summary: "Change a member's tier",
+    description:
+      "Administrators may set any tier; moderators may set member or moderator on members not above them. Nobody can change their own tier or the owner's.",
+  })
+  @ApiNoContentResponse()
+  @ApiUnauthorizedResponse()
+  @ApiForbiddenResponse()
+  @ApiNotFoundResponse()
+  async setMemberTier(
+    @CurrentUser() user: User,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Body() body: UpdateMemberTierRequestDto,
+  ): Promise<void> {
+    await this.guilds.setMemberTier(user.id, id, userId, body.tier);
   }
 
   @Delete(':id/members/:userId')

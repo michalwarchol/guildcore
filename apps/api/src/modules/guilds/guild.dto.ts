@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsBoolean,
+  IsIn,
   IsOptional,
   IsString,
   Length,
@@ -128,12 +129,21 @@ export class GuildMemberResponseDto {
   tier: MemberTier;
 }
 
+export class UpdateMemberTierRequestDto {
+  @ApiProperty({ enum: MEMBER_TIERS })
+  @IsIn(MEMBER_TIERS)
+  tier: MemberTier;
+}
+
 export class GuildMemberListResponseDto {
   @ApiProperty({ format: 'uuid' })
   ownerId: string;
 
   @ApiProperty()
   canManageMembers: boolean;
+
+  @ApiProperty({ enum: MEMBER_TIERS, description: "The caller's own tier" })
+  viewerTier: MemberTier;
 
   @ApiProperty({ type: GuildMemberResponseDto, isArray: true })
   members: GuildMemberResponseDto[];
@@ -142,6 +152,7 @@ export class GuildMemberListResponseDto {
 export interface GuildMemberListSource {
   ownerId: string;
   canManageMembers: boolean;
+  viewerTier: MemberTier;
   members: Array<{
     id: string;
     username: string;
@@ -159,6 +170,7 @@ export async function toGuildMemberList(
   return {
     ownerId: list.ownerId,
     canManageMembers: list.canManageMembers,
+    viewerTier: list.viewerTier,
     members: await Promise.all(
       list.members.map(async (member) => ({
         id: member.id,
