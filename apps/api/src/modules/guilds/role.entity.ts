@@ -1,4 +1,5 @@
 import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
+import type { RoleTier } from './permissions';
 
 const bigintNumber = {
   to: (value: number) => value,
@@ -24,4 +25,8 @@ export class Role {
 
   @Column({ name: 'is_default', type: 'boolean', default: false })
   isDefault: boolean;
+
+  /** Set on the role that grants a member tier; null on every other role. */
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  tier: RoleTier | null;
 }

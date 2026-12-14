@@ -60,7 +60,32 @@ export interface GuildMember {
 export interface GuildMemberList {
   ownerId: string;
   canManageMembers: boolean;
+  /** The caller's own tier. */
+  viewerTier: MemberTier;
   members: GuildMember[];
+}
+
+const TIER_RANK: Record<MemberTier, number> = {
+  member: 0,
+  moderator: 1,
+  administrator: 2,
+};
+
+/**
+ * Mirrors the API rule: moderators and administrators may move members at or
+ * below their own tier to a tier at or below their own.
+ */
+export function canAssignTier(
+  viewer: MemberTier,
+  current: MemberTier,
+  next: MemberTier,
+): boolean {
+  const rank = TIER_RANK[viewer];
+  return (
+    rank >= TIER_RANK.moderator &&
+    TIER_RANK[current] <= rank &&
+    TIER_RANK[next] <= rank
+  );
 }
 
 export function guildMembersQueryKey(guildId: string) {
@@ -110,6 +135,27 @@ export function useRemoveGuildMember(guildId: string) {
         queryClient.removeQueries({ queryKey: guildMembersQueryKey(guildId) });
         return;
       }
+      void queryClient.invalidateQueries({
+        queryKey: guildMembersQueryKey(guildId),
+      });
+    },
+  });
+}
+
+export interface SetMemberTierInput {
+  userId: string;
+  tier: MemberTier;
+}
+
+export function useSetMemberTier(guildId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, tier }: SetMemberTierInput) =>
+      request<void>(`/api/v1/guilds/${guildId}/members/${userId}/tier`, {
+        method: 'PUT',
+        body: JSON.stringify({ tier }),
+      }),
+    onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: guildMembersQueryKey(guildId),
       });

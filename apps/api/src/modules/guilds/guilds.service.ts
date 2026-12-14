@@ -18,7 +18,9 @@ import { MemberRole } from './member-role.entity';
 import {
   EVERYONE_PERMISSIONS,
   Permission,
+  TIER_PERMISSIONS,
   type MemberTier,
+  canAssignTier,
   canManageMembers,
   hasPermission,
   memberTier,
@@ -49,6 +51,7 @@ export interface ListedGuildMember {
 export interface GuildMemberList {
   ownerId: string;
   canManageMembers: boolean;
+  viewerTier: MemberTier;
   members: ListedGuildMember[];
 }
 
@@ -130,17 +133,27 @@ export class GuildsService {
           permissions: EVERYONE_PERMISSIONS,
           position: 0,
           isDefault: true,
+          tier: null,
         }),
       );
-      const administrator = await manager.getRepository(Role).save(
+      const [, administrator] = await manager.getRepository(Role).save([
+        manager.getRepository(Role).create({
+          guildId: guild.id,
+          name: 'Moderator',
+          permissions: TIER_PERMISSIONS.moderator,
+          position: 1,
+          isDefault: false,
+          tier: 'moderator',
+        }),
         manager.getRepository(Role).create({
           guildId: guild.id,
           name: 'Administrator',
-          permissions: Permission.ADMINISTRATOR,
-          position: 1,
+          permissions: TIER_PERMISSIONS.administrator,
+          position: 2,
           isDefault: false,
+          tier: 'administrator',
         }),
-      );
+      ]);
       await manager.getRepository(MemberRole).save([
         manager.getRepository(MemberRole).create({
           guildId: guild.id,
@@ -229,6 +242,7 @@ export class GuildsService {
     return {
       ownerId: guild.ownerId,
       canManageMembers: canManageMembers(granted),
+      viewerTier: memberTier(granted),
       members,
     };
   }
@@ -259,6 +273,82 @@ export class GuildsService {
       throw new NotFoundException('Member not found');
     }
     await this.members.delete({ guildId, userId: targetUserId });
+  }
+
+  /**
+   * Moves a member to `tier` by swapping their tier role. Their default role
+   * and any other roles stay as they are.
+   */
+  async setMemberTier(
+    actorId: string,
+    guildId: string,
+    targetUserId: string,
+    tier: MemberTier,
+  ): Promise<void> {
+    await this.dataSource.transaction(async (manager) => {
+      const granted = await this.permissionsFor(actorId, guildId, manager);
+      if (granted === null) {
+        throw new NotFoundException('Guild not found');
+      }
+      if (actorId === targetUserId) {
+        throw new ForbiddenException('You cannot change your own role');
+      }
+      const guild = await manager
+        .getRepository(Guild)
+        .findOne({ where: { id: guildId } });
+      if (!guild) {
+        throw new NotFoundException('Guild not found');
+      }
+      if (guild.ownerId === targetUserId) {
+        throw new ForbiddenException("The guild owner's role cannot change");
+      }
+      const target = await manager
+        .getRepository(GuildMember)
+        .createQueryBuilder('member')
+        .setLock('pessimistic_write')
+        .where('member.guild_id = :guildId AND member.user_id = :userId', {
+          guildId,
+          userId: targetUserId,
+        })
+        .getOne();
+      if (!target) {
+        throw new NotFoundException('Member not found');
+      }
+      const current = memberTier(
+        (await this.permissionsFor(targetUserId, guildId, manager)) ?? 0,
+      );
+      if (!canAssignTier(memberTier(granted), current, tier)) {
+        throw new ForbiddenException('Missing permission');
+      }
+      if (current === tier) {
+        return;
+      }
+      const tierRoles = await manager
+        .getRepository(Role)
+        .createQueryBuilder('role')
+        .where('role.guild_id = :guildId AND role.tier IS NOT NULL', {
+          guildId,
+        })
+        .getMany();
+      const assignments = manager.getRepository(MemberRole);
+      for (const role of tierRoles) {
+        await assignments.delete({
+          guildId,
+          userId: targetUserId,
+          roleId: role.id,
+        });
+      }
+      if (tier === 'member') {
+        return;
+      }
+      const role = tierRoles.find((candidate) => candidate.tier === tier);
+      if (!role) {
+        throw new InternalServerErrorException(`Guild has no ${tier} role`);
+      }
+      await assignments.save(
+        assignments.create({ guildId, userId: targetUserId, roleId: role.id }),
+      );
+    });
   }
 
   private async memberRows(guildId: string): Promise<ListedGuildMember[]> {
@@ -359,14 +449,16 @@ export class GuildsService {
   async permissionsFor(
     userId: string,
     guildId: string,
+    manager?: EntityManager,
   ): Promise<number | null> {
-    const member = await this.members.findOne({
+    const members = manager?.getRepository(GuildMember) ?? this.members;
+    const member = await members.findOne({
       where: { guildId, userId },
     });
     if (!member) {
       return null;
     }
-    const roles = await this.roles
+    const roles = await (manager?.getRepository(Role) ?? this.roles)
       .createQueryBuilder('role')
       .innerJoin(
         MemberRole,

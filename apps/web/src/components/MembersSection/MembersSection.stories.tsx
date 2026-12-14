@@ -9,6 +9,7 @@ const guildId = 'guild-1';
 const members: GuildMemberList = {
   ownerId: 'user-owner',
   canManageMembers: true,
+  viewerTier: 'administrator',
   members: [
     {
       id: 'user-owner',
@@ -106,14 +107,21 @@ export const Manager: Story = {
 
 export const Member: Story = {
   render: () => (
-    <SeededSidebar list={{ ...members, canManageMembers: false }} />
+    <SeededSidebar
+      list={{ ...members, canManageMembers: false, viewerTier: 'member' }}
+    />
   ),
 };
 
 export const Empty: Story = {
   render: () => (
     <SeededSidebar
-      list={{ ownerId: members.ownerId, canManageMembers: false, members: [] }}
+      list={{
+        ownerId: members.ownerId,
+        canManageMembers: false,
+        viewerTier: 'member',
+        members: [],
+      }}
     />
   ),
 };

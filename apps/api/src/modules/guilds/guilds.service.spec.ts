@@ -148,6 +148,7 @@ describe('GuildsService members', () => {
     const list = await service.listMembers('owner', 'guild-id');
 
     expect(list.canManageMembers).toBe(true);
+    expect(list.viewerTier).toBe('administrator');
     expect(list.ownerId).toBe('user-id');
     expect(list.members.map((member) => member.id)).toEqual([
       'owner',
@@ -207,6 +208,7 @@ describe('GuildsService members', () => {
     const list = await service.listMembers('member-a', 'guild-id');
 
     expect(list.canManageMembers).toBe(false);
+    expect(list.viewerTier).toBe('member');
   });
 
   it('reports member management for MANAGE_GUILD', async () => {
@@ -223,6 +225,7 @@ describe('GuildsService members', () => {
     const list = await service.listMembers('manager', 'guild-id');
 
     expect(list.canManageMembers).toBe(true);
+    expect(list.viewerTier).toBe('moderator');
     expect(list.members).toEqual([]);
   });
 

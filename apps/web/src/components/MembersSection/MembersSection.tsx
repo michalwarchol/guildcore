@@ -1,9 +1,16 @@
-import { useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
+import { useCurrentUser } from '../../api/auth';
 import {
+  MEMBER_TIER_LABELS,
+  canAssignTier,
   useGuildMembers,
   useRemoveGuildMember,
+  useSetMemberTier,
   type GuildMember,
+  type GuildMemberList,
+  type MemberTier,
 } from '../../api/guilds';
+import { Alert, type AlertVariant } from '../Alert/Alert';
 import { Button } from '../Button/Button';
 import { Dialog } from '../Dialog/Dialog';
 import { MemberRow } from '../MemberRow/MemberRow';
@@ -19,15 +26,42 @@ export function MembersSection({
 }: MembersSectionProps): React.JSX.Element {
   const membersQuery = useGuildMembers(guildId);
   const removeMember = useRemoveGuildMember(guildId);
+  const setMemberTier = useSetMemberTier(guildId);
+  const currentUser = useCurrentUser();
   const [pending, setPending] = useState<GuildMember | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{
+    message: string;
+    variant: AlertVariant;
+  } | null>(null);
+  const dismissNotice = useCallback(() => setNotice(null), []);
   const removeTitleId = useId();
   const list = membersQuery.data;
 
   useEffect(() => {
     setPending(null);
     setActionError(null);
+    setNotice(null);
   }, [guildId]);
+
+  const changeTier = (member: GuildMember, tier: MemberTier): void => {
+    setNotice(null);
+    setMemberTier.mutate(
+      { userId: member.id, tier },
+      {
+        onSuccess: () =>
+          setNotice({
+            message: `${member.displayName} is now a ${MEMBER_TIER_LABELS[tier]}.`,
+            variant: 'info',
+          }),
+        onError: () =>
+          setNotice({
+            message: `${member.displayName}'s role could not be changed.`,
+            variant: 'danger',
+          }),
+      },
+    );
+  };
 
   return (
     <div className={styles.section}>
@@ -52,13 +86,24 @@ export function MembersSection({
               <li key={member.id}>
                 <MemberRow
                   member={member}
-                  options={removeOptions(list, member, setPending)}
+                  options={memberOptions(list, member, currentUser.data?.id, {
+                    onRemove: setPending,
+                    onChangeTier: changeTier,
+                    tierPending: setMemberTier.isPending,
+                  })}
                 />
               </li>
             ))}
           </ul>
         )}
       </nav>
+      {notice ? (
+        <Alert
+          message={notice.message}
+          variant={notice.variant}
+          onDismiss={dismissNotice}
+        />
+      ) : null}
       <Dialog
         open={pending !== null}
         onClose={() => setPending(null)}
@@ -102,20 +147,64 @@ export function MembersSection({
   );
 }
 
-function removeOptions(
-  list: { ownerId: string; canManageMembers: boolean },
+const TIER_OPTIONS: ReadonlyArray<{
+  label: string;
+  from: MemberTier;
+  to: MemberTier;
+}> = [
+  { label: 'Promote to Admin', from: 'member', to: 'administrator' },
+  { label: 'Promote to Mod', from: 'member', to: 'moderator' },
+  { label: 'Promote to Admin', from: 'moderator', to: 'administrator' },
+  { label: 'Relegate to Member', from: 'moderator', to: 'member' },
+  { label: 'Relegate to Mod', from: 'administrator', to: 'moderator' },
+  { label: 'Relegate to Member', from: 'administrator', to: 'member' },
+];
+
+type MemberHandlers = {
+  onRemove: (member: GuildMember) => void;
+  onChangeTier: (member: GuildMember, tier: MemberTier) => void;
+  tierPending: boolean;
+};
+
+function memberOptions(
+  list: GuildMemberList,
   member: GuildMember,
-  onRemove: (member: GuildMember) => void,
+  currentUserId: string | undefined,
+  { onRemove, onChangeTier, tierPending }: MemberHandlers,
 ): MenuOption[] | undefined {
-  if (!list.canManageMembers || member.id === list.ownerId) {
+  if (member.id === list.ownerId) {
     return undefined;
   }
-  return [
-    {
+  const options: MenuOption[] = [];
+  if (currentUserId !== undefined && member.id !== currentUserId) {
+    for (const option of TIER_OPTIONS) {
+      if (
+        option.from === member.tier &&
+        canAssignTier(list.viewerTier, member.tier, option.to)
+      ) {
+        options.push({
+          id: `tier-${option.to}`,
+          label: option.label,
+          onClick: () => {
+            if (!tierPending) {
+              onChangeTier(member, option.to);
+            }
+          },
+        });
+      }
+    }
+  }
+  if (list.canManageMembers) {
+    const last = options.at(-1);
+    if (last) {
+      options[options.length - 1] = { ...last, divider: true };
+    }
+    options.push({
       id: 'remove',
       label: 'Remove from guild',
       variant: 'danger',
       onClick: () => onRemove(member),
-    },
-  ];
+    });
+  }
+  return options.length > 0 ? options : undefined;
 }

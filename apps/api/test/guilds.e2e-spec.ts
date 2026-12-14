@@ -340,15 +340,17 @@ describe('Guilds and channels (e2e)', () => {
     }
 
     const dataSource = app.get(DataSource);
-    const moderatorRole = await dataSource.getRepository(Role).save(
-      dataSource.getRepository(Role).create({
-        guildId,
-        name: 'Moderator',
-        permissions: Permission.MANAGE_GUILD,
-        position: 1,
-        isDefault: false,
-      }),
-    );
+    const roles = await dataSource
+      .getRepository(Role)
+      .find({ where: { guildId }, order: { position: 'ASC' } });
+    expect(
+      roles.map((role) => [role.name, role.permissions, role.tier]),
+    ).toEqual([
+      ['Everyone', expect.any(Number), null],
+      ['Moderator', Permission.MANAGE_GUILD, 'moderator'],
+      ['Administrator', Permission.ADMINISTRATOR, 'administrator'],
+    ]);
+    const moderatorRole = roles[1];
     await dataSource.getRepository(MemberRole).save(
       dataSource.getRepository(MemberRole).create({
         guildId,
@@ -374,6 +376,120 @@ describe('Guilds and channels (e2e)', () => {
         [member.id, 'member'],
       ]),
     );
+  });
+
+  it('lets administrators and moderators change member tiers within their own', async () => {
+    const owner = await register('rankowner');
+    const admin = await register('rankadmin');
+    const moderator = await register('rankmoderator');
+    const member = await register('rankmember');
+    const outsider = await register('rankoutsider');
+    const guildId = (
+      await request(server)
+        .post('/api/v1/guilds')
+        .set('Origin', origin)
+        .set('Cookie', owner.cookies)
+        .set('X-CSRF-Token', owner.csrf)
+        .send({ name: 'Rank Guild' })
+        .expect(201)
+    ).body.id as string;
+    const invitation = await request(server)
+      .post(`/api/v1/guilds/${guildId}/invitations`)
+      .set('Origin', origin)
+      .set('Cookie', owner.cookies)
+      .set('X-CSRF-Token', owner.csrf)
+      .expect(201);
+    for (const person of [admin, moderator, member]) {
+      await request(server)
+        .post(`/api/v1/invitations/${invitation.body.token}/accept`)
+        .set('Origin', origin)
+        .set('Cookie', person.cookies)
+        .set('X-CSRF-Token', person.csrf)
+        .expect(200);
+    }
+
+    const setTier = (
+      actor: { cookies: string; csrf: string },
+      targetId: string,
+      tier: unknown,
+    ) =>
+      request(server)
+        .put(`/api/v1/guilds/${guildId}/members/${targetId}/tier`)
+        .set('Origin', origin)
+        .set('Cookie', actor.cookies)
+        .set('X-CSRF-Token', actor.csrf)
+        .send({ tier });
+    const tiers = async (): Promise<Map<string, string>> => {
+      const list = await request(server)
+        .get(`/api/v1/guilds/${guildId}/members`)
+        .set('Cookie', owner.cookies)
+        .expect(200);
+      return new Map(
+        list.body.members.map((person: { id: string; tier: string }) => [
+          person.id,
+          person.tier,
+        ]),
+      );
+    };
+
+    // A member cannot change anyone.
+    await setTier(member, moderator.id, 'moderator').expect(403);
+
+    // The owner promotes and demotes.
+    await setTier(owner, admin.id, 'moderator').expect(204);
+    await setTier(owner, admin.id, 'administrator').expect(204);
+    await setTier(owner, moderator.id, 'moderator').expect(204);
+    expect(await tiers()).toEqual(
+      new Map([
+        [owner.id, 'administrator'],
+        [admin.id, 'administrator'],
+        [moderator.id, 'moderator'],
+        [member.id, 'member'],
+      ]),
+    );
+    const moderatorView = await request(server)
+      .get(`/api/v1/guilds/${guildId}/members`)
+      .set('Cookie', moderator.cookies)
+      .expect(200);
+    expect(moderatorView.body.viewerTier).toBe('moderator');
+
+    // A moderator works at or below their own tier.
+    await setTier(moderator, member.id, 'administrator').expect(403);
+    await setTier(moderator, admin.id, 'member').expect(403);
+    await setTier(moderator, member.id, 'moderator').expect(204);
+    await setTier(moderator, member.id, 'member').expect(204);
+    await setTier(moderator, member.id, 'member').expect(204);
+
+    // Nobody changes themselves or the owner.
+    await setTier(moderator, moderator.id, 'member').expect(403);
+    await setTier(admin, admin.id, 'member').expect(403);
+    await setTier(admin, owner.id, 'member').expect(403);
+
+    // An administrator can demote another administrator.
+    await setTier(admin, moderator.id, 'administrator').expect(204);
+    await setTier(admin, moderator.id, 'member').expect(204);
+
+    await setTier(outsider, member.id, 'moderator').expect(404);
+    await setTier(owner, outsider.id, 'moderator').expect(404);
+    await setTier(owner, member.id, 'owner').expect(400);
+    await request(server)
+      .put(`/api/v1/guilds/${guildId}/members/${member.id}/tier`)
+      .send({ tier: 'moderator' })
+      .expect(401);
+
+    expect(await tiers()).toEqual(
+      new Map([
+        [owner.id, 'administrator'],
+        [admin.id, 'administrator'],
+        [moderator.id, 'member'],
+        [member.id, 'member'],
+      ]),
+    );
+    const assignments = await app
+      .get(DataSource)
+      .getRepository(MemberRole)
+      .count({ where: { guildId, userId: moderator.id } });
+    expect(assignments).toBe(1);
   });
 
   it('lists members by role and lets a manager remove anyone but the owner', async () => {
