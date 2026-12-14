@@ -59,6 +59,7 @@ export function memberList(canManageMembers: boolean): GuildMemberList {
   return {
     ownerId: 'host',
     canManageMembers,
+    viewerTier: canManageMembers ? 'moderator' : 'member',
     members: [
       {
         id: 'host',

@@ -98,6 +98,7 @@ function membersResponse(): Response {
   return Response.json({
     ownerId: 'user-2',
     canManageMembers: false,
+    viewerTier: 'member',
     members: [
       {
         id: 'user-2',
@@ -579,6 +580,7 @@ describe('ChannelChat', () => {
             return Response.json({
               ownerId: 'user-2',
               canManageMembers: false,
+              viewerTier: 'member',
               members: [],
             });
           }

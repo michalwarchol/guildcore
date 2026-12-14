@@ -10,6 +10,7 @@ const guildId = 'guild-1';
 const list: GuildMemberList = {
   ownerId: 'user-owner',
   canManageMembers: true,
+  viewerTier: 'administrator',
   members: [
     {
       id: 'user-owner',
@@ -43,6 +44,7 @@ function requestUrl(input: RequestInfo): string {
 function renderSidebar(
   members: GuildMemberList = list,
   guilds: unknown = null,
+  tierStatus = 204,
 ): QueryClient {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -55,6 +57,14 @@ function renderSidebar(
       const url = requestUrl(input);
       if (method === 'DELETE') {
         return new Response(null, { status: 204 });
+      }
+      if (method === 'PUT') {
+        return tierStatus === 204
+          ? new Response(null, { status: 204 })
+          : Response.json(
+              { message: 'Missing permission' },
+              { status: tierStatus },
+            );
       }
       if (url.endsWith('/members')) {
         return Response.json(members);
@@ -185,6 +195,88 @@ describe('MembersSection', () => {
     });
   });
 
+  it('offers each tier change an administrator may make and confirms it', async () => {
+    const queryClient = renderSidebar(rankedList('administrator'));
+    signIn(queryClient, 'user-owner');
+
+    expect(await menuLabels('Ada Member')).toEqual([
+      'Promote to Admin',
+      'Promote to Mod',
+      'Remove from guild',
+    ]);
+    expect(await menuLabels('Mia Moderator')).toEqual([
+      'Promote to Admin',
+      'Relegate to Member',
+      'Remove from guild',
+    ]);
+    expect(await menuLabels('Abe Admin')).toEqual([
+      'Relegate to Mod',
+      'Relegate to Member',
+      'Remove from guild',
+    ]);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Actions for Ada Member' }),
+    );
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Promote to Mod' }));
+
+    await waitFor(() => {
+      expect(fetch).toHaveBeenCalledWith(
+        expect.stringContaining(
+          `/api/v1/guilds/${guildId}/members/user-ada/tier`,
+        ),
+        expect.objectContaining({
+          method: 'PUT',
+          body: JSON.stringify({ tier: 'moderator' }),
+        }),
+      );
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Ada Member is now a Moderator.',
+    );
+  });
+
+  it('limits a moderator to tiers at or below their own', async () => {
+    const queryClient = renderSidebar(rankedList('moderator'));
+    signIn(queryClient, 'user-mia');
+
+    expect(await menuLabels('Ada Member')).toEqual([
+      'Promote to Mod',
+      'Remove from guild',
+    ]);
+    expect(await menuLabels('Abe Admin')).toEqual(['Remove from guild']);
+    expect(await menuLabels('Mia Moderator')).toEqual(['Remove from guild']);
+  });
+
+  it('offers no tier changes to a member', async () => {
+    const queryClient = renderSidebar({
+      ...rankedList('member'),
+      canManageMembers: false,
+    });
+    signIn(queryClient, 'user-ada');
+
+    expect(await screen.findByText('Mia Moderator')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /^Actions for/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows a danger alert when the tier change fails', async () => {
+    const queryClient = renderSidebar(rankedList('administrator'), null, 403);
+    signIn(queryClient, 'user-owner');
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Actions for Mia Moderator' }),
+    );
+    fireEvent.click(
+      screen.getByRole('menuitem', { name: 'Relegate to Member' }),
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Mia Moderator's role could not be changed.",
+    );
+  });
+
   it('shows an error when members cannot be loaded', async () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -204,3 +296,56 @@ describe('MembersSection', () => {
     ).toBeInTheDocument();
   });
 });
+
+function rankedList(
+  viewerTier: GuildMemberList['viewerTier'],
+): GuildMemberList {
+  return {
+    ...list,
+    viewerTier,
+    members: [
+      list.members[0],
+      {
+        id: 'user-abe',
+        username: 'abe',
+        displayName: 'Abe Admin',
+        avatarUrl: null,
+        joinedAt: '2026-01-01T06:00:00.000Z',
+        tier: 'administrator',
+      },
+      {
+        id: 'user-mia',
+        username: 'mia',
+        displayName: 'Mia Moderator',
+        avatarUrl: null,
+        joinedAt: '2026-01-01T12:00:00.000Z',
+        tier: 'moderator',
+      },
+      list.members[1],
+    ],
+  };
+}
+
+function signIn(queryClient: QueryClient, id: string): void {
+  queryClient.setQueryData(currentUserQueryKey, {
+    id,
+    username: id,
+    email: `${id}@example.com`,
+    displayName: id,
+    avatarUrl: null,
+  });
+}
+
+async function menuLabels(displayName: string): Promise<string[]> {
+  fireEvent.click(
+    await screen.findByRole('button', { name: `Actions for ${displayName}` }),
+  );
+  const labels = screen
+    .getAllByRole('menuitem')
+    .map((item) => item.textContent ?? '');
+  fireEvent.keyDown(document, { key: 'Escape' });
+  await waitFor(() => {
+    expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
+  });
+  return labels;
+}
