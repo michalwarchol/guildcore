@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   NotFoundException,
@@ -6,7 +7,8 @@ import {
 import { Channel } from '../channels/channel.entity';
 import { Permission } from '../guilds/permissions';
 import { User } from '../users/user.entity';
-import { Message } from './message.entity';
+import { MAX_PINNED_MESSAGES, Message } from './message.entity';
+import { encodeMessageCursor } from './message-cursor';
 import { MessagesService } from './messages.service';
 
 describe('MessagesService.typingAuthor', () => {
@@ -137,6 +139,8 @@ describe('MessagesService on event messages', () => {
       createdAt: new Date(),
       editedAt: null,
       deletedAt: null,
+      pinnedAt: null,
+      pinnedById: null,
     };
   }
 
@@ -172,5 +176,297 @@ describe('MessagesService on event messages', () => {
       'Remove the event instead',
     );
     expect(repository.save).not.toHaveBeenCalled();
+  });
+});
+
+describe('MessagesService pins and history windows', () => {
+  const channel: Channel = {
+    id: 'channel-1',
+    guildId: 'guild-1',
+    sectionId: null,
+    name: 'lobby',
+    type: 'text',
+    emoji: '#',
+    gameTag: null,
+    position: 0,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+  const CAN_SEND = Permission.VIEW_CHANNEL | Permission.SEND_MESSAGES;
+
+  function stored(
+    id: string,
+    minute: number,
+    overrides: Partial<Message> = {},
+  ): Message {
+    return {
+      id,
+      channelId: channel.id,
+      authorId: 'author',
+      clientMessageId: null,
+      kind: 'user',
+      parts: [{ type: 'text', text: id }],
+      createdAt: new Date(Date.UTC(2026, 0, 1, 0, minute)),
+      editedAt: null,
+      deletedAt: null,
+      pinnedAt: null,
+      pinnedById: null,
+      ...overrides,
+    };
+  }
+
+  function setup(granted: number, message: Message = stored('m-1', 1)) {
+    const repository = {
+      findById: jest.fn().mockResolvedValue(message),
+      save: jest.fn((saved: Message) => Promise.resolve(saved)),
+      pin: jest.fn(),
+      pins: jest.fn().mockResolvedValue([]),
+      history: jest.fn().mockResolvedValue([]),
+      newer: jest.fn().mockResolvedValue([]),
+    };
+    const broadcaster = { updated: jest.fn(), deleted: jest.fn() };
+    const users = {
+      findByIds: jest.fn((ids: string[]) =>
+        Promise.resolve(
+          ids.map((id) => ({
+            id,
+            username: id,
+            displayName: id.toUpperCase(),
+            avatarKey: null,
+          })),
+        ),
+      ),
+    };
+    const images = {
+      sign: jest.fn(() => Promise.resolve(null)),
+      discardMany: jest.fn(() => Promise.resolve([])),
+    };
+    const service = new MessagesService(
+      { requireTextChannel: jest.fn().mockResolvedValue(channel) } as never,
+      { permissionsFor: jest.fn().mockResolvedValue(granted) } as never,
+      users as never,
+      images as never,
+      repository as never,
+      broadcaster as never,
+    );
+    return { service, repository, broadcaster };
+  }
+
+  it('pins a message, names who pinned it, and broadcasts the change', async () => {
+    const message = stored('m-1', 1);
+    const { service, repository, broadcaster } = setup(CAN_SEND, message);
+    const pinnedAt = new Date('2026-02-01T00:00:00.000Z');
+    repository.pin.mockResolvedValue({
+      status: 'pinned',
+      changed: true,
+      message: stored('m-1', 1, { pinnedAt, pinnedById: 'pinner' }),
+    });
+
+    const response = await service.pin('pinner', 'm-1');
+
+    expect(repository.pin).toHaveBeenCalledWith('m-1', 'pinner');
+    expect(response).toMatchObject({
+      id: 'm-1',
+      pinnedAt: pinnedAt.toISOString(),
+      pinnedBy: { id: 'pinner', displayName: 'PINNER' },
+      editedAt: null,
+    });
+    expect(broadcaster.updated).toHaveBeenCalledWith(response);
+  });
+
+  it('does not broadcast pinning a message that is already pinned', async () => {
+    const message = stored('m-1', 1, {
+      pinnedAt: new Date(),
+      pinnedById: 'someone',
+    });
+    const { service, repository, broadcaster } = setup(CAN_SEND, message);
+    repository.pin.mockResolvedValue({
+      status: 'pinned',
+      changed: false,
+      message,
+    });
+
+    await service.pin('pinner', 'm-1');
+
+    expect(broadcaster.updated).not.toHaveBeenCalled();
+  });
+
+  it('refuses to pin in a full channel', async () => {
+    const { service, repository, broadcaster } = setup(CAN_SEND);
+    repository.pin.mockResolvedValue({ status: 'full' });
+
+    await expect(service.pin('pinner', 'm-1')).rejects.toThrow(
+      `This channel already has ${MAX_PINNED_MESSAGES} pinned messages`,
+    );
+    expect(broadcaster.updated).not.toHaveBeenCalled();
+  });
+
+  it('refuses to pin or unpin a deleted message', async () => {
+    const { service, repository } = setup(
+      CAN_SEND,
+      stored('m-1', 1, { deletedAt: new Date(), parts: [] }),
+    );
+
+    await expect(service.pin('pinner', 'm-1')).rejects.toThrow(
+      ConflictException,
+    );
+    await expect(service.unpin('pinner', 'm-1')).rejects.toThrow(
+      ConflictException,
+    );
+    expect(repository.pin).not.toHaveBeenCalled();
+    expect(repository.save).not.toHaveBeenCalled();
+  });
+
+  it('needs Send Messages to pin or unpin', async () => {
+    const { service, repository } = setup(Permission.VIEW_CHANNEL);
+
+    await expect(service.pin('pinner', 'm-1')).rejects.toThrow(
+      ForbiddenException,
+    );
+    await expect(service.unpin('pinner', 'm-1')).rejects.toThrow(
+      ForbiddenException,
+    );
+    expect(repository.pin).not.toHaveBeenCalled();
+  });
+
+  it('unpins a pinned message and leaves an unpinned one alone', async () => {
+    const pinned = stored('m-1', 1, {
+      pinnedAt: new Date(),
+      pinnedById: 'someone',
+    });
+    const { service, repository, broadcaster } = setup(CAN_SEND, pinned);
+
+    const response = await service.unpin('member', 'm-1');
+    expect(response).toMatchObject({ pinnedAt: null, pinnedBy: null });
+    expect(repository.save).toHaveBeenCalledTimes(1);
+    expect(broadcaster.updated).toHaveBeenCalledTimes(1);
+
+    repository.findById.mockResolvedValue(stored('m-2', 2));
+    await service.unpin('member', 'm-2');
+    expect(repository.save).toHaveBeenCalledTimes(1);
+    expect(broadcaster.updated).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears the pin when a message is removed', async () => {
+    const pinned = stored('m-1', 1, {
+      authorId: 'member',
+      pinnedAt: new Date(),
+      pinnedById: 'someone',
+    });
+    const { service, repository } = setup(CAN_SEND, pinned);
+
+    await service.remove('member', 'm-1');
+
+    expect(repository.save).toHaveBeenCalledWith(
+      expect.objectContaining({ pinnedAt: null, pinnedById: null }),
+    );
+  });
+
+  it('lists pinned messages for members who can view the channel', async () => {
+    const { service, repository } = setup(Permission.VIEW_CHANNEL);
+    repository.pins.mockResolvedValue([
+      stored('m-2', 2, { pinnedAt: new Date(), pinnedById: 'b' }),
+    ]);
+
+    const result = await service.listPins('member', channel.id);
+
+    expect(repository.pins).toHaveBeenCalledWith(channel.id);
+    expect(result.messages.map((message) => message.id)).toEqual(['m-2']);
+    expect(result.messages[0].pinnedBy).toMatchObject({ id: 'b' });
+  });
+
+  it('centres a window on the target with cursors both ways', async () => {
+    const target = stored('m-5', 5);
+    const { service, repository } = setup(CAN_SEND, target);
+    // limit 4: one older and two newer around the target, plus one extra each.
+    repository.history.mockResolvedValue([stored('m-4', 4), stored('m-3', 3)]);
+    repository.newer.mockResolvedValue([
+      stored('m-6', 6),
+      stored('m-7', 7),
+      stored('m-8', 8),
+    ]);
+
+    const page = await service.list('member', channel.id, {
+      around: 'm-5',
+      limit: '4',
+    });
+
+    const anchor = { createdAt: target.createdAt.toISOString(), id: 'm-5' };
+    expect(repository.history).toHaveBeenCalledWith(channel.id, anchor, 2);
+    expect(repository.newer).toHaveBeenCalledWith(channel.id, anchor, 3);
+    expect(page.messages.map((message) => message.id)).toEqual([
+      'm-7',
+      'm-6',
+      'm-5',
+      'm-4',
+    ]);
+    expect(page.nextCursor).toBe(
+      encodeMessageCursor(new Date(Date.UTC(2026, 0, 1, 0, 4)), 'm-4'),
+    );
+    expect(page.newerCursor).toBe(
+      encodeMessageCursor(new Date(Date.UTC(2026, 0, 1, 0, 7)), 'm-7'),
+    );
+  });
+
+  it('has no cursors when the window holds the whole channel', async () => {
+    const { service } = setup(CAN_SEND, stored('m-1', 1));
+
+    const page = await service.list('member', channel.id, { around: 'm-1' });
+
+    expect(page).toMatchObject({ nextCursor: null, newerCursor: null });
+    expect(page.messages.map((message) => message.id)).toEqual(['m-1']);
+  });
+
+  it('hides a target from another channel', async () => {
+    const { service } = setup(
+      CAN_SEND,
+      stored('m-1', 1, { channelId: 'channel-2' }),
+    );
+
+    await expect(
+      service.list('member', channel.id, { around: 'm-1' }),
+    ).rejects.toThrow(NotFoundException);
+  });
+
+  it('pages newer messages newest first', async () => {
+    const { service, repository } = setup(CAN_SEND);
+    repository.newer.mockResolvedValue([
+      stored('m-2', 2),
+      stored('m-3', 3),
+      stored('m-4', 4),
+    ]);
+    const after = encodeMessageCursor(
+      new Date(Date.UTC(2026, 0, 1, 0, 1)),
+      '00000000-0000-4000-8000-000000000001',
+    );
+
+    const page = await service.list('member', channel.id, {
+      after,
+      limit: '2',
+    });
+
+    expect(page.messages.map((message) => message.id)).toEqual(['m-3', 'm-2']);
+    expect(page.nextCursor).toBeNull();
+    expect(page.newerCursor).toBe(
+      encodeMessageCursor(new Date(Date.UTC(2026, 0, 1, 0, 3)), 'm-3'),
+    );
+  });
+
+  it('rejects more than one of cursor, after and around', async () => {
+    const { service } = setup(CAN_SEND);
+    const cursor = encodeMessageCursor(
+      new Date(),
+      '00000000-0000-4000-8000-000000000001',
+    );
+
+    await expect(
+      service.list('member', channel.id, { cursor, around: 'm-1' }),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      service.list('member', channel.id, { cursor, after: cursor }),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      service.list('member', channel.id, { after: 'nope' }),
+    ).rejects.toThrow('Invalid cursor');
   });
 });

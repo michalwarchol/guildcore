@@ -3,12 +3,15 @@ import { InjectRepository } from '@nestjs/typeorm';
 import {
   DataSource,
   EntityManager,
+  IsNull,
+  Not,
   QueryFailedError,
   Repository,
 } from 'typeorm';
 import { MessageCursor } from './message-cursor';
 import {
   EventPart,
+  MAX_PINNED_MESSAGES,
   MESSAGE_KIND_USER,
   Message,
   MessagePart,
@@ -25,6 +28,11 @@ export interface InsertedMessage {
   message: Message;
   created: boolean;
 }
+
+export type PinResult =
+  | { status: 'pinned'; message: Message; changed: boolean }
+  | { status: 'deleted' }
+  | { status: 'full' };
 
 @Injectable()
 export class MessagesRepository {
@@ -65,6 +73,74 @@ export class MessagesRepository {
     return query.getMany();
   }
 
+  /** Messages after the cursor, oldest first: the reverse of history(). */
+  newer(
+    channelId: string,
+    cursor: MessageCursor,
+    limit: number,
+  ): Promise<Message[]> {
+    return this.messages
+      .createQueryBuilder('message')
+      .where('message.channelId = :channelId', { channelId })
+      .andWhere(
+        '(message.createdAt > :createdAt OR (message.createdAt = :createdAt AND message.id > :id))',
+        { createdAt: new Date(cursor.createdAt), id: cursor.id },
+      )
+      .orderBy('message.createdAt', 'ASC')
+      .addOrderBy('message.id', 'ASC')
+      .take(limit)
+      .getMany();
+  }
+
+  /** Pinned messages of a channel, most recently pinned first. */
+  pins(channelId: string): Promise<Message[]> {
+    return this.messages.find({
+      where: { channelId, pinnedAt: Not(IsNull()), deletedAt: IsNull() },
+      order: { pinnedAt: 'DESC', id: 'DESC' },
+      take: MAX_PINNED_MESSAGES,
+    });
+  }
+
+  /**
+   * Pins a message unless its channel is full. An advisory lock per channel
+   * serializes pins, so two members cannot both take the last place.
+   */
+  pin(messageId: string, userId: string): Promise<PinResult> {
+    return this.dataSource.transaction(async (manager) => {
+      const repository = manager.getRepository(Message);
+      const message = await repository.findOne({
+        where: { id: messageId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!message || message.deletedAt) {
+        return { status: 'deleted' };
+      }
+      if (message.pinnedAt) {
+        return { status: 'pinned', message, changed: false };
+      }
+      await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+        `message-pins:${message.channelId}`,
+      ]);
+      const pinned = await repository.count({
+        where: {
+          channelId: message.channelId,
+          pinnedAt: Not(IsNull()),
+          deletedAt: IsNull(),
+        },
+      });
+      if (pinned >= MAX_PINNED_MESSAGES) {
+        return { status: 'full' };
+      }
+      message.pinnedAt = new Date();
+      message.pinnedById = userId;
+      return {
+        status: 'pinned',
+        message: await repository.save(message),
+        changed: true,
+      };
+    });
+  }
+
   save(message: Message): Promise<Message> {
     return this.messages.save(message);
   }
@@ -81,6 +157,8 @@ export class MessagesRepository {
         parts: input.parts,
         editedAt: null,
         deletedAt: null,
+        pinnedAt: null,
+        pinnedById: null,
       }),
     );
   }
@@ -112,6 +190,8 @@ export class MessagesRepository {
     }
     message.parts = [];
     message.deletedAt = new Date();
+    message.pinnedAt = null;
+    message.pinnedById = null;
     return repository.save(message);
   }
 

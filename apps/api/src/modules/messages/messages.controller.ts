@@ -9,6 +9,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   Res,
@@ -29,6 +30,7 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiPayloadTooLargeResponse,
+  ApiQuery,
   ApiTags,
   ApiUnauthorizedResponse,
   ApiUnsupportedMediaTypeResponse,
@@ -48,6 +50,7 @@ import {
   CreateMessageRequestDto,
   MessagePageResponseDto,
   MessageResponseDto,
+  PinnedMessagesResponseDto,
   UpdateMessageRequestDto,
 } from './message.dto';
 import {
@@ -57,6 +60,7 @@ import {
   MESSAGE_IMAGES_FIELD,
   messageUpload,
 } from './message-uploads';
+import { MAX_PINNED_MESSAGES } from './message.entity';
 import { MessagesService } from './messages.service';
 
 const MESSAGE_RATE_LIMIT = 30;
@@ -70,7 +74,17 @@ export class MessagesController {
   constructor(private readonly messages: MessagesService) {}
 
   @Get('channels/:channelId/messages')
-  @ApiOperation({ summary: 'List messages in a text channel, newest first' })
+  @ApiOperation({
+    summary: 'List messages in a text channel, newest first',
+    description:
+      'Without parameters, returns the newest page. `cursor` loads older ' +
+      'messages, `after` newer ones, and `around` a page centred on one ' +
+      'message, for jumping to it. Use at most one of the three.',
+  })
+  @ApiQuery({ name: 'cursor', required: false, description: 'A nextCursor' })
+  @ApiQuery({ name: 'after', required: false, description: 'A newerCursor' })
+  @ApiQuery({ name: 'around', required: false, format: 'uuid' })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
   @ApiOkResponse({ type: MessagePageResponseDto })
   @ApiUnauthorizedResponse()
   @ApiForbiddenResponse()
@@ -79,9 +93,31 @@ export class MessagesController {
     @CurrentUser() user: User,
     @Param('channelId', ParseUUIDPipe) channelId: string,
     @Query('cursor') cursor?: string,
+    @Query('after') after?: string,
+    @Query('around', new ParseUUIDPipe({ optional: true })) around?: string,
     @Query('limit') limit?: string,
   ): Promise<MessagePageResponseDto> {
-    return this.messages.list(user.id, channelId, cursor, limit);
+    return this.messages.list(user.id, channelId, {
+      cursor,
+      after,
+      around,
+      limit,
+    });
+  }
+
+  @Get('channels/:channelId/pins')
+  @ApiOperation({
+    summary: 'List pinned messages in a text channel, latest pin first',
+  })
+  @ApiOkResponse({ type: PinnedMessagesResponseDto })
+  @ApiUnauthorizedResponse()
+  @ApiForbiddenResponse()
+  @ApiNotFoundResponse()
+  listPins(
+    @CurrentUser() user: User,
+    @Param('channelId', ParseUUIDPipe) channelId: string,
+  ): Promise<PinnedMessagesResponseDto> {
+    return this.messages.listPins(user.id, channelId);
   }
 
   @Post('channels/:channelId/messages')
@@ -178,6 +214,55 @@ export class MessagesController {
     @Body() body: UpdateMessageRequestDto,
   ): Promise<MessageResponseDto> {
     return this.messages.update(user.id, messageId, body.parts);
+  }
+
+  @Put('messages/:messageId/pin')
+  @UseGuards(ThrottlerGuard, CsrfGuard)
+  @CsrfMode('token')
+  @Throttle({
+    default: {
+      limit: MESSAGE_RATE_LIMIT,
+      ttl: MESSAGE_RATE_WINDOW_MS,
+      getTracker: (request: Record<string, unknown>) =>
+        messageRateTracker(request),
+    },
+  })
+  @ApiOperation({
+    summary: 'Pin a message in its channel',
+    description: `Needs Send Messages. A channel holds at most ${MAX_PINNED_MESSAGES} pinned messages. Pinning a pinned message changes nothing.`,
+  })
+  @ApiOkResponse({ type: MessageResponseDto })
+  @ApiConflictResponse({
+    description: 'The message is deleted, or the channel is full',
+  })
+  @ApiUnauthorizedResponse()
+  @ApiForbiddenResponse()
+  @ApiNotFoundResponse()
+  pin(
+    @CurrentUser() user: User,
+    @Param('messageId', ParseUUIDPipe) messageId: string,
+  ): Promise<MessageResponseDto> {
+    return this.messages.pin(user.id, messageId);
+  }
+
+  @Delete('messages/:messageId/pin')
+  @UseGuards(CsrfGuard)
+  @CsrfMode('token')
+  @ApiOperation({
+    summary: 'Unpin a message',
+    description:
+      'Needs Send Messages. Unpinning an unpinned message changes nothing.',
+  })
+  @ApiOkResponse({ type: MessageResponseDto })
+  @ApiConflictResponse({ description: 'The message is deleted' })
+  @ApiUnauthorizedResponse()
+  @ApiForbiddenResponse()
+  @ApiNotFoundResponse()
+  unpin(
+    @CurrentUser() user: User,
+    @Param('messageId', ParseUUIDPipe) messageId: string,
+  ): Promise<MessageResponseDto> {
+    return this.messages.unpin(user.id, messageId);
   }
 
   @Delete('messages/:messageId')

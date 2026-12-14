@@ -42,6 +42,15 @@ describe('Text messages (e2e)', () => {
   });
 
   afterAll(async () => {
+    // Guilds go first, as the app requires before deleting an owner. Deleting
+    // both at once would update (author, pinner) and delete a message's channel
+    // in one statement, which PostgreSQL's foreign key check refuses.
+    await app.get(DataSource).query(
+      `DELETE FROM guilds WHERE owner_id IN (
+         SELECT id FROM users WHERE email LIKE $1
+       )`,
+      [`%${EMAIL_DOMAIN}`],
+    );
     await app
       .get(DataSource)
       .getRepository(User)
@@ -313,6 +322,200 @@ describe('Text messages (e2e)', () => {
       memberSocket.close();
       outsiderSocket.close();
     }
+  });
+
+  it('pins and unpins messages, capped per channel and live to subscribers', async () => {
+    const owner = await register('pinowner');
+    const member = await register('pinmember');
+    const outsider = await register('pinout');
+    const guildId = await createGuild(owner, 'Pin Guild');
+    await join(owner, member, guildId);
+    const channelId = await createChannel(owner, guildId, 'pins', 'text');
+    const first = await send(owner, channelId, 'first');
+    const second = await send(owner, channelId, 'second');
+
+    const memberSocket = await connect(member.cookies);
+    const updated: Array<{ id: string; pinnedAt: string | null }> = [];
+    memberSocket.on('message.updated', (event) => updated.push(event));
+    try {
+      expect(await subscribe(memberSocket, channelId)).toEqual({ ok: true });
+
+      const pinned = await pin(member, first.body.id as string).expect(200);
+      expect(pinned.body).toMatchObject({
+        id: first.body.id,
+        pinnedAt: expect.any(String),
+        pinnedBy: { id: member.id },
+        editedAt: null,
+      });
+      await waitFor(() => updated.length === 1);
+      expect(updated[0]).toMatchObject({
+        id: first.body.id,
+        pinnedAt: pinned.body.pinnedAt,
+      });
+
+      // Pinning again changes nothing and tells nobody.
+      const again = await pin(owner, first.body.id as string).expect(200);
+      expect(again.body.pinnedAt).toBe(pinned.body.pinnedAt);
+      expect(again.body.pinnedBy).toMatchObject({ id: member.id });
+      await pin(owner, second.body.id as string).expect(200);
+      await waitFor(() => updated.length === 2);
+
+      const list = await request(server)
+        .get(`/api/v1/channels/${channelId}/pins`)
+        .set('Cookie', member.cookies)
+        .expect(200);
+      expect(
+        list.body.messages.map((message: { id: string }) => message.id),
+      ).toEqual([second.body.id, first.body.id]);
+      await request(server)
+        .get(`/api/v1/channels/${channelId}/pins`)
+        .set('Cookie', outsider.cookies)
+        .expect(404);
+
+      const unpinned = await unpin(member, first.body.id as string).expect(200);
+      expect(unpinned.body).toMatchObject({ pinnedAt: null, pinnedBy: null });
+      await waitFor(() => updated.length === 3);
+      await unpin(member, first.body.id as string).expect(200);
+      await delay(100);
+      expect(updated).toHaveLength(3);
+
+      // Removing a pinned message takes it off the list.
+      await request(server)
+        .delete(`/api/v1/messages/${second.body.id}`)
+        .set('Origin', origin)
+        .set('Cookie', owner.cookies)
+        .set('X-CSRF-Token', owner.csrf)
+        .expect(204);
+      const afterRemove = await request(server)
+        .get(`/api/v1/channels/${channelId}/pins`)
+        .set('Cookie', member.cookies)
+        .expect(200);
+      expect(afterRemove.body.messages).toEqual([]);
+      await pin(member, second.body.id as string).expect(409);
+    } finally {
+      memberSocket.close();
+    }
+
+    await pin(outsider, first.body.id as string).expect(404);
+    await pin(member, randomUUID()).expect(404);
+    await request(server)
+      .put(`/api/v1/messages/${first.body.id}/pin`)
+      .set('Origin', origin)
+      .set('Cookie', member.cookies)
+      .expect(403);
+
+    // Fill the channel to the cap directly; the next pin is refused.
+    const fillers: string[] = [];
+    for (let index = 0; index < 50; index += 1) {
+      const filler = await send(owner, channelId, `filler ${index}`);
+      fillers.push(filler.body.id as string);
+    }
+    await app
+      .get(DataSource)
+      .query(
+        `UPDATE messages SET pinned_at = now(), pinned_by_id = $1 WHERE id = ANY($2::uuid[])`,
+        [owner.id, fillers],
+      );
+    const full = await pin(member, first.body.id as string).expect(409);
+    expect(full.body.message).toBe(
+      'This channel already has 50 pinned messages',
+    );
+    await unpin(member, fillers[0]).expect(200);
+    await pin(member, first.body.id as string).expect(200);
+
+    await app
+      .get(DataSource)
+      .getRepository(Role)
+      .update(
+        { guildId, isDefault: true },
+        { permissions: Permission.VIEW_CHANNEL },
+      );
+    await unpin(member, first.body.id as string).expect(403);
+    await request(server)
+      .get(`/api/v1/channels/${channelId}/pins`)
+      .set('Cookie', member.cookies)
+      .expect(200);
+
+    const docs = await request(server).get('/api/docs-json').expect(200);
+    expect(docs.body.paths['/api/v1/channels/{channelId}/pins']).toBeDefined();
+    expect(docs.body.paths['/api/v1/messages/{messageId}/pin']).toBeDefined();
+  });
+
+  it('loads a window around a message and pages out from it both ways', async () => {
+    const owner = await register('winowner');
+    const outsider = await register('winout');
+    const guildId = await createGuild(owner, 'Window Guild');
+    const channelId = await createChannel(owner, guildId, 'window', 'text');
+    const otherChannel = await createChannel(owner, guildId, 'other', 'text');
+    const ids: string[] = [];
+    for (let index = 0; index < 9; index += 1) {
+      const sent = await send(owner, channelId, `m${index}`);
+      ids.push(sent.body.id as string);
+    }
+    // Equal timestamps for a few rows check the id tie-breaker.
+    await app
+      .get(DataSource)
+      .query(`UPDATE messages SET created_at = $1 WHERE id = ANY($2::uuid[])`, [
+        '2026-01-01T00:00:00.000Z',
+        ids.slice(0, 4),
+      ]);
+    const expected = (
+      await app
+        .get(DataSource)
+        .getRepository(Message)
+        .find({
+          where: { channelId },
+          order: { createdAt: 'DESC', id: 'DESC' },
+        })
+    ).map((message) => message.id);
+    const target = expected[4];
+
+    const around = await history(owner, channelId, {
+      around: target,
+      limit: 3,
+    });
+    expect(
+      around.body.messages.map((message: { id: string }) => message.id),
+    ).toEqual(expected.slice(3, 6));
+    expect(around.body.nextCursor).toEqual(expect.any(String));
+    expect(around.body.newerCursor).toEqual(expect.any(String));
+
+    const seen: string[] = [target];
+    let newer: string | null = (
+      await history(owner, channelId, { around: target, limit: 1 })
+    ).body.newerCursor;
+    while (newer) {
+      const page = await history(owner, channelId, { after: newer, limit: 1 });
+      seen.unshift(
+        ...page.body.messages.map((message: { id: string }) => message.id),
+      );
+      newer = page.body.newerCursor;
+    }
+    let older: string | null = (
+      await history(owner, channelId, { around: target, limit: 1 })
+    ).body.nextCursor;
+    while (older) {
+      const page = await history(owner, channelId, { cursor: older, limit: 1 });
+      seen.push(
+        ...page.body.messages.map((message: { id: string }) => message.id),
+      );
+      older = page.body.nextCursor;
+    }
+    expect(seen).toEqual(expected);
+
+    const newest = await history(owner, channelId, { around: expected[0] });
+    expect(newest.body.newerCursor).toBeNull();
+    expect(newest.body.messages).toHaveLength(9);
+
+    await history(owner, otherChannel, { around: target }).expect(404);
+    await history(owner, channelId, { around: randomUUID() }).expect(404);
+    await history(owner, channelId, { around: 'not-a-uuid' }).expect(400);
+    await history(owner, channelId, {
+      around: target,
+      cursor: around.body.nextCursor as string,
+    }).expect(400);
+    await history(owner, channelId, { after: 'not-a-cursor' }).expect(400);
+    await history(outsider, channelId, { around: target }).expect(404);
   });
 
   it('fans typing state out to other channel subscribers', async () => {
@@ -620,6 +823,38 @@ describe('Text messages (e2e)', () => {
       .query({ cursor: 'not-a-cursor' })
       .set('Cookie', author.cookies)
       .expect(400);
+  }
+
+  function pin(account: Account, messageId: string): request.Test {
+    return request(server)
+      .put(`/api/v1/messages/${messageId}/pin`)
+      .set('Origin', origin)
+      .set('Cookie', account.cookies)
+      .set('X-CSRF-Token', account.csrf);
+  }
+
+  function unpin(account: Account, messageId: string): request.Test {
+    return request(server)
+      .delete(`/api/v1/messages/${messageId}/pin`)
+      .set('Origin', origin)
+      .set('Cookie', account.cookies)
+      .set('X-CSRF-Token', account.csrf);
+  }
+
+  function history(
+    account: Account,
+    channelId: string,
+    query: Record<string, string | number>,
+  ): request.Test {
+    return request(server)
+      .get(`/api/v1/channels/${channelId}/messages`)
+      .query(query)
+      .set('Cookie', account.cookies)
+      .expect((response) => {
+        if (response.status >= 500) {
+          throw new Error(`Unexpected ${response.status}`);
+        }
+      });
   }
 
   async function send(
