@@ -1,6 +1,7 @@
 import {
   EVERYONE_PERMISSIONS,
   Permission,
+  canAssignTier,
   canManageMembers,
   hasPermission,
   memberTier,
@@ -52,5 +53,26 @@ describe('memberTier', () => {
     [Permission.ADMINISTRATOR | EVERYONE_PERMISSIONS, 'administrator'],
   ] as const)('maps %i to %s', (granted, tier) => {
     expect(memberTier(granted)).toBe(tier);
+  });
+});
+
+describe('canAssignTier', () => {
+  it.each([
+    ['administrator', 'member', 'moderator', true],
+    ['administrator', 'member', 'administrator', true],
+    ['administrator', 'moderator', 'administrator', true],
+    ['administrator', 'moderator', 'member', true],
+    ['administrator', 'administrator', 'moderator', true],
+    ['administrator', 'administrator', 'member', true],
+    ['moderator', 'member', 'moderator', true],
+    ['moderator', 'moderator', 'member', true],
+    ['moderator', 'member', 'administrator', false],
+    ['moderator', 'moderator', 'administrator', false],
+    ['moderator', 'administrator', 'member', false],
+    ['moderator', 'administrator', 'moderator', false],
+    ['member', 'member', 'moderator', false],
+    ['member', 'moderator', 'member', false],
+  ] as const)('%s moving %s to %s: %s', (actor, current, next, allowed) => {
+    expect(canAssignTier(actor, current, next)).toBe(allowed);
   });
 });

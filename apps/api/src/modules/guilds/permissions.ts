@@ -47,3 +47,35 @@ export function memberTier(granted: number): MemberTier {
   }
   return 'member';
 }
+
+/** The tier role each tier is granted by. Members hold only the default role. */
+export const TIER_PERMISSIONS = {
+  administrator: Permission.ADMINISTRATOR,
+  moderator: Permission.MANAGE_GUILD,
+} as const;
+
+export type RoleTier = keyof typeof TIER_PERMISSIONS;
+
+const TIER_RANK: Record<MemberTier, number> = {
+  member: 0,
+  moderator: 1,
+  administrator: 2,
+};
+
+/**
+ * Whether `actor` may move a member from `current` to `next`. Moderators and
+ * administrators may change members at or below their own tier, to a tier at
+ * or below their own. Self-changes and the guild owner are checked elsewhere.
+ */
+export function canAssignTier(
+  actor: MemberTier,
+  current: MemberTier,
+  next: MemberTier,
+): boolean {
+  const rank = TIER_RANK[actor];
+  return (
+    rank >= TIER_RANK.moderator &&
+    TIER_RANK[current] <= rank &&
+    TIER_RANK[next] <= rank
+  );
+}
