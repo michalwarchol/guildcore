@@ -384,4 +384,179 @@ describe('MessageList', () => {
       screen.queryByRole('menuitem', { name: 'Remove' }),
     ).not.toBeInTheDocument();
   });
+
+  describe('history windows and jumping', () => {
+    const base = {
+      hasOlder: false,
+      loadingOlder: false,
+      onLoadOlder: vi.fn(),
+    };
+
+    it('opens a past window without sticking to the bottom', () => {
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(
+        1000,
+      );
+      render(
+        <MessageList
+          {...base}
+          messages={[message('1', 'old')]}
+          detached
+          hasNewer
+        />,
+      );
+
+      expect(screen.getByRole('log', { name: 'Messages' }).scrollTop).toBe(0);
+    });
+
+    it('loads newer messages once when a window is scrolled to the bottom', () => {
+      const onLoadNewer = vi.fn();
+      render(
+        <MessageList
+          {...base}
+          messages={[message('1', 'old')]}
+          detached
+          hasNewer
+          onLoadNewer={onLoadNewer}
+        />,
+      );
+      const log = screen.getByRole('log', { name: 'Messages' });
+      setBox(log, { scrollHeight: 1000, clientHeight: 200 });
+      log.scrollTop = 800;
+
+      fireEvent.scroll(log);
+      fireEvent.scroll(log);
+
+      expect(onLoadNewer).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejoins the newest messages when a window has caught up', () => {
+      const onJumpToLatest = vi.fn();
+      render(
+        <MessageList
+          {...base}
+          messages={[message('1', 'old')]}
+          detached
+          hasNewer={false}
+          onJumpToLatest={onJumpToLatest}
+        />,
+      );
+      const log = screen.getByRole('log', { name: 'Messages' });
+      setBox(log, { scrollHeight: 1000, clientHeight: 200 });
+      log.scrollTop = 400;
+      fireEvent.scroll(log);
+      expect(onJumpToLatest).not.toHaveBeenCalled();
+
+      log.scrollTop = 800;
+      fireEvent.scroll(log);
+      expect(onJumpToLatest).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers a way back from a past window and hides typing there', () => {
+      const onJumpToLatest = vi.fn();
+      render(
+        <MessageList
+          {...base}
+          messages={[message('1', 'old')]}
+          detached
+          hasNewer
+          onJumpToLatest={onJumpToLatest}
+          typingUsers={[
+            { id: 'mina', displayName: 'Mina Cole', avatarUrl: null },
+          ]}
+        />,
+      );
+
+      expect(screen.queryByText('Mina Cole is typing')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Jump to latest' }));
+      expect(onJumpToLatest).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers the newest messages once the reader scrolls a screen up', () => {
+      const height = { scrollHeight: 1000, clientHeight: 200 };
+      render(<MessageList {...base} messages={[message('1', 'old')]} />);
+      const log = screen.getByRole('log', { name: 'Messages' });
+      setBox(log, height);
+      expect(
+        screen.queryByRole('button', { name: 'Jump to latest' }),
+      ).not.toBeInTheDocument();
+
+      log.scrollTop = 700;
+      fireEvent.scroll(log);
+      expect(
+        screen.queryByRole('button', { name: 'Jump to latest' }),
+      ).not.toBeInTheDocument();
+
+      log.scrollTop = 300;
+      fireEvent.scroll(log);
+      fireEvent.click(screen.getByRole('button', { name: 'Jump to latest' }));
+
+      expect(log.scrollTop).toBe(1000);
+      expect(
+        screen.queryByRole('button', { name: 'Jump to latest' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('brings a requested message into view, focuses and highlights it', () => {
+      const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
+      const messages = [message('1', 'target'), message('2', 'later')];
+      const { rerender } = render(
+        <MessageList {...base} messages={messages} />,
+      );
+
+      rerender(
+        <MessageList
+          {...base}
+          messages={messages}
+          focusRequest={{ messageId: '1', key: 1 }}
+        />,
+      );
+
+      const target = screen.getByText('target').closest('article');
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(scrollIntoView.mock.contexts[0]).toBe(target);
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center' });
+      expect(target).toHaveFocus();
+      expect(target?.className).toMatch(/highlighted/);
+
+      rerender(
+        <MessageList
+          {...base}
+          messages={[...messages, message('3', 'newest')]}
+          focusRequest={{ messageId: '1', key: 1 }}
+        />,
+      );
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+
+      rerender(
+        <MessageList
+          {...base}
+          messages={messages}
+          focusRequest={{ messageId: '1', key: 2 }}
+        />,
+      );
+      expect(scrollIntoView).toHaveBeenCalledTimes(2);
+    });
+
+    it('waits for a requested message that is not rendered yet', () => {
+      const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
+      const request = { messageId: '9', key: 1 };
+      const { rerender } = render(
+        <MessageList
+          {...base}
+          messages={[message('1', 'other')]}
+          focusRequest={request}
+        />,
+      );
+      expect(scrollIntoView).not.toHaveBeenCalled();
+
+      rerender(
+        <MessageList
+          {...base}
+          messages={[message('1', 'other'), message('9', 'arrived')]}
+          focusRequest={request}
+        />,
+      );
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    });
+  });
 });

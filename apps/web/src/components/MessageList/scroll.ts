@@ -26,3 +26,12 @@ export function scrollTopAfterPrepend(
 ): number {
   return scrollTop + (nextHeight - previousHeight);
 }
+
+/** More than a screen above the newest message: worth a way back down. */
+export function isFarFromBottom(
+  scrollHeight: number,
+  scrollTop: number,
+  clientHeight: number,
+): boolean {
+  return scrollHeight - scrollTop - clientHeight > clientHeight;
+}

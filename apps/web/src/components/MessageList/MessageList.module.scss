@@ -1,3 +1,11 @@
+.root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
 .scroller {
   display: flex;
   flex-direction: column;
@@ -17,4 +25,22 @@
   padding: 0 var(--space-16);
   color: var(--color-text-muted);
   font-size: var(--font-size-14);
+}
+
+.jump {
+  position: absolute;
+  bottom: var(--space-16);
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-16);
+  font-size: var(--font-size-14);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 35%);
+  transform: translateX(-50%);
+}
+
+.jump svg {
+  width: 16px;
+  height: 16px;
 }
