@@ -17,6 +17,8 @@ const message: Message = {
   createdAt: '2026-12-03T15:04:00.000Z',
   editedAt: null,
   deletedAt: null,
+  pinnedAt: null,
+  pinnedBy: null,
 };
 
 const meta = {
@@ -55,6 +57,35 @@ export const MemberAuthor: Story = {
 export const Continuation: Story = {
   args: {
     showAuthor: false,
+  },
+};
+
+export const Pinned: Story = {
+  args: {
+    message: {
+      ...message,
+      pinnedAt: '2026-12-03T16:00:00.000Z',
+      pinnedBy: {
+        id: 'user-2',
+        username: 'mina',
+        displayName: 'Mina Cole',
+        avatarUrl: null,
+      },
+    },
+  },
+};
+
+export const PinnedContinuation: Story = {
+  args: {
+    ...Pinned.args,
+    showAuthor: false,
+  },
+};
+
+/** The message a reader just jumped to from the pinned list. */
+export const Highlighted: Story = {
+  args: {
+    highlighted: true,
   },
 };
 

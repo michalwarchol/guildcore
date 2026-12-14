@@ -1,11 +1,22 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { listMessages, messagesQueryKey, type Message } from '../api/messages';
+import type { InfiniteData } from '@tanstack/react-query';
 import {
+  listMessages,
+  messagesQueryKey,
+  messageWindowsQueryKey,
+  pinsQueryKey,
+  type Message,
+  type MessagePage,
+  type MessageWindowParam,
+} from '../api/messages';
+import {
+  applyPinChange,
   mergeNewestPage,
   replaceMessage,
   upsertIncoming,
   type MessageHistory,
+  type PinnedMessages,
 } from '../api/message-cache';
 import {
   releaseMessagesSocket,
@@ -50,12 +61,26 @@ export function useChannelMessages(channelId: string): string | null {
         messagesQueryKey(channelId),
         (current) => replaceMessage(current, message),
       );
+      // A window opened around an older message only takes changes; new
+      // messages reach it once the reader goes back to the live history.
+      queryClient.setQueriesData<InfiniteData<MessagePage, MessageWindowParam>>(
+        { queryKey: messageWindowsQueryKey(channelId) },
+        (current) => replaceMessage(current, message),
+      );
+      // Pins travel as message.updated, so the pinned list follows every change.
+      queryClient.setQueryData<PinnedMessages>(
+        pinsQueryKey(channelId),
+        (current) => applyPinChange(current, message),
+      );
     }
 
     function onConnect(): void {
       subscribe();
       if (sawConnect.current) {
         void refetchNewest();
+        void queryClient.invalidateQueries({
+          queryKey: pinsQueryKey(channelId),
+        });
       }
       sawConnect.current = true;
     }

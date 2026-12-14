@@ -19,6 +19,8 @@ function message(id: string, text: string, authorId = 'rowan'): Message {
     createdAt: '2026-12-03T15:00:00.000Z',
     editedAt: null,
     deletedAt: null,
+    pinnedAt: null,
+    pinnedBy: null,
   };
 }
 
