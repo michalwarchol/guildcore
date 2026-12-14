@@ -25,4 +25,6 @@ export enum Icons {
   Trash = 'trash',
   Monitor = 'monitor',
   Smartphone = 'smartphone',
+  Pushpin = 'pushpin',
+  ArrowDown = 'arrow-down',
 }
