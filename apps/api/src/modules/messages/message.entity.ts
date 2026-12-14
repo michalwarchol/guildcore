@@ -68,7 +68,8 @@ export class Message {
   @Column({ type: 'jsonb' })
   parts: MessagePart[];
 
-  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  /** Milliseconds, so a history cursor (a JavaScript date) matches exactly. */
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz', precision: 3 })
   createdAt: Date;
 
   @Column({ name: 'edited_at', type: 'timestamptz', nullable: true })
