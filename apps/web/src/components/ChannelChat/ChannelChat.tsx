@@ -18,9 +18,15 @@ import {
 import { useGuildMembers, type MemberTier } from '../../api/guilds';
 import {
   chronologicalMessages,
+  MAX_PINNED_MESSAGES,
   useMessages,
+  messageWindowsQueryKey,
+  useMessageWindow,
+  usePinMessage,
+  usePinnedMessages,
   useRemoveMessage,
   useSendMessage,
+  useUnpinMessage,
   useUpdateMessage,
   authorName,
   type EventPart,
@@ -36,8 +42,9 @@ import { EventModal } from '../EventModal/EventModal';
 import { Dialog } from '../Dialog/Dialog';
 import { LiveEventCard } from '../EventCard/LiveEventCard';
 import { MessageComposer } from '../MessageComposer/MessageComposer';
-import { MessageList } from '../MessageList/MessageList';
+import { MessageList, type FocusRequest } from '../MessageList/MessageList';
 import { messageExcerpt, messageText } from '../MessageRow/message-menu';
+import { PinnedMessages } from '../PinnedMessages/PinnedMessages';
 import { RemoveEventDialog } from '../RemoveEventDialog/RemoveEventDialog';
 import styles from './ChannelChat.module.scss';
 
@@ -68,6 +75,8 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
   const updateMessage = useUpdateMessage(channel.id);
   const removeMessage = useRemoveMessage(channel.id);
   const removeEvent = useRemoveEvent();
+  const pinMessage = usePinMessage(channel.id);
+  const unpinMessage = useUnpinMessage(channel.id);
   const members = useGuildMembers(channel.guildId);
   const canManageEvents = members.data?.canManageMembers === true;
   const memberTiers = useMemo(
@@ -96,8 +105,18 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
   const [removeEventError, setRemoveEventError] = useState<string | null>(null);
   const removeTitleId = useId();
   const dismissNotice = useCallback(() => setNotice(null), []);
+  const [pinsOpen, setPinsOpen] = useState(false);
+  // Set while reading a window of older history opened by a jump.
+  const [anchorId, setAnchorId] = useState<string | null>(null);
+  const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
+  const pins = usePinnedMessages(channel.id, pinsOpen);
+  const windowQuery = useMessageWindow(channel.id, anchorId);
   const retryId = useRef<string | null>(null);
-  const messages = chronologicalMessages(messagesQuery.data?.pages ?? []);
+  const focusKey = useRef(0);
+  const liveMessages = chronologicalMessages(messagesQuery.data?.pages ?? []);
+  const windowMessages = chronologicalMessages(windowQuery.data?.pages ?? []);
+  const detached = anchorId !== null;
+  const messages = detached ? windowMessages : liveMessages;
 
   useEffect(() => {
     setDraft('');
@@ -110,7 +129,63 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
     setUpdatingEvent(null);
     setPendingEventRemoval(null);
     setRemoveEventError(null);
+    setPinsOpen(false);
+    setAnchorId(null);
+    setFocusRequest(null);
   }, [channel.id]);
+
+  const windowFailed = windowQuery.isError;
+  useEffect(() => {
+    if (!windowFailed) {
+      return;
+    }
+    // Typically removed after it was listed; stay on the live history, and
+    // forget the failure so a later jump asks again.
+    queryClient.removeQueries({ queryKey: messageWindowsQueryKey(channel.id) });
+    setAnchorId(null);
+    setFocusRequest(null);
+    setNotice({
+      message: 'That message is no longer available.',
+      variant: 'danger',
+    });
+  }, [windowFailed, queryClient, channel.id]);
+
+  /**
+   * Brings a message into view. One already loaded is scrolled to; any other
+   * opens a window of history around it instead of loading every page between.
+   */
+  function jumpTo(message: Message): void {
+    focusKey.current += 1;
+    setFocusRequest({ messageId: message.id, key: focusKey.current });
+    if (messages.some((loaded) => loaded.id === message.id)) {
+      return;
+    }
+    const inLive = liveMessages.some((loaded) => loaded.id === message.id);
+    setAnchorId(inLive ? null : message.id);
+  }
+
+  function jumpToLatest(): void {
+    setAnchorId(null);
+    setFocusRequest(null);
+  }
+
+  function togglePin(message: Message, pin: boolean): void {
+    const mutation = pin ? pinMessage : unpinMessage;
+    mutation.mutate(message.id, {
+      onSuccess: () => {
+        setNotice({
+          message: pin ? 'Message pinned' : 'Message unpinned',
+          variant: 'info',
+        });
+      },
+      onError: (error) => {
+        setNotice({
+          message: pinFailureMessage(error, pin),
+          variant: 'danger',
+        });
+      },
+    });
+  }
 
   function beginEventUpdate(part: EventPart): void {
     const live = queryClient.getQueryData<GuildEvent>(
@@ -198,6 +273,8 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
     const clientMessageId = retryId.current ?? crypto.randomUUID();
     retryId.current = clientMessageId;
     typing.stop();
+    // A new message lands at the end: follow it out of an older window.
+    jumpToLatest();
     try {
       await sendMessage.mutateAsync({ text, clientMessageId, ...files });
       retryId.current = null;
@@ -241,6 +318,20 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
     <section className={styles.chat} aria-label={`${channel.name} chat`}>
       <header className={styles.header}>
         <h1>#{channel.name}</h1>
+        <PinnedMessages
+          channelName={channel.name}
+          open={pinsOpen}
+          onOpenChange={setPinsOpen}
+          messages={pins.data?.messages}
+          loading={pins.isPending}
+          error={pins.isError}
+          memberTiers={memberTiers}
+          unpinningId={
+            unpinMessage.isPending ? (unpinMessage.variables ?? null) : null
+          }
+          onJump={jumpTo}
+          onUnpin={(message) => togglePin(message, false)}
+        />
       </header>
       {subscribeError ? (
         <p className={styles.alert} role="alert">
@@ -256,15 +347,35 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
             Messages could not be loaded.
           </p>
         ) : null}
-        {messagesQuery.isSuccess ? (
+        {detached && windowQuery.isPending ? (
+          <p className={styles.status}>Loading messages</p>
+        ) : null}
+        {(detached ? windowQuery.isSuccess : messagesQuery.isSuccess) ? (
           <MessageList
-            key={channel.id}
+            // A fresh list per mode: leaving a window lands on the newest messages.
+            key={`${channel.id}:${anchorId ?? 'live'}`}
             messages={messages}
-            hasOlder={messagesQuery.hasNextPage}
-            loadingOlder={messagesQuery.isFetchingNextPage}
+            hasOlder={
+              detached ? windowQuery.hasNextPage : messagesQuery.hasNextPage
+            }
+            loadingOlder={
+              detached
+                ? windowQuery.isFetchingNextPage
+                : messagesQuery.isFetchingNextPage
+            }
             onLoadOlder={() => {
-              void messagesQuery.fetchNextPage();
+              void (detached
+                ? windowQuery.fetchNextPage()
+                : messagesQuery.fetchNextPage());
             }}
+            hasNewer={detached && windowQuery.hasPreviousPage}
+            loadingNewer={detached && windowQuery.isFetchingPreviousPage}
+            onLoadNewer={() => {
+              void windowQuery.fetchPreviousPage();
+            }}
+            detached={detached}
+            onJumpToLatest={jumpToLatest}
+            focusRequest={focusRequest}
             editingMessageId={editing?.id ?? null}
             typingUsers={typingUsers}
             memberTiers={memberTiers}
@@ -286,6 +397,8 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
                       setPendingEventRemoval({ message, event });
                     },
                     canManageEvents,
+                    onPin: (message) => togglePin(message, true),
+                    onUnpin: (message) => togglePin(message, false),
                   }
                 : undefined
             }
@@ -407,6 +520,25 @@ function sendFailureMessage(error: unknown): string {
     }
   }
   return 'Message could not be sent.';
+}
+
+function pinFailureMessage(error: unknown, pin: boolean): string {
+  if (error instanceof ApiError) {
+    if (error.status === 403) {
+      return 'You cannot pin messages in this channel.';
+    }
+    // The client reads 409 bodies as a generic conflict. A deleted message
+    // has no menu, so a refused pin means the channel is full.
+    if (error.status === 409 && pin) {
+      return `This channel already has ${MAX_PINNED_MESSAGES} pinned messages.`;
+    }
+    if (error.status === 409) {
+      return 'This message was removed.';
+    }
+  }
+  return pin
+    ? 'Message could not be pinned.'
+    : 'Message could not be unpinned.';
 }
 
 function updateFailureMessage(error: unknown): string {

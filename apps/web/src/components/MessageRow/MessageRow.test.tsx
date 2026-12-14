@@ -21,6 +21,8 @@ function message(text: string): Message {
     createdAt: '2026-12-03T15:04:00.000Z',
     editedAt: null,
     deletedAt: null,
+    pinnedAt: null,
+    pinnedBy: null,
   };
 }
 
@@ -308,5 +310,33 @@ describe('MessageRow', () => {
 
     rerender(<MessageRow message={message('Hi')} showAuthor />);
     expect(container.querySelector('[data-tier]')).toBeNull();
+  });
+
+  it('marks a pinned message in its header, or after a continuation', () => {
+    const pinned = {
+      ...message('Hi'),
+      pinnedAt: '2026-12-03T16:00:00.000Z',
+    };
+    const { rerender } = render(<MessageRow message={pinned} showAuthor />);
+    expect(screen.getByText('Pinned')).toBeInTheDocument();
+
+    rerender(<MessageRow message={pinned} showAuthor={false} />);
+    expect(screen.getByText('Pinned')).toBeInTheDocument();
+
+    rerender(<MessageRow message={message('Hi')} showAuthor />);
+    expect(screen.queryByText('Pinned')).not.toBeInTheDocument();
+  });
+
+  it('can be found and focused by id, and highlighted after a jump', () => {
+    const { rerender } = render(
+      <MessageRow message={message('Hi')} showAuthor />,
+    );
+    const row = screen.getByRole('article');
+    expect(row).toHaveAttribute('data-message-id', 'message-1');
+    expect(row).toHaveAttribute('tabindex', '-1');
+    expect(row).not.toHaveClass(styles.highlighted);
+
+    rerender(<MessageRow message={message('Hi')} showAuthor highlighted />);
+    expect(row).toHaveClass(styles.highlighted);
   });
 });

@@ -230,15 +230,55 @@ export class MessageResponseDto {
 
   @ApiProperty({ format: 'date-time', nullable: true })
   deletedAt: string | null;
+
+  @ApiProperty({
+    format: 'date-time',
+    nullable: true,
+    description: 'When the message was pinned in its channel; null if not',
+  })
+  pinnedAt: string | null;
+
+  @ApiProperty({
+    type: MessageAuthorResponseDto,
+    nullable: true,
+    description:
+      'Who pinned the message; null when it is not pinned or that account was deleted',
+  })
+  @Type(() => MessageAuthorResponseDto)
+  pinnedBy: MessageAuthorResponseDto | null;
 }
 
 export class MessagePageResponseDto {
-  @ApiProperty({ type: MessageResponseDto, isArray: true })
+  @ApiProperty({
+    type: MessageResponseDto,
+    isArray: true,
+    description: 'Newest first',
+  })
   @Type(() => MessageResponseDto)
   messages: MessageResponseDto[];
 
-  @ApiProperty({ nullable: true })
+  @ApiProperty({
+    nullable: true,
+    description: 'Pass as `cursor` to load the next older page',
+  })
   nextCursor: string | null;
+
+  @ApiProperty({
+    nullable: true,
+    description:
+      'Pass as `after` to load the next newer page; null at the newest message',
+  })
+  newerCursor: string | null;
+}
+
+export class PinnedMessagesResponseDto {
+  @ApiProperty({
+    type: MessageResponseDto,
+    isArray: true,
+    description: 'Most recently pinned first',
+  })
+  @Type(() => MessageResponseDto)
+  messages: MessageResponseDto[];
 }
 
 export async function toMessageAuthor(
@@ -256,6 +296,7 @@ export async function toMessageAuthor(
 export async function toMessageResponse(
   message: Message,
   author: User | null,
+  pinner: User | null,
   images: StoredImages,
 ): Promise<MessageResponseDto> {
   return {
@@ -272,6 +313,9 @@ export async function toMessageResponse(
     createdAt: message.createdAt.toISOString(),
     editedAt: message.editedAt ? message.editedAt.toISOString() : null,
     deletedAt: message.deletedAt ? message.deletedAt.toISOString() : null,
+    pinnedAt: message.pinnedAt ? message.pinnedAt.toISOString() : null,
+    pinnedBy:
+      message.pinnedAt && pinner ? await toMessageAuthor(pinner, images) : null,
   };
 }
 

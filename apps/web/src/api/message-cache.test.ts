@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyPinChange,
   markDeleted,
   mergeNewestPage,
   optimisticMessage,
@@ -30,6 +31,8 @@ function message(
     createdAt: '2026-12-03T15:00:00.000Z',
     editedAt: null,
     deletedAt: null,
+    pinnedAt: null,
+    pinnedBy: null,
   };
 }
 
@@ -150,5 +153,102 @@ describe('message cache', () => {
         },
       ],
     });
+  });
+});
+
+describe('pinned list cache', () => {
+  function pinnedAt(id: string, at: string): Message {
+    return { ...message(id, id), pinnedAt: at };
+  }
+
+  it('inserts a newly pinned message by pin time and updates one in place', () => {
+    const current = {
+      messages: [
+        pinnedAt('newest', '2026-12-05T00:00:00.000Z'),
+        pinnedAt('oldest', '2026-12-01T00:00:00.000Z'),
+      ],
+    };
+
+    const added = applyPinChange(
+      current,
+      pinnedAt('middle', '2026-12-03T00:00:00.000Z'),
+    );
+    expect(added?.messages.map((item) => item.id)).toEqual([
+      'newest',
+      'middle',
+      'oldest',
+    ]);
+
+    const edited = applyPinChange(added, {
+      ...pinnedAt('oldest', '2026-12-01T00:00:00.000Z'),
+      parts: [{ type: 'text', text: 'edited' }],
+    });
+    expect(edited?.messages.map((item) => item.id)).toEqual([
+      'newest',
+      'middle',
+      'oldest',
+    ]);
+    expect(edited?.messages[2]?.parts).toEqual([
+      { type: 'text', text: 'edited' },
+    ]);
+  });
+
+  it('drops unpinned and deleted messages, and ignores unrelated ones', () => {
+    const current = {
+      messages: [
+        pinnedAt('a', '2026-12-05T00:00:00.000Z'),
+        pinnedAt('b', '2026-12-04T00:00:00.000Z'),
+      ],
+    };
+
+    expect(
+      applyPinChange(current, message('a', 'a'))?.messages.map(
+        (item) => item.id,
+      ),
+    ).toEqual(['b']);
+    expect(
+      applyPinChange(current, {
+        ...pinnedAt('b', '2026-12-04T00:00:00.000Z'),
+        deletedAt: '2026-12-06T00:00:00.000Z',
+      })?.messages.map((item) => item.id),
+    ).toEqual(['a']);
+    expect(applyPinChange(current, message('other', 'x'))).toBe(current);
+  });
+
+  it('waits until the list has been loaded', () => {
+    expect(
+      applyPinChange(undefined, pinnedAt('a', '2026-12-05T00:00:00.000Z')),
+    ).toBeUndefined();
+  });
+
+  it('clears the pin of a message marked deleted', () => {
+    const deleted = markDeleted(
+      history({
+        messages: [pinnedAt('a', '2026-12-05T00:00:00.000Z')],
+        nextCursor: null,
+      }),
+      'a',
+      '2026-12-06T00:00:00.000Z',
+    );
+    expect(deleted?.pages[0]?.messages[0]).toMatchObject({
+      pinnedAt: null,
+      pinnedBy: null,
+      parts: [],
+    });
+  });
+
+  it('replaces a loaded message in a history window, whatever its page params', () => {
+    const window = {
+      pages: [{ messages: [message('a', 'old')], nextCursor: 'c' }],
+      pageParams: [{ around: 'a' }],
+    };
+
+    const next = replaceMessage(window, message('a', 'new'));
+
+    expect(next?.pageParams).toEqual([{ around: 'a' }]);
+    expect(next?.pages[0]?.messages[0]?.parts).toEqual([
+      { type: 'text', text: 'new' },
+    ]);
+    expect(replaceMessage(window, message('b', 'x'))).toBe(window);
   });
 });

@@ -22,6 +22,8 @@ function message(overrides: Partial<Message> = {}): Message {
     createdAt: '2026-12-03T15:04:00.000Z',
     editedAt: null,
     deletedAt: null,
+    pinnedAt: null,
+    pinnedBy: null,
     ...overrides,
   };
 }
@@ -180,6 +182,89 @@ describe('messageMenuOptions', () => {
           before,
         ),
       ).toBeUndefined();
+    });
+  });
+
+  describe('pinning', () => {
+    const pinHandlers = { ...handlers, onPin: vi.fn(), onUnpin: vi.fn() };
+    const pinned = message({
+      pinnedAt: '2026-12-04T10:00:00.000Z',
+      pinnedBy: null,
+    });
+
+    it('lets anyone pin someone else’s message', () => {
+      const options = messageMenuOptions(message(), 'user-2', pinHandlers);
+
+      expect(options?.map((option) => option.label)).toEqual([
+        'Copy text',
+        'Pin message',
+      ]);
+      options?.[1]?.onClick('pin');
+      expect(pinHandlers.onPin).toHaveBeenCalledWith(message());
+    });
+
+    it('puts pinning before the divider on your own message', () => {
+      const options = messageMenuOptions(message(), 'user-1', pinHandlers);
+
+      expect(options?.map((option) => option.id)).toEqual([
+        'edit',
+        'copy',
+        'pin',
+        'remove',
+      ]);
+      expect(options?.[1]?.divider).toBeFalsy();
+      expect(options?.[2]?.divider).toBe(true);
+    });
+
+    it('offers unpin on a pinned message', () => {
+      const options = messageMenuOptions(pinned, 'user-2', pinHandlers);
+
+      expect(options?.map((option) => option.label)).toEqual([
+        'Copy text',
+        'Unpin message',
+      ]);
+      options?.[1]?.onClick('unpin');
+      expect(pinHandlers.onUnpin).toHaveBeenCalledWith(pinned);
+    });
+
+    it('lets every member pin an event, and managers still manage it', () => {
+      const eventMessage = message({
+        parts: [
+          {
+            type: 'event',
+            eventId: 'event-1',
+            name: 'Raid night',
+            description: '',
+            startsAt: '2026-12-12T20:00:00.000Z',
+            durationMinutes: 60,
+            maxSlots: 5,
+          },
+        ],
+      });
+      const before = new Date('2026-12-12T19:00:00.000Z');
+      const eventHandlers = {
+        ...pinHandlers,
+        onUpdateEvent: vi.fn(),
+        onRemoveEvent: vi.fn(),
+      };
+
+      expect(
+        messageMenuOptions(eventMessage, 'user-2', eventHandlers, before)?.map(
+          (option) => option.id,
+        ),
+      ).toEqual(['pin']);
+      const creator = messageMenuOptions(
+        eventMessage,
+        'user-1',
+        eventHandlers,
+        before,
+      );
+      expect(creator?.map((option) => option.id)).toEqual([
+        'pin',
+        'update-event',
+        'remove-event',
+      ]);
+      expect(creator?.[0]?.divider).toBe(true);
     });
   });
 

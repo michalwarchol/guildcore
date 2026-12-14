@@ -77,6 +77,8 @@ function message(
     createdAt: '2026-12-03T15:00:00.000Z',
     editedAt: null,
     deletedAt: null,
+    pinnedAt: null,
+    pinnedBy: null,
   };
 }
 
@@ -719,6 +721,269 @@ describe('ChannelChat', () => {
       );
       expect(
         screen.queryByRole('region', { name: 'Raid night' }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  describe('pinned messages', () => {
+    const rowan = {
+      id: 'user-1',
+      username: 'rowan',
+      displayName: 'Rowan Ash',
+      avatarUrl: null,
+    };
+
+    function pinnedCopy(source: Message): Message {
+      return {
+        ...source,
+        pinnedAt: '2026-12-04T10:00:00.000Z',
+        pinnedBy: rowan,
+      };
+    }
+
+    const recent = message('m1', 'Recent news');
+    const oldTarget = {
+      ...message('old-1', 'Old target'),
+      createdAt: '2026-01-01T10:00:00.000Z',
+    };
+
+    function stubPins(
+      options: { pinStatus?: number; windowStatus?: number } = {},
+    ): void {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+          const url = requestUrl(input);
+          const method = (init?.method ?? 'GET').toUpperCase();
+          if (url.includes('/users/me')) {
+            return currentUserResponse();
+          }
+          if (url.endsWith('/members')) {
+            return membersResponse();
+          }
+          if (url.endsWith('/pin') && method === 'PUT') {
+            if (options.pinStatus) {
+              return Response.json(
+                {
+                  statusCode: options.pinStatus,
+                  message: 'This channel already has 50 pinned messages',
+                },
+                { status: options.pinStatus },
+              );
+            }
+            return Response.json(pinnedCopy(recent));
+          }
+          if (url.endsWith('/pin') && method === 'DELETE') {
+            return Response.json(oldTarget);
+          }
+          if (url.endsWith('/pins')) {
+            return Response.json({
+              messages: [pinnedCopy(recent), pinnedCopy(oldTarget)],
+            });
+          }
+          if (url.includes('around=old-1') && options.windowStatus) {
+            return Response.json(
+              {
+                statusCode: options.windowStatus,
+                message: 'Message not found',
+              },
+              { status: options.windowStatus },
+            );
+          }
+          if (method === 'POST' && url.includes('/messages')) {
+            const sent = JSON.parse(readBody(init)) as {
+              clientMessageId: string;
+            };
+            return Response.json(
+              message('sent', 'Back to now', sent.clientMessageId),
+              { status: 201 },
+            );
+          }
+          if (url.includes('around=old-1')) {
+            return Response.json({
+              messages: [
+                message('old-2', 'Old after'),
+                pinnedCopy(oldTarget),
+                message('old-0', 'Old before'),
+              ],
+              nextCursor: 'older',
+              newerCursor: 'newer',
+            });
+          }
+          return Response.json({ messages: [recent], nextCursor: 'more' });
+        }),
+      );
+    }
+
+    function requested(fragment: string, method = 'GET'): boolean {
+      return vi
+        .mocked(fetch)
+        .mock.calls.some(
+          (call) =>
+            requestUrl(call[0] as RequestInfo).includes(fragment) &&
+            (call[1]?.method ?? 'GET').toUpperCase() === method,
+        );
+    }
+
+    it('pins a message from its menu and marks it', async () => {
+      stubPins();
+      renderChat();
+      expect(await screen.findByText('Recent news')).toBeInTheDocument();
+
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: 'Actions for message from Mina Cole',
+        }),
+      );
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Pin message' }));
+
+      expect(await screen.findByRole('status')).toHaveTextContent(
+        'Message pinned',
+      );
+      expect(requested('/messages/m1/pin', 'PUT')).toBe(true);
+      const row = screen.getByText('Recent news').closest('article');
+      expect(
+        within(row as HTMLElement).getByText('Pinned'),
+      ).toBeInTheDocument();
+
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: 'Actions for message from Mina Cole',
+        }),
+      );
+      expect(
+        screen.getByRole('menuitem', { name: 'Unpin message' }),
+      ).toBeInTheDocument();
+    });
+
+    it('explains a refused pin', async () => {
+      stubPins({ pinStatus: 409 });
+      renderChat();
+      expect(await screen.findByText('Recent news')).toBeInTheDocument();
+
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: 'Actions for message from Mina Cole',
+        }),
+      );
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Pin message' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'This channel already has 50 pinned messages',
+      );
+    });
+
+    it('lists pins from the header and unpins from the list', async () => {
+      stubPins();
+      renderChat();
+      expect(await screen.findByText('Recent news')).toBeInTheDocument();
+      expect(requested('/pins')).toBe(false);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Pinned' }));
+      const panel = screen.getByRole('dialog', { name: 'Pinned messages' });
+      expect(await within(panel).findByText('Old target')).toBeInTheDocument();
+      expect(within(panel).getByText('Recent news')).toBeInTheDocument();
+
+      fireEvent.click(
+        within(panel).getAllByRole('button', {
+          name: 'Unpin message from Mina Cole',
+        })[1] as HTMLElement,
+      );
+
+      await waitFor(() => {
+        expect(within(panel).queryByText('Old target')).not.toBeInTheDocument();
+      });
+      expect(requested('/messages/old-1/pin', 'DELETE')).toBe(true);
+      expect(screen.getByRole('status')).toHaveTextContent('Message unpinned');
+    });
+
+    it('scrolls to a pinned message that is already loaded', async () => {
+      const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
+      stubPins();
+      renderChat();
+      expect(await screen.findByText('Recent news')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Pinned' }));
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: 'Jump to message from Mina Cole: Recent news',
+        }),
+      );
+
+      const row = screen.getByText('Recent news').closest('article');
+      await waitFor(() => expect(row).toHaveFocus());
+      expect(scrollIntoView.mock.contexts).toContain(row);
+      expect(requested('around=')).toBe(false);
+      scrollIntoView.mockRestore();
+    });
+
+    it('stays on the newest messages when a pinned one is gone', async () => {
+      stubPins({ windowStatus: 404 });
+      renderChat();
+      expect(await screen.findByText('Recent news')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Pinned' }));
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: 'Jump to message from Mina Cole: Old target',
+        }),
+      );
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'That message is no longer available.',
+      );
+      expect(await screen.findByText('Recent news')).toBeInTheDocument();
+    });
+
+    it('returns to the newest messages when sending from an old window', async () => {
+      stubPins();
+      renderChat();
+      expect(await screen.findByText('Recent news')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Pinned' }));
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: 'Jump to message from Mina Cole: Old target',
+        }),
+      );
+      expect(await screen.findByText('Old after')).toBeInTheDocument();
+
+      const field = screen.getByLabelText('Message #general');
+      fireEvent.change(field, { target: { value: 'Back to now' } });
+      fireEvent.keyDown(field, { key: 'Enter' });
+
+      expect(await screen.findByText('Recent news')).toBeInTheDocument();
+      expect(screen.queryByText('Old after')).not.toBeInTheDocument();
+      expect(await screen.findByText('Back to now')).toBeInTheDocument();
+    });
+
+    it('opens history around an old message and jumps back to the latest', async () => {
+      stubPins();
+      renderChat();
+      expect(await screen.findByText('Recent news')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Pinned' }));
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: 'Jump to message from Mina Cole: Old target',
+        }),
+      );
+
+      expect(await screen.findByText('Old target')).toBeInTheDocument();
+      const log = screen.getByRole('log', { name: 'Messages' });
+      expect(within(log).getByText('Old after')).toBeInTheDocument();
+      expect(within(log).queryByText('Recent news')).not.toBeInTheDocument();
+      expect(requested('/channels/channel-1/messages?around=old-1')).toBe(true);
+      await waitFor(() =>
+        expect(screen.getByText('Old target').closest('article')).toHaveFocus(),
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Jump to latest' }));
+
+      const live = screen.getByRole('log', { name: 'Messages' });
+      expect(await within(live).findByText('Recent news')).toBeInTheDocument();
+      expect(within(live).queryByText('Old target')).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Jump to latest' }),
       ).not.toBeInTheDocument();
     });
   });

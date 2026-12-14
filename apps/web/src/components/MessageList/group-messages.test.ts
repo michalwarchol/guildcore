@@ -22,6 +22,8 @@ function message(
     createdAt,
     editedAt: null,
     deletedAt: null,
+    pinnedAt: null,
+    pinnedBy: null,
   };
 }
 

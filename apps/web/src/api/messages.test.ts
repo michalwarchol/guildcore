@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { sendMessageBody } from './messages';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { listMessages, sendMessageBody } from './messages';
 
 describe('sendMessageBody', () => {
   it('sends JSON when there are no files', () => {
@@ -52,5 +52,34 @@ describe('sendMessageBody', () => {
     }) as FormData;
 
     expect(body.has('parts')).toBe(false);
+  });
+});
+
+describe('listMessages', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('asks for older, newer, or surrounding pages', async () => {
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(Response.json({ messages: [], nextCursor: null })),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const urls = (): string[] =>
+      fetchMock.mock.calls.map((call: unknown[]) => String(call[0]));
+
+    await listMessages('c1');
+    await listMessages('c1', 'older-1');
+    await listMessages('c1', { before: 'older-2' });
+    await listMessages('c1', { after: 'newer-1' });
+    await listMessages('c1', { around: 'message-1' });
+
+    expect(urls().map((url) => url.replace(/^.*\/api\/v1/, ''))).toEqual([
+      '/channels/c1/messages',
+      '/channels/c1/messages?cursor=older-1',
+      '/channels/c1/messages?cursor=older-2',
+      '/channels/c1/messages?after=newer-1',
+      '/channels/c1/messages?around=message-1',
+    ]);
   });
 });

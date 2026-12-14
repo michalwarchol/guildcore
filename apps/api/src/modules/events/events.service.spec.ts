@@ -70,6 +70,8 @@ function storedMessage(overrides: Partial<Message> = {}): Message {
     createdAt: NOW,
     editedAt: null,
     deletedAt: null,
+    pinnedAt: null,
+    pinnedById: null,
     ...overrides,
   };
 }

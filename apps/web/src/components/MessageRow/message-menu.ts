@@ -12,6 +12,9 @@ export type MessageMenuHandlers = {
   onRemoveEvent?: (message: Message, event: EventPart) => void;
   /** Administrator or Manage Guild: may update and remove anyone's event. */
   canManageEvents?: boolean;
+  /** Pins the message in its channel; any member who can send may pin. */
+  onPin?: (message: Message) => void;
+  onUnpin?: (message: Message) => void;
 };
 
 const EXCERPT_LIMIT = 140;
@@ -43,21 +46,27 @@ export function messageMenuOptions(
   if (message.deletedAt !== null || message.pending) {
     return undefined;
   }
+  const pin = pinOption(message, handlers);
   const event = messageEvent(message);
   if (event) {
     // An event message has no text to copy or edit; it goes with its event.
-    if (!handlers.canManageEvents && message.author?.id !== currentUserId) {
-      return undefined;
-    }
+    const canManage =
+      handlers.canManageEvents === true || message.author?.id === currentUserId;
     const { onUpdateEvent, onRemoveEvent } = handlers;
-    return eventMenuOptions(
-      event,
-      {
-        onUpdate: onUpdateEvent && (() => onUpdateEvent(message, event)),
-        onRemove: onRemoveEvent && (() => onRemoveEvent(message, event)),
-      },
-      now,
-    );
+    const eventOptions = canManage
+      ? (eventMenuOptions(
+          event,
+          {
+            onUpdate: onUpdateEvent && (() => onUpdateEvent(message, event)),
+            onRemove: onRemoveEvent && (() => onRemoveEvent(message, event)),
+          },
+          now,
+        ) ?? [])
+      : [];
+    const options = pin
+      ? [{ ...pin, divider: eventOptions.length > 0 }, ...eventOptions]
+      : eventOptions;
+    return options.length > 0 ? options : undefined;
   }
   const copy: MenuOption = {
     id: 'copy',
@@ -65,15 +74,19 @@ export function messageMenuOptions(
     onClick: () => handlers.onCopy(message),
   };
   if (message.author?.id !== currentUserId) {
-    return [copy];
+    return pin ? [copy, pin] : [copy];
   }
+  const middle = pin ? [copy, pin] : [copy];
+  const lastMiddle = middle.length - 1;
   return [
     {
       id: 'edit',
       label: 'Edit',
       onClick: () => handlers.onEdit(message),
     },
-    { ...copy, divider: true },
+    ...middle.map((option, index) =>
+      index === lastMiddle ? { ...option, divider: true } : option,
+    ),
     {
       id: 'remove',
       label: 'Remove',
@@ -81,4 +94,19 @@ export function messageMenuOptions(
       onClick: () => handlers.onRemove(message),
     },
   ];
+}
+
+function pinOption(
+  message: Message,
+  handlers: MessageMenuHandlers,
+): MenuOption | null {
+  const { onPin, onUnpin } = handlers;
+  if (message.pinnedAt !== null) {
+    return onUnpin
+      ? { id: 'unpin', label: 'Unpin message', onClick: () => onUnpin(message) }
+      : null;
+  }
+  return onPin
+    ? { id: 'pin', label: 'Pin message', onClick: () => onPin(message) }
+    : null;
 }

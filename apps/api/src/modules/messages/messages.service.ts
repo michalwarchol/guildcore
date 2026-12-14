@@ -18,15 +18,17 @@ import {
   clampMessageLimit,
   decodeMessageCursor,
   encodeMessageCursor,
+  type MessageCursor,
 } from './message-cursor';
 import {
   MessageAuthorResponseDto,
   MessagePageResponseDto,
   MessageResponseDto,
+  PinnedMessagesResponseDto,
   toMessageAuthor,
   toMessageResponse,
 } from './message.dto';
-import { EventPart, Message } from './message.entity';
+import { EventPart, MAX_PINNED_MESSAGES, Message } from './message.entity';
 import {
   assertTextParts,
   buildCreateParts,
@@ -58,8 +60,7 @@ export class MessagesService {
   async list(
     userId: string,
     channelId: string,
-    cursorRaw: string | undefined,
-    limitRaw: string | undefined,
+    query: MessageListQuery,
   ): Promise<MessagePageResponseDto> {
     const channel = await this.access.requireTextChannel(channelId);
     const granted = await this.permissions(
@@ -68,22 +69,76 @@ export class MessagesService {
       'Channel not found',
     );
     this.assertView(granted);
-    const limit = clampMessageLimit(limitRaw);
-    const cursor =
-      cursorRaw === undefined ? null : decodeMessageCursor(cursorRaw);
-    if (cursorRaw !== undefined && !cursor) {
-      throw new BadRequestException('Invalid cursor');
+    const limit = clampMessageLimit(query.limit);
+    const given = [query.cursor, query.after, query.around].filter(
+      (value) => value !== undefined,
+    );
+    if (given.length > 1) {
+      throw new BadRequestException('Use only one of cursor, after and around');
     }
+    if (query.around !== undefined) {
+      return this.window(channel.id, query.around, limit);
+    }
+    if (query.after !== undefined) {
+      return this.newerPage(channel.id, readCursor(query.after), limit);
+    }
+    const cursor = query.cursor === undefined ? null : readCursor(query.cursor);
     const rows = await this.messages.history(channel.id, cursor, limit + 1);
     const page = rows.slice(0, limit);
     const last = page.at(-1);
     return {
       messages: await this.responses(page),
-      nextCursor:
-        rows.length > limit && last
-          ? encodeMessageCursor(last.createdAt, last.id)
-          : null,
+      nextCursor: rows.length > limit && last ? cursorOf(last) : null,
+      newerCursor: null,
     };
+  }
+
+  async listPins(
+    userId: string,
+    channelId: string,
+  ): Promise<PinnedMessagesResponseDto> {
+    const channel = await this.access.requireTextChannel(channelId);
+    const granted = await this.permissions(
+      userId,
+      channel,
+      'Channel not found',
+    );
+    this.assertView(granted);
+    return {
+      messages: await this.responses(await this.messages.pins(channel.id)),
+    };
+  }
+
+  async pin(userId: string, messageId: string): Promise<MessageResponseDto> {
+    const { message, granted } = await this.loadVisible(userId, messageId);
+    this.assertCanPin(granted, message);
+    const result = await this.messages.pin(message.id, userId);
+    if (result.status === 'deleted') {
+      throw new ConflictException('Message is deleted');
+    }
+    if (result.status === 'full') {
+      throw new ConflictException(
+        `This channel already has ${MAX_PINNED_MESSAGES} pinned messages`,
+      );
+    }
+    const response = await this.toResponse(result.message);
+    if (result.changed) {
+      this.broadcaster.updated(response);
+    }
+    return response;
+  }
+
+  async unpin(userId: string, messageId: string): Promise<MessageResponseDto> {
+    const { message, granted } = await this.loadVisible(userId, messageId);
+    this.assertCanPin(granted, message);
+    if (!message.pinnedAt) {
+      return this.toResponse(message);
+    }
+    message.pinnedAt = null;
+    message.pinnedById = null;
+    const response = await this.toResponse(await this.messages.save(message));
+    this.broadcaster.updated(response);
+    return response;
   }
 
   async create(
@@ -176,6 +231,8 @@ export class MessagesService {
     const keys = fileKeys(message.parts);
     message.parts = [];
     message.deletedAt = new Date();
+    message.pinnedAt = null;
+    message.pinnedById = null;
     const saved = await this.messages.save(message);
     await this.purge(keys);
     const [response] = await this.responses([saved]);
@@ -291,6 +348,63 @@ export class MessagesService {
     }
   }
 
+  /** About `limit` messages centred on one, for jumping to it in history. */
+  private async window(
+    channelId: string,
+    messageId: string,
+    limit: number,
+  ): Promise<MessagePageResponseDto> {
+    const target = await this.messages.findById(messageId);
+    if (!target || target.channelId !== channelId) {
+      throw new NotFoundException('Message not found');
+    }
+    const anchor = { createdAt: target.createdAt.toISOString(), id: target.id };
+    const olderCount = Math.floor((limit - 1) / 2);
+    const newerCount = limit - 1 - olderCount;
+    const [older, newer] = await Promise.all([
+      this.messages.history(channelId, anchor, olderCount + 1),
+      this.messages.newer(channelId, anchor, newerCount + 1),
+    ]);
+    const olderPage = older.slice(0, olderCount);
+    const newerPage = newer.slice(0, newerCount);
+    const oldest = olderPage.at(-1) ?? target;
+    const newest = newerPage.at(-1) ?? target;
+    return {
+      messages: await this.responses([
+        ...newerPage.slice().reverse(),
+        target,
+        ...olderPage,
+      ]),
+      nextCursor: older.length > olderCount ? cursorOf(oldest) : null,
+      newerCursor: newer.length > newerCount ? cursorOf(newest) : null,
+    };
+  }
+
+  private async newerPage(
+    channelId: string,
+    cursor: MessageCursor,
+    limit: number,
+  ): Promise<MessagePageResponseDto> {
+    const rows = await this.messages.newer(channelId, cursor, limit + 1);
+    const page = rows.slice(0, limit);
+    const newest = page.at(-1);
+    return {
+      messages: await this.responses(page.slice().reverse()),
+      nextCursor: null,
+      newerCursor: rows.length > limit && newest ? cursorOf(newest) : null,
+    };
+  }
+
+  /** Pinning needs the same rights as sending; deleted messages stay out. */
+  private assertCanPin(granted: number, message: Message): void {
+    if (!hasPermission(granted, Permission.SEND_MESSAGES)) {
+      throw new ForbiddenException('Missing permission');
+    }
+    if (message.deletedAt) {
+      throw new ConflictException('Message is deleted');
+    }
+  }
+
   private async replay(
     userId: string,
     channelId: string,
@@ -357,20 +471,46 @@ export class MessagesService {
   }
 
   private async responses(messages: Message[]): Promise<MessageResponseDto[]> {
-    const authors = await this.users.findByIds(
-      messages.flatMap((message) =>
-        message.authorId ? [message.authorId] : [],
-      ),
-    );
-    const byId = new Map(authors.map((author) => [author.id, author]));
+    const userIds = new Set<string>();
+    for (const message of messages) {
+      if (message.authorId) {
+        userIds.add(message.authorId);
+      }
+      if (message.pinnedById) {
+        userIds.add(message.pinnedById);
+      }
+    }
+    const users = await this.users.findByIds([...userIds]);
+    const byId = new Map(users.map((user) => [user.id, user]));
+    const lookup = (id: string | null) => (id ? (byId.get(id) ?? null) : null);
     return Promise.all(
       messages.map((message) =>
         toMessageResponse(
           message,
-          message.authorId ? (byId.get(message.authorId) ?? null) : null,
+          lookup(message.authorId),
+          lookup(message.pinnedById),
           this.images,
         ),
       ),
     );
   }
+}
+
+export interface MessageListQuery {
+  cursor?: string;
+  after?: string;
+  around?: string;
+  limit?: string;
+}
+
+function readCursor(value: string): MessageCursor {
+  const cursor = decodeMessageCursor(value);
+  if (!cursor) {
+    throw new BadRequestException('Invalid cursor');
+  }
+  return cursor;
+}
+
+function cursorOf(message: Message): string {
+  return encodeMessageCursor(message.createdAt, message.id);
 }

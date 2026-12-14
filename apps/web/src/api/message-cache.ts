@@ -9,6 +9,11 @@ import type {
 
 export type MessageHistory = InfiniteData<MessagePage, string | undefined>;
 
+/** Pinned messages of a channel, most recently pinned first. */
+export interface PinnedMessages {
+  messages: Message[];
+}
+
 export function emptyHistory(): MessageHistory {
   return {
     pages: [{ messages: [], nextCursor: null }],
@@ -47,6 +52,8 @@ export function optimisticMessage(
     createdAt: new Date().toISOString(),
     editedAt: null,
     deletedAt: null,
+    pinnedAt: null,
+    pinnedBy: null,
     pending: true,
   };
 }
@@ -92,16 +99,65 @@ export function upsertIncoming(
 
 /**
  * Applies a change to a message that is already loaded. One that is not stays
- * out: adding it would show an old message as the newest.
+ * out: adding it would show an old message as the newest. Works on the live
+ * history and on a window opened around an older message.
  */
-export function replaceMessage(
-  current: MessageHistory | undefined,
+export function replaceMessage<Param>(
+  current: InfiniteData<MessagePage, Param> | undefined,
   incoming: Message,
-): MessageHistory | undefined {
+): InfiniteData<MessagePage, Param> | undefined {
   const loaded = current?.pages.some((page) =>
     page.messages.some((message) => sameMessage(message, incoming)),
   );
-  return loaded ? upsertIncoming(current, incoming) : current;
+  if (!current || !loaded) {
+    return current;
+  }
+  let found = false;
+  return {
+    ...current,
+    pages: current.pages.map((page) => ({
+      ...page,
+      messages: page.messages.flatMap((message) => {
+        if (!sameMessage(message, incoming)) {
+          return [message];
+        }
+        if (found) {
+          return [];
+        }
+        found = true;
+        return [incoming];
+      }),
+    })),
+  };
+}
+
+/**
+ * Keeps the pinned list in step with a changed message: a pinned one goes in
+ * (or is updated) by pin time, an unpinned or deleted one comes out. Nothing
+ * happens until the list has been loaded.
+ */
+export function applyPinChange(
+  current: PinnedMessages | undefined,
+  incoming: Message,
+): PinnedMessages | undefined {
+  if (!current) {
+    return current;
+  }
+  const others = current.messages.filter(
+    (message) => message.id !== incoming.id,
+  );
+  if (!incoming.pinnedAt || incoming.deletedAt !== null) {
+    return others.length === current.messages.length
+      ? current
+      : { messages: others };
+  }
+  const pinnedAt = incoming.pinnedAt;
+  const index = others.findIndex(
+    (message) => (message.pinnedAt ?? '') < pinnedAt,
+  );
+  const messages = others.slice();
+  messages.splice(index === -1 ? messages.length : index, 0, incoming);
+  return { messages };
 }
 
 export function removePending(
@@ -137,7 +193,7 @@ export function markDeleted(
       ...page,
       messages: page.messages.map((message) =>
         message.id === messageId
-          ? { ...message, parts: [], deletedAt }
+          ? { ...message, parts: [], deletedAt, pinnedAt: null, pinnedBy: null }
           : message,
       ),
     })),

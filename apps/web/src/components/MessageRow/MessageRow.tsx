@@ -10,6 +10,8 @@ import type { MemberTier } from '../../api/guilds';
 import { Avatar } from '../Avatar/Avatar';
 import { EventCard } from '../EventCard/EventCard';
 import { FileCard } from '../FileCard/FileCard';
+import { Icon } from '../Icons/Icon';
+import { Icons } from '../Icons/Icons';
 import { MemberName } from '../MemberName/MemberName';
 import { MenuButton, type MenuOption } from '../MenuButton/MenuButton';
 import { formatMessageTime } from './format-message-time';
@@ -22,6 +24,8 @@ export type MessageRowProps = {
   /** The author's tier in the guild; unknown for deleted users and former members. */
   authorTier?: MemberTier;
   editing?: boolean;
+  /** Briefly marks the message the reader just jumped to. */
+  highlighted?: boolean;
   options?: MenuOption[];
   /** Renders a live event card; without it the posted snapshot is shown. */
   renderEvent?: (part: EventPart, message: Message) => ReactNode;
@@ -32,12 +36,14 @@ export function MessageRow({
   showAuthor,
   authorTier,
   editing = false,
+  highlighted = false,
   options,
   renderEvent,
 }: MessageRowProps): React.JSX.Element {
   const time = formatMessageTime(message.createdAt);
   const deleted = message.deletedAt !== null;
   const edited = message.editedAt !== null && !deleted;
+  const pinned = message.pinnedAt !== null && !deleted;
   const text = messageText(message);
   const images = deleted
     ? []
@@ -58,9 +64,13 @@ export function MessageRow({
         showAuthor ? styles.groupStart : '',
         message.pending ? styles.pending : '',
         editing ? styles.editing : '',
+        highlighted ? styles.highlighted : '',
       ]
         .filter(Boolean)
         .join(' ')}
+      data-message-id={message.id}
+      // Focusable by script only, so a jump can move focus to the message.
+      tabIndex={-1}
     >
       <div className={styles.layout}>
         <div className={styles.avatar}>
@@ -83,6 +93,7 @@ export function MessageRow({
               <time className={styles.time} dateTime={message.createdAt}>
                 {time}
               </time>
+              {pinned ? <PinnedMark /> : null}
             </header>
           ) : null}
           {deleted ? <p className={styles.deleted}>Message deleted</p> : null}
@@ -144,6 +155,7 @@ export function MessageRow({
             </div>
           ))}
           {edited && !text ? <EditedMark /> : null}
+          {pinned && !showAuthor ? <PinnedMark /> : null}
         </div>
       </div>
       {options && options.length > 0 ? (
@@ -155,6 +167,15 @@ export function MessageRow({
         </div>
       ) : null}
     </article>
+  );
+}
+
+function PinnedMark(): React.JSX.Element {
+  return (
+    <span className={styles.pinned}>
+      <Icon name={Icons.Pushpin} />
+      Pinned
+    </span>
   );
 }
 

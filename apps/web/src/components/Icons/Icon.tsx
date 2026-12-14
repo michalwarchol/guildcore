@@ -122,6 +122,13 @@ const paths: Record<Icons, React.ReactNode> = {
       <path d="M11 18h2" />
     </>
   ),
+  [Icons.Pushpin]: (
+    <>
+      <path d="M9 4h6M10 4v5.5L7 13v2h10v-2l-3-3.5V4" />
+      <path d="M12 15v6" />
+    </>
+  ),
+  [Icons.ArrowDown]: <path d="M12 5v14M19 12l-7 7-7-7" />,
   [Icons.Trash]: (
     <>
       <path d="M4 7h16M10 11v6M14 11v6" />

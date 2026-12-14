@@ -47,6 +47,8 @@ export interface EventPart {
 
 export type MessagePart = TextPart | FilePart | EventPart;
 
+export const MAX_PINNED_MESSAGES = 50;
+
 @Entity({ name: 'messages' })
 export class Message {
   @PrimaryGeneratedColumn('uuid')
@@ -68,7 +70,8 @@ export class Message {
   @Column({ type: 'jsonb' })
   parts: MessagePart[];
 
-  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  /** Milliseconds, so a history cursor (a JavaScript date) matches exactly. */
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz', precision: 3 })
   createdAt: Date;
 
   @Column({ name: 'edited_at', type: 'timestamptz', nullable: true })
@@ -76,4 +79,12 @@ export class Message {
 
   @Column({ name: 'deleted_at', type: 'timestamptz', nullable: true })
   deletedAt: Date | null;
+
+  /** Set while the message is pinned in its channel; cleared on removal. */
+  @Column({ name: 'pinned_at', type: 'timestamptz', nullable: true })
+  pinnedAt: Date | null;
+
+  /** Who pinned it; null when unpinned or after that account was deleted. */
+  @Column({ name: 'pinned_by_id', type: 'uuid', nullable: true })
+  pinnedById: string | null;
 }

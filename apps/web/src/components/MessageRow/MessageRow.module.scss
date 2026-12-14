@@ -35,6 +35,35 @@
   box-shadow: inset 2px 0 0 var(--color-primary);
 }
 
+.row:focus {
+  outline: none;
+}
+
+.row.highlighted {
+  animation: highlight 2.4s ease-out;
+}
+
+@keyframes highlight {
+  0%,
+  40% {
+    background: var(--color-primary-muted);
+    box-shadow: inset 2px 0 0 var(--color-primary);
+  }
+
+  100% {
+    background: transparent;
+    box-shadow: inset 2px 0 0 transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row.highlighted {
+    animation: none;
+    background: var(--color-primary-muted);
+    box-shadow: inset 2px 0 0 var(--color-primary);
+  }
+}
+
 .groupStart {
   margin-top: var(--message-group-gap);
 }
@@ -81,6 +110,19 @@
 .deleted {
   color: var(--color-text-muted);
   font-style: italic;
+}
+
+.pinned {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-12);
+}
+
+.pinned svg {
+  width: 12px;
+  height: 12px;
 }
 
 .edited {

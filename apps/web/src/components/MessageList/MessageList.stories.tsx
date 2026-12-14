@@ -24,6 +24,8 @@ function message(
     createdAt,
     editedAt: null,
     deletedAt: null,
+    pinnedAt: null,
+    pinnedBy: null,
   };
 }
 
@@ -76,5 +78,41 @@ export const WithTypingUsers: Story = {
       { id: 'mina', displayName: 'Mina Cole', avatarUrl: null },
       { id: 'ivo', displayName: 'Ivo Park', avatarUrl: null },
     ],
+  },
+};
+
+const longConversation = Array.from({ length: 40 }, (_, index) =>
+  message(
+    `long-${index}`,
+    index === 12
+      ? 'Pinned: raid roster is in the sheet, sign up by Friday.'
+      : `Message number ${index + 1}`,
+    index % 3 === 0 ? 'Mina Cole' : 'Rowan Ash',
+    new Date(Date.UTC(2026, 11, 3, 12, index * 6)).toISOString(),
+  ),
+);
+
+/** A window opened around an old message, with newer pages still to load. */
+export const Detached: Story = {
+  args: {
+    messages: longConversation.map((item, index) =>
+      index === 12 ? { ...item, pinnedAt: '2026-12-03T18:00:00.000Z' } : item,
+    ),
+    hasOlder: true,
+    hasNewer: true,
+    detached: true,
+    onLoadNewer: fn(),
+    onJumpToLatest: fn(),
+    focusRequest: { messageId: 'long-12', key: 1 },
+  },
+};
+
+export const LoadingNewer: Story = {
+  args: {
+    messages: longConversation,
+    hasNewer: true,
+    loadingNewer: true,
+    detached: true,
+    onJumpToLatest: fn(),
   },
 };
