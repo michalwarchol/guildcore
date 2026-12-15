@@ -8,6 +8,10 @@ import { Icons } from '../Icons/Icons';
 import { MemberName } from '../MemberName/MemberName';
 import { formatMessageTime } from '../MessageRow/format-message-time';
 import { messageExcerpt, messageText } from '../MessageRow/message-menu';
+import {
+  mentionsToPlain,
+  type MentionMembers,
+} from '../MessageRow/mention-text';
 import styles from './PinnedMessages.module.scss';
 
 export type PinnedMessagesProps = {
@@ -20,6 +24,8 @@ export type PinnedMessagesProps = {
   error?: boolean;
   /** Guild member tiers by user id, for author rings and name colors. */
   memberTiers?: ReadonlyMap<string, MemberTier>;
+  /** Guild members by id, to name mentions in previews. */
+  mentionMembers?: MentionMembers;
   /** Takes the reader to the message in the chat; the panel closes. */
   onJump: (message: Message) => void;
   onUnpin: (message: Message) => void;
@@ -36,6 +42,7 @@ export function PinnedMessages({
   loading = false,
   error = false,
   memberTiers,
+  mentionMembers,
   onJump,
   onUnpin,
   unpinningId = null,
@@ -102,6 +109,7 @@ export function PinnedMessages({
             loading={loading}
             error={error}
             memberTiers={memberTiers}
+            mentionMembers={mentionMembers}
             unpinningId={unpinningId}
             onJump={(message) => {
               onOpenChange(false);
@@ -122,6 +130,7 @@ type PanelBodyProps = Pick<
   | 'loading'
   | 'error'
   | 'memberTiers'
+  | 'mentionMembers'
   | 'onJump'
   | 'onUnpin'
   | 'unpinningId'
@@ -133,6 +142,7 @@ function PanelBody({
   loading,
   error,
   memberTiers,
+  mentionMembers,
   onJump,
   onUnpin,
   unpinningId,
@@ -158,6 +168,7 @@ function PanelBody({
     <ul className={styles.list}>
       {messages.map((message) => {
         const name = authorName(message.author);
+        const preview = pinnedPreview(message, mentionMembers);
         const tier = message.author
           ? memberTiers?.get(message.author.id)
           : undefined;
@@ -166,7 +177,7 @@ function PanelBody({
             <button
               type="button"
               className={styles.jump}
-              aria-label={`Jump to message from ${name}: ${pinnedPreview(message)}`}
+              aria-label={`Jump to message from ${name}: ${preview}`}
               onClick={() => onJump(message)}
             >
               <Avatar
@@ -185,7 +196,7 @@ function PanelBody({
                     {formatMessageTime(message.createdAt)}
                   </time>
                 </span>
-                <span className={styles.preview}>{pinnedPreview(message)}</span>
+                <span className={styles.preview}>{preview}</span>
                 {message.pinnedBy ? (
                   <span className={styles.pinnedBy}>
                     {`Pinned by ${message.pinnedBy.displayName}`}
@@ -209,8 +220,11 @@ function PanelBody({
 }
 
 /** One line that tells the pinned messages apart, files and events included. */
-export function pinnedPreview(message: Message): string {
-  const text = messageText(message);
+export function pinnedPreview(
+  message: Message,
+  members?: MentionMembers,
+): string {
+  const text = mentionsToPlain(messageText(message), members);
   if (text) {
     return messageExcerpt(text);
   }

@@ -107,6 +107,22 @@
   overflow-wrap: anywhere;
 }
 
+.mention {
+  padding: 0 2px;
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+.mentionSelf {
+  color: var(--color-mention-self);
+  background: var(--color-mention-self-bg);
+}
+
+.mentionOther {
+  color: var(--color-mention-other);
+  background: var(--color-mention-other-bg);
+}
+
 .deleted {
   color: var(--color-text-muted);
   font-style: italic;

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MessageHistory, PinnedMessages } from '../api/message-cache';
@@ -10,6 +10,13 @@ import {
   type Message,
 } from '../api/messages';
 import { useChannelMessages } from './use-channel-messages';
+
+const listMessages = vi.hoisted(() => vi.fn());
+
+vi.mock('../api/messages', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../api/messages')>()),
+  listMessages,
+}));
 
 const handlers = new Map<string, (message: Message) => void>();
 
@@ -44,6 +51,8 @@ function message(id: string, text: string): Message {
 describe('useChannelMessages', () => {
   beforeEach(() => {
     handlers.clear();
+    socket.emit.mockReset();
+    listMessages.mockReset();
     socket.on.mockImplementation(
       (event: string, handler: (message: Message) => void) => {
         handlers.set(event, handler);
@@ -126,5 +135,97 @@ describe('useChannelMessages', () => {
     expect(
       queryClient.getQueryData<PinnedMessages>(pinsQueryKey('c1'))?.messages,
     ).toEqual([]);
+  });
+
+  describe('opening a channel again', () => {
+    function history(...messages: Message[]): MessageHistory {
+      return {
+        pages: [{ messages, nextCursor: null }],
+        pageParams: [undefined],
+      };
+    }
+
+    function ackWith(ack: { ok: true } | { ok: false; message: string }) {
+      socket.emit.mockImplementation(
+        (event: string, _payload: unknown, callback?: (a: unknown) => void) => {
+          if (event === 'channel.subscribe') {
+            callback?.(ack);
+          }
+        },
+      );
+    }
+
+    function render(queryClient: QueryClient) {
+      return renderHook(() => useChannelMessages('c1'), {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <QueryClientProvider client={queryClient}>
+            {children}
+          </QueryClientProvider>
+        ),
+      });
+    }
+
+    it('catches up on messages posted while the channel was closed', async () => {
+      const queryClient = new QueryClient();
+      queryClient.setQueryData(
+        messagesQueryKey('c1'),
+        history(message('m1', 'first')),
+      );
+      queryClient.setQueryData<PinnedMessages>(pinsQueryKey('c1'), {
+        messages: [],
+      });
+      listMessages.mockResolvedValue({
+        messages: [message('m2', 'while away'), message('m1', 'first')],
+        nextCursor: null,
+      });
+      ackWith({ ok: true });
+
+      render(queryClient);
+
+      await waitFor(() =>
+        expect(
+          queryClient.getQueryData<MessageHistory>(messagesQueryKey('c1'))
+            ?.pages[0]?.messages,
+        ).toEqual([message('m2', 'while away'), message('m1', 'first')]),
+      );
+      expect(listMessages).toHaveBeenCalledWith('c1');
+      expect(queryClient.getQueryState(pinsQueryKey('c1'))?.isInvalidated).toBe(
+        true,
+      );
+    });
+
+    it('does not fetch again when nothing was cached', () => {
+      ackWith({ ok: true });
+
+      render(new QueryClient());
+
+      expect(listMessages).not.toHaveBeenCalled();
+    });
+
+    it('does not catch up when the subscription is refused', () => {
+      const queryClient = new QueryClient();
+      queryClient.setQueryData(
+        messagesQueryKey('c1'),
+        history(message('m1', 'first')),
+      );
+      ackWith({ ok: false, message: 'No access' });
+
+      const { result } = render(queryClient);
+
+      expect(listMessages).not.toHaveBeenCalled();
+      expect(result.current).toBe('No access');
+    });
+
+    it('forgets history windows when the channel is left', () => {
+      const queryClient = new QueryClient();
+      queryClient.setQueryData(messageWindowQueryKey('c1', 'old'), history());
+
+      const { unmount } = render(queryClient);
+      unmount();
+
+      expect(
+        queryClient.getQueryData(messageWindowQueryKey('c1', 'old')),
+      ).toBeUndefined();
+    });
   });
 });

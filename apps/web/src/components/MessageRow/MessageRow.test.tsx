@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Message } from '../../api/messages';
 import type { MenuOption } from '../MenuButton/MenuButton';
+import { mentionMembers } from './mention-text';
 import { MessageRow } from './MessageRow';
 import styles from './MessageRow.module.scss';
 
@@ -338,5 +339,61 @@ describe('MessageRow', () => {
 
     rerender(<MessageRow message={message('Hi')} showAuthor highlighted />);
     expect(row).toHaveClass(styles.highlighted);
+  });
+
+  describe('mentions', () => {
+    const ROWAN = '11111111-1111-4111-8111-111111111111';
+    const MINA = '22222222-2222-4222-8222-222222222222';
+    const GONE = '99999999-9999-4999-8999-999999999999';
+    const members = mentionMembers([
+      { id: ROWAN, username: 'rowan', displayName: 'Rowan Ash' },
+      { id: MINA, username: 'mina', displayName: 'Mina Cole' },
+    ]);
+
+    it('shows the reader in gold and others in blue, by display name', () => {
+      render(
+        <MessageRow
+          message={message(`gg <@${ROWAN}> and <@${MINA}>!`)}
+          showAuthor
+          currentUserId={ROWAN}
+          mentionMembers={members}
+        />,
+      );
+
+      const self = screen.getByText('@Rowan Ash');
+      const other = screen.getByText('@Mina Cole');
+      expect(self).toHaveClass(styles.mention, styles.mentionSelf);
+      expect(other).toHaveClass(styles.mention, styles.mentionOther);
+      expect(other).not.toHaveClass(styles.mentionSelf);
+      expect(self.closest('p')).toHaveTextContent(
+        'gg @Rowan Ash and @Mina Cole!',
+      );
+    });
+
+    it('shows the same mention in blue to anyone else', () => {
+      render(
+        <MessageRow
+          message={message(`gg <@${ROWAN}>`)}
+          showAuthor
+          currentUserId={MINA}
+          mentionMembers={members}
+        />,
+      );
+      expect(screen.getByText('@Rowan Ash')).toHaveClass(styles.mentionOther);
+    });
+
+    it('names a mention of someone no longer here as unknown', () => {
+      render(
+        <MessageRow
+          message={message(`ask <@${GONE}>`)}
+          showAuthor
+          currentUserId={ROWAN}
+          mentionMembers={members}
+        />,
+      );
+      expect(screen.getByText('@unknown-member')).toHaveClass(
+        styles.mentionOther,
+      );
+    });
   });
 });

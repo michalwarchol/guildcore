@@ -1,6 +1,15 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { Message } from '../../api/messages';
+import { mentionMembers } from './mention-text';
 import { MessageRow } from './MessageRow';
+
+const ROWAN = '11111111-1111-4111-8111-111111111111';
+const MINA = '22222222-2222-4222-8222-222222222222';
+const GONE = '99999999-9999-4999-8999-999999999999';
+const members = mentionMembers([
+  { id: ROWAN, username: 'rowan', displayName: 'Rowan Ash' },
+  { id: MINA, username: 'mina', displayName: 'Mina Cole' },
+]);
 
 const message: Message = {
   id: 'message-1',
@@ -209,5 +218,40 @@ export const WithEvent: Story = {
         },
       ],
     },
+  },
+};
+
+/** The reader is mentioned: their name shows in gold. */
+export const MentionsYou: Story = {
+  args: {
+    message: {
+      ...message,
+      parts: [{ type: 'text', text: `<@${ROWAN}> can you tank tonight?` }],
+    },
+    currentUserId: ROWAN,
+    mentionMembers: members,
+  },
+};
+
+/** Someone else is mentioned: their name shows in blue. */
+export const MentionsSomeoneElse: Story = {
+  args: {
+    message: {
+      ...message,
+      parts: [{ type: 'text', text: `Ask <@${MINA}>, she has the plan.` }],
+    },
+    currentUserId: ROWAN,
+    mentionMembers: members,
+  },
+};
+
+export const MentionsUnknownMember: Story = {
+  args: {
+    message: {
+      ...message,
+      parts: [{ type: 'text', text: `Thanks <@${GONE}> for the carry!` }],
+    },
+    currentUserId: ROWAN,
+    mentionMembers: members,
   },
 };

@@ -339,4 +339,132 @@ describe('MessageComposer', () => {
       expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
     });
   });
+
+  describe('mentions', () => {
+    const members = [
+      {
+        id: '11111111-1111-4111-8111-111111111111',
+        username: 'ada',
+        displayName: 'Ada Lovelace',
+      },
+      {
+        id: '22222222-2222-4222-8222-222222222222',
+        username: 'adam_l',
+        displayName: 'Adam Lin',
+      },
+      {
+        id: '33333333-3333-4333-8333-333333333333',
+        username: 'grace',
+        displayName: 'Grace Hopper',
+      },
+    ];
+
+    function type(field: HTMLTextAreaElement, value: string): void {
+      fireEvent.change(field, { target: { value } });
+      field.setSelectionRange(value.length, value.length);
+      fireEvent.select(field);
+    }
+
+    it('suggests members after @ and picks one with the keyboard', async () => {
+      const onSend = vi.fn();
+      render(
+        <MessageComposer
+          channelName="general"
+          members={members}
+          onSend={onSend}
+        />,
+      );
+      const field = screen.getByLabelText(
+        'Message #general',
+      ) as HTMLTextAreaElement;
+
+      type(field, 'hi @ad');
+      const list = screen.getByRole('listbox', { name: 'Members to mention' });
+      const options = screen.getAllByRole('option');
+      expect(options.map((option) => option.textContent)).toEqual([
+        expect.stringContaining('Ada Lovelace'),
+        expect.stringContaining('Adam Lin'),
+      ]);
+      expect(options[0]).toHaveAttribute('aria-selected', 'true');
+      expect(field).toHaveAttribute('aria-expanded', 'true');
+      expect(field).toHaveAttribute('aria-controls', list.id);
+      expect(field).toHaveAttribute('aria-activedescendant', options[0].id);
+
+      fireEvent.keyDown(field, { key: 'ArrowDown' });
+      expect(screen.getAllByRole('option')[1]).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+
+      // Enter picks the member instead of sending.
+      fireEvent.keyDown(field, { key: 'Enter' });
+      expect(onSend).not.toHaveBeenCalled();
+      expect(field.value).toBe('hi @adam_l ');
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+      fireEvent.keyDown(field, { key: 'Enter' });
+      await waitFor(() =>
+        expect(onSend).toHaveBeenCalledWith(`hi <@${members[1].id}>`, NO_FILES),
+      );
+    });
+
+    it('picks with the pointer and sends hand-typed handles too', async () => {
+      const onSend = vi.fn();
+      render(
+        <MessageComposer
+          channelName="general"
+          members={members}
+          onSend={onSend}
+        />,
+      );
+      const field = screen.getByLabelText(
+        'Message #general',
+      ) as HTMLTextAreaElement;
+
+      type(field, '@gr');
+      fireEvent.click(screen.getByRole('option', { name: /Grace Hopper/ }));
+      expect(field.value).toBe('@grace ');
+
+      type(field, '@grace ping @ada and @nobody');
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      await waitFor(() =>
+        expect(onSend).toHaveBeenCalledWith(
+          `<@${members[2].id}> ping <@${members[0].id}> and @nobody`,
+          NO_FILES,
+        ),
+      );
+    });
+
+    it('closes the list with Escape until the handle changes', () => {
+      render(
+        <MessageComposer
+          channelName="general"
+          members={members}
+          onSend={vi.fn()}
+        />,
+      );
+      const field = screen.getByLabelText(
+        'Message #general',
+      ) as HTMLTextAreaElement;
+
+      type(field, '@a');
+      expect(screen.getByRole('listbox')).toBeInTheDocument();
+      fireEvent.keyDown(field, { key: 'Escape' });
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+      expect(field).toHaveAttribute('aria-expanded', 'false');
+
+      type(field, 'done. @g');
+      expect(screen.getByRole('listbox')).toBeInTheDocument();
+    });
+
+    it('offers nothing without members', () => {
+      render(<MessageComposer channelName="general" onSend={vi.fn()} />);
+      const field = screen.getByLabelText(
+        'Message #general',
+      ) as HTMLTextAreaElement;
+      type(field, '@ad');
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+      expect(field).not.toHaveAttribute('aria-expanded');
+    });
+  });
 });

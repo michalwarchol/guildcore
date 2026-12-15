@@ -12,6 +12,7 @@ import { ChannelAccessService } from '../channels/channel-access.service';
 import { Channel } from '../channels/channel.entity';
 import { Permission, hasPermission } from '../guilds/permissions';
 import { GuildsService } from '../guilds/guilds.service';
+import { MentionsService } from '../mentions/mentions.service';
 import { UsersService } from '../users/users.service';
 import { MessageBroadcaster } from './message-broadcaster';
 import {
@@ -55,6 +56,7 @@ export class MessagesService {
     private readonly images: StoredImages,
     private readonly messages: MessagesRepository,
     private readonly broadcaster: MessageBroadcaster,
+    private readonly mentions: MentionsService,
   ) {}
 
   async list(
@@ -166,12 +168,13 @@ export class MessagesService {
     if (!hasPermission(granted, Permission.SEND_MESSAGES)) {
       throw new ForbiddenException('Missing permission');
     }
-    const inserted = await this.messages.insert({
-      channelId: channel.id,
-      authorId: userId,
-      clientMessageId,
-      parts,
-    });
+    let mentioned: string[] = [];
+    const inserted = await this.messages.insert(
+      { channelId: channel.id, authorId: userId, clientMessageId, parts },
+      async (manager, message) => {
+        mentioned = await this.mentions.syncWith(manager, message, channel);
+      },
+    );
     if (inserted.message.channelId !== channel.id) {
       throw new ConflictException(
         'clientMessageId was already used in another channel',
@@ -184,6 +187,7 @@ export class MessagesService {
     const [message] = await this.responses([inserted.message]);
     if (inserted.created) {
       this.broadcaster.created(message);
+      await this.mentions.publishCounts(mentioned, channel);
     }
     return { message, created: inserted.created };
   }
@@ -193,7 +197,10 @@ export class MessagesService {
     messageId: string,
     parts: unknown,
   ): Promise<MessageResponseDto> {
-    const { message, granted } = await this.loadVisible(userId, messageId);
+    const { message, granted, channel } = await this.loadVisible(
+      userId,
+      messageId,
+    );
     if (message.authorId !== userId) {
       throw new ForbiddenException('Missing permission');
     }
@@ -208,14 +215,21 @@ export class MessagesService {
     }
     message.parts = withText(message.parts, assertTextParts(parts));
     message.editedAt = new Date();
-    const saved = await this.messages.save(message);
+    let changed: string[] = [];
+    const saved = await this.messages.save(message, async (manager, row) => {
+      changed = await this.mentions.syncWith(manager, row, channel);
+    });
     const [response] = await this.responses([saved]);
     this.broadcaster.updated(response);
+    await this.mentions.publishCounts(changed, channel);
     return response;
   }
 
   async remove(userId: string, messageId: string): Promise<void> {
-    const { message, granted } = await this.loadVisible(userId, messageId);
+    const { message, granted, channel } = await this.loadVisible(
+      userId,
+      messageId,
+    );
     const isAuthor = message.authorId === userId;
     const isAdmin = hasPermission(granted, Permission.ADMINISTRATOR);
     if (!isAuthor && !isAdmin) {
@@ -233,10 +247,15 @@ export class MessagesService {
     message.deletedAt = new Date();
     message.pinnedAt = null;
     message.pinnedById = null;
-    const saved = await this.messages.save(message);
+    let changed: string[] = [];
+    // A removed message no longer counts as a mention for anyone.
+    const saved = await this.messages.save(message, async (manager, row) => {
+      changed = await this.mentions.syncWith(manager, row, channel);
+    });
     await this.purge(keys);
     const [response] = await this.responses([saved]);
     this.broadcaster.deleted(response);
+    await this.mentions.publishCounts(changed, channel);
   }
 
   /**
@@ -429,7 +448,7 @@ export class MessagesService {
   private async loadVisible(
     userId: string,
     messageId: string,
-  ): Promise<{ message: Message; granted: number }> {
+  ): Promise<{ message: Message; granted: number; channel: Channel }> {
     const message = await this.messages.findById(messageId);
     if (!message) {
       throw new NotFoundException('Message not found');
@@ -449,7 +468,7 @@ export class MessagesService {
       'Message not found',
     );
     this.assertView(granted);
-    return { message, granted };
+    return { message, granted, channel };
   }
 
   private async permissions(

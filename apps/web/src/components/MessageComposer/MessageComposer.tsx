@@ -1,5 +1,7 @@
 import {
   useId,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ChangeEvent,
@@ -16,6 +18,8 @@ import { Button } from '../Button/Button';
 import { FileCard } from '../FileCard/FileCard';
 import { IconButton } from '../IconButton/IconButton';
 import { Icons } from '../Icons/Icons';
+import { Avatar } from '../Avatar/Avatar';
+import { encodeMentions, mentionMembers } from '../MessageRow/mention-text';
 import {
   addComposerFiles,
   inspectComposerFiles,
@@ -23,6 +27,12 @@ import {
   type ComposerFile,
   type ComposerFileKind,
 } from './composer-files';
+import {
+  activeMentionQuery,
+  insertMention,
+  matchMembers,
+  type MentionCandidate,
+} from './mention-query';
 import styles from './MessageComposer.module.scss';
 
 export type MessageComposerProps = {
@@ -37,8 +47,15 @@ export type MessageComposerProps = {
   onCancel?: () => void;
   /** Shows a "Create event" button that calls this. */
   onCreateEvent?: () => void;
+  /**
+   * Guild members to suggest after `@`. Picked or typed `@username` handles
+   * of these members are sent as mentions.
+   */
+  members?: readonly MentionCandidate[];
   onSend: (text: string, files: MessageFiles) => void | Promise<void>;
 };
+
+const NO_MEMBERS: readonly MentionCandidate[] = [];
 
 export function MessageComposer({
   channelName,
@@ -51,9 +68,17 @@ export function MessageComposer({
   editingPreview,
   onCancel,
   onCreateEvent,
+  members = NO_MEMBERS,
   onSend,
 }: MessageComposerProps): React.JSX.Element {
   const fieldId = useId();
+  const suggestionsId = useId();
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const pendingCaret = useRef<number | null>(null);
+  const [caret, setCaret] = useState<number | null>(null);
+  const [dismissedAt, setDismissedAt] = useState<number | null>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const membersById = useMemo(() => mentionMembers(members), [members]);
   const imageInput = useRef<HTMLInputElement>(null);
   const attachmentInput = useRef<HTMLInputElement>(null);
   const [uncontrolledValue, setUncontrolledValue] = useState(defaultText);
@@ -73,17 +98,63 @@ export function MessageComposer({
     setUncontrolledValue(next);
   }
   const attached = editing ? [] : files;
-  const tooLong = value.length > MESSAGE_TEXT_LIMIT;
+  const outgoing = encodeMentions(value.trim(), membersById);
+  const tooLong = outgoing.length > MESSAGE_TEXT_LIMIT;
+  const mentionQuery =
+    caret !== null && members.length > 0
+      ? activeMentionQuery(value, caret)
+      : null;
+  const suggestions =
+    mentionQuery && mentionQuery.start !== dismissedAt
+      ? matchMembers(members, mentionQuery.query)
+      : [];
+  const suggesting = suggestions.length > 0;
+  const activeSuggestion = suggesting
+    ? Math.min(activeIndex, suggestions.length - 1)
+    : 0;
+
+  useLayoutEffect(() => {
+    const position = pendingCaret.current;
+    const element = textareaRef.current;
+    if (position === null || !element) {
+      return;
+    }
+    pendingCaret.current = null;
+    element.setSelectionRange(position, position);
+    setCaret(position);
+  }, [value]);
+
+  function trackCaret(element: HTMLTextAreaElement): void {
+    const position =
+      element.selectionStart === element.selectionEnd
+        ? element.selectionStart
+        : null;
+    if (position !== caret) {
+      setActiveIndex(0);
+    }
+    setCaret(position);
+  }
+
+  function pickSuggestion(member: MentionCandidate): void {
+    if (!mentionQuery) {
+      return;
+    }
+    const next = insertMention(value, mentionQuery, member.username);
+    pendingCaret.current = next.caret;
+    setDismissedAt(null);
+    setActiveIndex(0);
+    setValue(next.text);
+    textareaRef.current?.focus();
+  }
   const hasContent = value.trim().length > 0 || attached.length > 0;
   const canSend = hasContent && !tooLong && !sending;
 
   async function submit(): Promise<void> {
-    const text = value.trim();
     if (!canSend) {
       return;
     }
     try {
-      await onSend(text, splitComposerFiles(attached));
+      await onSend(outgoing, splitComposerFiles(attached));
       if (!editing) {
         setValue('');
         setFiles([]);
@@ -95,6 +166,28 @@ export function MessageComposer({
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void {
+    if (suggesting && mentionQuery) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        setActiveIndex(
+          (activeSuggestion + step + suggestions.length) % suggestions.length,
+        );
+        return;
+      }
+      if (event.key === 'Enter' || event.key === 'Tab') {
+        // Picking a member must not send the message.
+        event.preventDefault();
+        pickSuggestion(suggestions[activeSuggestion]);
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        setDismissedAt(mentionQuery.start);
+        return;
+      }
+    }
     if (event.key !== 'Enter' || event.shiftKey) {
       return;
     }
@@ -205,7 +298,47 @@ export function MessageComposer({
             />
           </div>
         )}
+        {suggesting ? (
+          <ul
+            id={suggestionsId}
+            className={styles.suggestions}
+            role="listbox"
+            aria-label="Members to mention"
+          >
+            {suggestions.map((member, index) => (
+              <li
+                key={member.id}
+                id={`${suggestionsId}-${member.id}`}
+                role="option"
+                aria-selected={index === activeSuggestion}
+                className={[
+                  styles.suggestion,
+                  index === activeSuggestion ? styles.suggestionActive : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                // Keep focus in the field while picking with the pointer.
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => pickSuggestion(member)}
+              >
+                <Avatar
+                  name={member.displayName}
+                  src={member.avatarUrl ?? null}
+                  size="sm"
+                  decorative
+                />
+                <span className={styles.suggestionName}>
+                  {member.displayName}
+                </span>
+                <span className={styles.suggestionHandle}>
+                  @{member.username}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         <textarea
+          ref={textareaRef}
           id={fieldId}
           className={[styles.input, tooLong ? styles.invalid : '']
             .filter(Boolean)
@@ -213,7 +346,26 @@ export function MessageComposer({
           rows={1}
           value={value}
           aria-invalid={tooLong || error ? true : undefined}
-          onChange={(event) => setValue(event.target.value)}
+          aria-autocomplete={members.length > 0 ? 'list' : undefined}
+          aria-expanded={members.length > 0 ? suggesting : undefined}
+          aria-controls={suggesting ? suggestionsId : undefined}
+          aria-activedescendant={
+            suggesting
+              ? `${suggestionsId}-${suggestions[activeSuggestion].id}`
+              : undefined
+          }
+          onChange={(event) => {
+            setValue(event.target.value);
+            trackCaret(event.target);
+            if (
+              dismissedAt !== null &&
+              dismissedAt >= event.target.value.length
+            ) {
+              setDismissedAt(null);
+            }
+          }}
+          onSelect={(event) => trackCaret(event.currentTarget)}
+          onBlur={() => setCaret(null)}
           onKeyDown={onKeyDown}
         />
       </div>

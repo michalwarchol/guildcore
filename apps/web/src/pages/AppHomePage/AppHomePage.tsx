@@ -18,6 +18,7 @@ import { CreateGuildModal } from '../../components/CreateGuildModal/CreateGuildM
 import { Header } from '../../components/Header/Header';
 import { GuildSidebar } from '../../components/GuildSidebar/GuildSidebar';
 import { InviteModal } from '../../components/InviteModal/InviteModal';
+import { useMentionsSocket } from '../../realtime/use-mentions-socket';
 import { guildParam, guildSettingsPath, routes } from '../../routes';
 import styles from './AppHomePage.module.scss';
 
@@ -45,6 +46,8 @@ export function AppHomePage(): React.JSX.Element {
   const channelTree = useChannelTree(selectedGuildId);
   const selectedChannel = findChannel(channelTree.data, selectedChannelId);
   const dismissNotice = useCallback(() => setNotice(null), []);
+  // Mention counts arrive on the user's own room, for any guild.
+  useMentionsSocket(Boolean(data));
 
   useEffect(() => {
     if (unauthorized) {

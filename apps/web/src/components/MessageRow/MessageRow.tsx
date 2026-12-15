@@ -16,6 +16,11 @@ import { MemberName } from '../MemberName/MemberName';
 import { MenuButton, type MenuOption } from '../MenuButton/MenuButton';
 import { formatMessageTime } from './format-message-time';
 import { messageText } from './message-menu';
+import {
+  mentionLabel,
+  splitMentions,
+  type MentionMembers,
+} from './mention-text';
 import styles from './MessageRow.module.scss';
 
 export type MessageRowProps = {
@@ -29,6 +34,10 @@ export type MessageRowProps = {
   options?: MenuOption[];
   /** Renders a live event card; without it the posted snapshot is shown. */
   renderEvent?: (part: EventPart, message: Message) => ReactNode;
+  /** The reader: mentions of them are gold, of anyone else blue. */
+  currentUserId?: string;
+  /** Guild members by id, to name mentions. */
+  mentionMembers?: MentionMembers;
 };
 
 export function MessageRow({
@@ -39,6 +48,8 @@ export function MessageRow({
   highlighted = false,
   options,
   renderEvent,
+  currentUserId,
+  mentionMembers,
 }: MessageRowProps): React.JSX.Element {
   const time = formatMessageTime(message.createdAt);
   const deleted = message.deletedAt !== null;
@@ -99,7 +110,11 @@ export function MessageRow({
           {deleted ? <p className={styles.deleted}>Message deleted</p> : null}
           {!deleted && text ? (
             <p className={styles.text}>
-              {text}
+              <MessageText
+                text={text}
+                currentUserId={currentUserId}
+                members={mentionMembers}
+              />
               {edited ? <EditedMark /> : null}
             </p>
           ) : null}
@@ -167,6 +182,40 @@ export function MessageRow({
         </div>
       ) : null}
     </article>
+  );
+}
+
+function MessageText({
+  text,
+  currentUserId,
+  members,
+}: {
+  text: string;
+  currentUserId?: string;
+  members?: MentionMembers;
+}): React.JSX.Element {
+  const self = currentUserId?.toLowerCase();
+  return (
+    <>
+      {splitMentions(text).map((segment, index) =>
+        segment.type === 'text' ? (
+          segment.text
+        ) : (
+          <span
+            key={`mention-${index}`}
+            className={[
+              styles.mention,
+              segment.userId === self
+                ? styles.mentionSelf
+                : styles.mentionOther,
+            ].join(' ')}
+            data-mention={segment.userId === self ? 'self' : 'other'}
+          >
+            {mentionLabel(segment.userId, members)}
+          </span>
+        ),
+      )}
+    </>
   );
 }
 

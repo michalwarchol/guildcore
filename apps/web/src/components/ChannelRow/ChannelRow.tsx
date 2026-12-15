@@ -6,6 +6,15 @@ import { MenuButton } from '../MenuButton/MenuButton';
 import styles from './ChannelRow.module.scss';
 
 const MAX_NAME_LENGTH = 100;
+const MAX_SHOWN_MENTIONS = 99;
+
+export function mentionBadgeText(count: number): string {
+  return count > MAX_SHOWN_MENTIONS ? `${MAX_SHOWN_MENTIONS}+` : String(count);
+}
+
+function mentionsLabel(count: number): string {
+  return count === 1 ? '1 unread mention' : `${count} unread mentions`;
+}
 
 export type ChannelRowProps = {
   channel: Channel;
@@ -15,6 +24,8 @@ export type ChannelRowProps = {
   onRename: (name: string) => void;
   onRemove: () => void;
   onDragStart: (event: DragEvent<HTMLLIElement>) => void;
+  /** Unread messages that mention the reader; shown as a red badge. */
+  mentionCount?: number;
 };
 
 export function ChannelRow({
@@ -25,6 +36,7 @@ export function ChannelRow({
   onRename,
   onRemove,
   onDragStart,
+  mentionCount = 0,
 }: ChannelRowProps): React.JSX.Element {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(channel.name);
@@ -107,7 +119,9 @@ export function ChannelRow({
           type="button"
           className={styles.channel}
           aria-current={selected ? 'true' : undefined}
-          aria-label={`${channel.name}, ${channel.type} channel`}
+          aria-label={`${channel.name}, ${channel.type} channel${
+            mentionCount > 0 ? `, ${mentionsLabel(mentionCount)}` : ''
+          }`}
           onClick={onSelect}
         >
           <Icon
@@ -117,6 +131,15 @@ export function ChannelRow({
             {channel.emoji}
           </span>
           <span className={styles.channelName}>{channel.name}</span>
+          {mentionCount > 0 ? (
+            <span
+              className={styles.mentionBadge}
+              data-testid="mention-badge"
+              aria-hidden="true"
+            >
+              {mentionBadgeText(mentionCount)}
+            </span>
+          ) : null}
         </button>
       )}
       {canManage && !editing ? (

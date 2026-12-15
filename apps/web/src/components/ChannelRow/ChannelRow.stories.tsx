@@ -65,3 +65,16 @@ export const Manageable: Story = {
     canManage: true,
   },
 };
+
+/** Unread messages that mention the reader. */
+export const WithMentions: Story = {
+  args: { mentionCount: 3 },
+};
+
+export const WithManyMentions: Story = {
+  args: { mentionCount: 142 },
+};
+
+export const SelectedWithMentions: Story = {
+  args: { mentionCount: 1, selected: true },
+};
