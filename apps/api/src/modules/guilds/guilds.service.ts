@@ -471,6 +471,42 @@ export class GuildsService {
     return roles.reduce((granted, role) => granted | role.permissions, 0);
   }
 
+  /**
+   * The members among `userIds` whose roles grant `required`, in one query.
+   * Users who are not members of the guild are left out.
+   */
+  async membersWith(
+    guildId: string,
+    userIds: readonly string[],
+    required: number,
+    manager?: EntityManager,
+  ): Promise<string[]> {
+    if (userIds.length === 0) {
+      return [];
+    }
+    const rows: { userId: string; permissions: string | number | null }[] =
+      await (manager ?? this.dataSource.manager).query(
+        `
+          SELECT
+            "member"."user_id" AS "userId",
+            BIT_OR("role"."permissions") AS "permissions"
+          FROM "guild_members" AS "member"
+          LEFT JOIN "member_roles" AS "assignment"
+            ON "assignment"."guild_id" = "member"."guild_id"
+            AND "assignment"."user_id" = "member"."user_id"
+          LEFT JOIN "roles" AS "role"
+            ON "role"."id" = "assignment"."role_id"
+            AND "role"."guild_id" = "assignment"."guild_id"
+          WHERE "member"."guild_id" = $1 AND "member"."user_id" = ANY($2::uuid[])
+          GROUP BY "member"."user_id"
+        `,
+        [guildId, [...userIds]],
+      );
+    return rows
+      .filter((row) => hasPermission(Number(row.permissions ?? 0), required))
+      .map((row) => row.userId);
+  }
+
   async assertPermission(
     userId: string,
     guildId: string,

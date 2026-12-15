@@ -5,6 +5,11 @@ export function sessionRoom(sessionId: string): string {
   return `session:${sessionId}`;
 }
 
+/** Every socket of a user joins this room on connect, for personal events. */
+export function userRoom(userId: string): string {
+  return `user:${userId}`;
+}
+
 /**
  * Closes the Socket.IO connections of revoked sessions. Sockets authenticate
  * only at handshake, so revoking a session must also drop its open sockets.

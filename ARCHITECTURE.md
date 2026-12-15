@@ -150,6 +150,7 @@ guildcore/
 │   │   │       ├── guilds/
 │   │   │       ├── channels/
 │   │   │       ├── messages/
+│   │   │       ├── mentions/
 │   │   │       ├── voice/
 │   │   │       ├── presence/
 │   │   │       ├── integrations/
@@ -187,7 +188,8 @@ guildcore/
 | `PresenceModule` | Online/idle/offline, last activity, multi-device sessions, typing TTL | Redis, Socket.IO |
 | `IntegrationsModule` | Common integration orchestration and external account model | Auth, Users |
 | `SteamModule` | OpenID verification, public Steam profile sync, provider-specific errors | Steam API, queue |
-| `NotificationsModule` | Mentions, unread bookkeeping, notifications | Messages, users |
+| `MentionsModule` | Member mentions in messages, unread mention counts per channel, `mention.count` fan-out to `user:{id}` | Guilds, auth |
+| `NotificationsModule` | Notifications (reserved; mentions live in `MentionsModule`) | Messages, users |
 | `AttachmentsModule` | Upload authorizations, metadata, retrieval and cleanup | Channels, object storage |
 
 **Module rules:**
@@ -263,7 +265,8 @@ Guild authorization uses membership and the OR of role bitsets. `ADMINISTRATOR` 
 | --- | --- | --- |
 | `messages` | `id`, `channel_id`, `author_id`, `client_message_id`, `kind`, `parts`, `created_at`, `edited_at`, `deleted_at`, `pinned_at`, `pinned_by_id` | Persist before emitting. `kind` is `user` for messages people send. `parts` is a JSON array; the only accepted part today is `{ "type": "text", "text" }`. A delete clears `parts` and sets `deleted_at`, and history returns that tombstone |
 | `attachments` | `id`, `message_id`, `storage_key`, `file_name`, `mime_type`, `size_bytes`, `created_at` | Keep binary data out of PostgreSQL |
-| `read_markers` | `user_id`, `channel_id`, `last_read_message_id` | Can be introduced with unread counts |
+| `message_mentions` | `message_id`, `user_id`, `channel_id`, `guild_id`, `message_created_at`, `read_at` | One row per member a message mentions; PK `(message_id, user_id)`; partial index on unread rows. Written in the same transaction as the message create/edit/delete. Guild and channel are copied from the message for cheap per-guild counts |
+| `read_markers` | `user_id`, `channel_id`, `last_read_message_id` | Can be introduced with general unread counts |
 
 Recommended constraints and indexes:
 
@@ -367,7 +370,7 @@ The browser can display an optimistic message tagged with its `client_message_id
 Proposed Socket.IO rooms:
 
 ```text
-user:{userId}        personal events / notifications
+user:{userId}        personal events: mention counts (joined on connect)
 channel:{channelId}  authorized message updates
 guild:{guildId}     authorized guild-wide events
 ```
@@ -382,6 +385,7 @@ interface ServerToClientEvents {
   'message.updated': (event: MessageUpdatedEvent) => void;
   'message.deleted': (event: MessageDeletedEvent) => void;
   'channel.typing': (event: TypingEvent) => void;
+  'mention.count': (event: { guildId: string; channelId: string; count: number; oldestMessageId: string | null }) => void;
   'event.created': (event: EventResource) => void;
   'event.updated': (event: EventResource) => void;
   'event.deleted': (event: { id: string; guildId: string; channelId: string }) => void;
@@ -393,6 +397,8 @@ interface ServerToClientEvents {
 Treat the event payloads as versioned public contracts. Prefer consistent names (`resource.action`) and ISO UTC dates. `message.created`, `message.updated`, and `message.deleted` carry the same message resource as HTTP: author, `kind`, `parts`, and timestamps. A deleted event is the tombstone, with `parts` empty. Do not expose private provider data in broadcasts.
 
 Clients join `guild:{guildId}` with `guild.subscribe` (membership and `VIEW_CHANNEL` are checked) and leave with `guild.unsubscribe`. That room carries `event.created`, `event.updated` (edits, joins and leaves) and `event.deleted`, all emitted after commit. The event resource has no viewer-specific fields, so one payload serves every member. After a reconnect the client reloads the guild's events from HTTP.
+
+**Mentions.** A text part mentions a member with the token `<@userId>`; the web composer shows and accepts `@username` and converts it before sending, and readers see `@DisplayName`. On create, edit and delete the server parses the tokens (at most 20 per message, the author excluded) and records only members who can view the channel. A mention starts unread and is marked read with `POST /api/v1/mentions/read` once the client has seen the message: the row stayed in view for about 800 ms while the tab was visible and focused. Opening the channel alone does not read it. An edit keeps the read state of mentions it keeps. Every socket joins `user:{userId}` on connect; after each change the server pushes `mention.count` there with the channel's **whole** unread count and its oldest unread message, never a delta, so repeats are harmless. Clients reload counts from `GET /api/v1/guilds/:id/mentions/unread` after a reconnect.
 
 ### 7.3 Delivery, reconnects, and ordering
 
@@ -425,6 +431,8 @@ Clients join `guild:{guildId}` with `guild.subscribe` (membership and `VIEW_CHAN
 | `POST` | `/api/v1/channels/:id/messages` | Create message |
 | `PATCH` | `/api/v1/messages/:id` | Edit own/allowed message |
 | `DELETE` | `/api/v1/messages/:id` | Delete own/allowed message |
+| `GET` | `/api/v1/guilds/:id/mentions/unread` | Unread mentions of the caller per channel, with the oldest unread message; `404` for non-members |
+| `POST` | `/api/v1/mentions/read` | Mark the caller's mentions in up to 50 seen messages read; idempotent, `204` |
 | `POST` | `/api/v1/channels/:id/events` | Create an event and its announcement message; idempotent by `clientMessageId` |
 | `GET` | `/api/v1/guilds/:id/events` | Upcoming and running events in a guild |
 | `GET` | `/api/v1/events/:id` | One event, including an ended one |

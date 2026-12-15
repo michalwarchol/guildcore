@@ -6,7 +6,7 @@ import {
 } from '@nestjs/websockets';
 import type { Server, Socket } from 'socket.io';
 import { SessionService } from './session.service';
-import { sessionRoom, SessionSockets } from './session-sockets';
+import { sessionRoom, SessionSockets, userRoom } from './session-sockets';
 import { readCookie, SESSION_COOKIE } from './session-token';
 
 @WebSocketGateway({
@@ -23,10 +23,7 @@ export class SessionGateway implements OnGatewayInit, OnGatewayConnection {
   afterInit(server: Server): void {
     this.sessionSockets.bind(server);
     server.use((socket, next) => {
-      const token = readCookie(
-        socket.handshake.headers.cookie,
-        SESSION_COOKIE,
-      );
+      const token = readCookie(socket.handshake.headers.cookie, SESSION_COOKIE);
       void this.sessions
         .resolve(token, { rotate: false })
         .then((resolved) => {
@@ -47,8 +44,16 @@ export class SessionGateway implements OnGatewayInit, OnGatewayConnection {
 
   async handleConnection(socket: Socket): Promise<void> {
     const sessionId: unknown = socket.data.sessionId;
+    const userId: unknown = socket.data.userId;
+    const rooms: string[] = [];
     if (typeof sessionId === 'string') {
-      await socket.join(sessionRoom(sessionId));
+      rooms.push(sessionRoom(sessionId));
+    }
+    if (typeof userId === 'string') {
+      rooms.push(userRoom(userId));
+    }
+    if (rooms.length > 0) {
+      await socket.join(rooms);
     }
   }
 }
