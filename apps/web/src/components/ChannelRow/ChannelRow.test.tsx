@@ -217,4 +217,72 @@ describe('ChannelRow', () => {
       expect(onRename).not.toHaveBeenCalled();
     });
   });
+
+  it('shows unread mentions as a badge and in the button name', () => {
+    renderRow({ mentionCount: 2 });
+
+    expect(
+      screen.getByRole('button', {
+        name: 'general, text channel, 2 unread mentions',
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('mention-badge')).toHaveTextContent('2');
+  });
+
+  it('caps the badge at 99+ and hides it without mentions', () => {
+    const { rerender } = render(
+      <ul>
+        <ChannelRow
+          channel={general}
+          canManage={false}
+          selected={false}
+          onSelect={vi.fn()}
+          onRename={vi.fn()}
+          onRemove={vi.fn()}
+          onDragStart={vi.fn()}
+          mentionCount={1}
+        />
+      </ul>,
+    );
+    expect(
+      screen.getByRole('button', {
+        name: 'general, text channel, 1 unread mention',
+      }),
+    ).toBeInTheDocument();
+
+    rerender(
+      <ul>
+        <ChannelRow
+          channel={general}
+          canManage={false}
+          selected={false}
+          onSelect={vi.fn()}
+          onRename={vi.fn()}
+          onRemove={vi.fn()}
+          onDragStart={vi.fn()}
+          mentionCount={250}
+        />
+      </ul>,
+    );
+    expect(screen.getByTestId('mention-badge')).toHaveTextContent('99+');
+
+    rerender(
+      <ul>
+        <ChannelRow
+          channel={general}
+          canManage={false}
+          selected={false}
+          onSelect={vi.fn()}
+          onRename={vi.fn()}
+          onRemove={vi.fn()}
+          onDragStart={vi.fn()}
+          mentionCount={0}
+        />
+      </ul>,
+    );
+    expect(screen.queryByTestId('mention-badge')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'general, text channel' }),
+    ).toBeInTheDocument();
+  });
 });

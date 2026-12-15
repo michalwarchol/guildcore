@@ -16,6 +16,7 @@ import {
   type Channel,
   type ChannelSection,
 } from '../../api/channels';
+import { useUnreadMentions } from '../../api/mentions';
 import { Alert } from '../Alert/Alert';
 import { Button } from '../Button/Button';
 import { CreateChannelModal } from '../CreateChannelModal/CreateChannelModal';
@@ -59,6 +60,13 @@ export function ChannelSidebar({
   const deleteSection = useDeleteSection(guildId);
   const reorderSections = useReorderSections(guildId);
   const tree = treeQuery.data;
+  const unreadMentions = useUnreadMentions(guildId);
+  const mentionCounts = new Map(
+    unreadMentions.data?.channels.map((entry) => [
+      entry.channelId,
+      entry.count,
+    ]) ?? [],
+  );
   const [menuSectionId, setMenuSectionId] = useState<string | null>(null);
   const [pendingRemove, setPendingRemove] = useState<Channel | null>(null);
   const [pendingRemoveSection, setPendingRemoveSection] =
@@ -267,6 +275,7 @@ export function ChannelSidebar({
                     channel={channel}
                     canManage={canManage}
                     selected={selectedChannelId === channel.id}
+                    mentionCount={mentionCounts.get(channel.id)}
                     onSelect={() => onSelectChannel(channel.id)}
                     onRename={(name) => rename(channel.id, name)}
                     onRemove={() => setPendingRemove(channel)}
@@ -318,6 +327,7 @@ export function ChannelSidebar({
                 channel={channel}
                 canManage={canManage}
                 selected={selectedChannelId === channel.id}
+                mentionCount={mentionCounts.get(channel.id)}
                 onSelect={() => onSelectChannel(channel.id)}
                 onRename={(name) => rename(channel.id, name)}
                 onRemove={() => setPendingRemove(channel)}

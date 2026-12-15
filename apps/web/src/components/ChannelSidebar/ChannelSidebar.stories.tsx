@@ -8,6 +8,10 @@ import {
   type ChannelTree,
 } from '../../api/channels';
 import { gameTagsQueryKey, type GameTag } from '../../api/game-tags';
+import {
+  unreadMentionsQueryKey,
+  type UnreadMentions,
+} from '../../api/mentions';
 import { ChannelSidebar } from './ChannelSidebar';
 
 const guildId = 'guild-1';
@@ -65,7 +69,13 @@ const managedTree: ChannelTree = {
   channels: [channel('channel-lobby', 'lobby', 'text', null)],
 };
 
-function SeededSidebar({ tree }: { tree: ChannelTree }): React.JSX.Element {
+function SeededSidebar({
+  tree,
+  mentions = { channels: [] },
+}: {
+  tree: ChannelTree;
+  mentions?: UnreadMentions;
+}): React.JSX.Element {
   const [selectedChannelId, setSelectedChannelId] = useState<string | null>(
     null,
   );
@@ -75,6 +85,7 @@ function SeededSidebar({ tree }: { tree: ChannelTree }): React.JSX.Element {
     });
     queryClient.setQueryData(channelTreeQueryKey(guildId), tree);
     queryClient.setQueryData(gameTagsQueryKey, gameTags);
+    queryClient.setQueryData(unreadMentionsQueryKey(guildId), mentions);
     return queryClient;
   });
 
@@ -116,5 +127,20 @@ export const Member: Story = {
 export const Empty: Story = {
   render: () => (
     <SeededSidebar tree={{ sections: [], channels: [], canManage: true }} />
+  ),
+};
+
+/** Red counts next to channels with unread mentions of the reader. */
+export const WithUnreadMentions: Story = {
+  render: () => (
+    <SeededSidebar
+      tree={{ ...managedTree, canManage: false }}
+      mentions={{
+        channels: [
+          { channelId: 'channel-general', count: 2, oldestMessageId: 'm-1' },
+          { channelId: 'channel-lobby', count: 128, oldestMessageId: 'm-2' },
+        ],
+      }}
+    />
   ),
 };

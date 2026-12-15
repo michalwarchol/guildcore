@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Channel, ChannelTree } from '../../api/channels';
+import type { UnreadMentions } from '../../api/mentions';
 import { ChannelSidebar } from './ChannelSidebar';
 import styles from './ChannelSidebar.module.scss';
 
@@ -90,7 +91,10 @@ function requestUrl(input: RequestInfo): string {
   return input.url;
 }
 
-function stubTree(tree: ChannelTree): void {
+function stubTree(
+  tree: ChannelTree,
+  mentions: UnreadMentions = { channels: [] },
+): void {
   calls.length = 0;
   document.cookie = 'guildcore.csrf=token-1';
   vi.stubGlobal(
@@ -99,6 +103,9 @@ function stubTree(tree: ChannelTree): void {
       const method = (init?.method ?? 'GET').toUpperCase();
       const body = typeof init?.body === 'string' ? init.body : null;
       calls.push({ url: requestUrl(input), method, body });
+      if (requestUrl(input).endsWith('/mentions/unread')) {
+        return Response.json(mentions);
+      }
       if (
         method === 'DELETE' ||
         requestUrl(input).endsWith('/sections/order')
@@ -373,6 +380,40 @@ describe('ChannelSidebar', () => {
           (call) => call.method === 'POST' && call.url.endsWith('/sections'),
         )?.body,
       ).toBe(JSON.stringify({ name: 'Weekend' }));
+    });
+  });
+
+  describe('unread mentions', () => {
+    it('shows a red count next to each channel with unread mentions', async () => {
+      stubTree(managedTree, {
+        channels: [
+          { channelId: 'channel-general', count: 3, oldestMessageId: 'm-1' },
+          { channelId: 'channel-lobby', count: 120, oldestMessageId: 'm-2' },
+        ],
+      });
+      renderSidebar();
+
+      expect(
+        await screen.findByRole('button', {
+          name: 'general, text channel, 3 unread mentions',
+        }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', {
+          name: 'lobby, text channel, 120 unread mentions',
+        }),
+      ).toBeInTheDocument();
+      expect(
+        screen
+          .getAllByTestId('mention-badge')
+          .map((badge) => badge.textContent),
+      ).toEqual(['3', '99+']);
+      expect(
+        screen.getByRole('button', { name: 'raid-voice, voice channel' }),
+      ).toBeInTheDocument();
+      expect(calls.map((call) => call.url)).toContain(
+        `http://localhost:3000/api/v1/guilds/${guildId}/mentions/unread`,
+      );
     });
   });
 });

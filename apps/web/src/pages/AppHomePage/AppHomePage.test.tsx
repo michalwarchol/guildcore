@@ -96,6 +96,9 @@ describe('AppHomePage', () => {
       'fetch',
       vi.fn(async (input: RequestInfo, init?: RequestInit) => {
         const url = requestUrl(input);
+        if (url.endsWith('/mentions/unread')) {
+          return json({ channels: [] });
+        }
         if (url.endsWith('/api/v1/guilds') && init?.method === 'POST') {
           const body = init.body as FormData;
           return json(
@@ -398,6 +401,9 @@ describe('AppHomePage', () => {
       'fetch',
       vi.fn(async (input: RequestInfo) => {
         const url = requestUrl(input);
+        if (url.endsWith('/mentions/unread')) {
+          return json({ channels: [] });
+        }
         if (url.endsWith('/api/v1/guilds')) {
           return json([ashenKeep, northwatch]);
         }
