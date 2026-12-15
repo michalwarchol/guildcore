@@ -29,6 +29,12 @@ export interface InsertedMessage {
   created: boolean;
 }
 
+/** Runs inside the write's transaction, so its changes commit with it. */
+export type AfterWrite = (
+  manager: EntityManager,
+  message: Message,
+) => Promise<void>;
+
 export type PinResult =
   | { status: 'pinned'; message: Message; changed: boolean }
   | { status: 'deleted' }
@@ -141,8 +147,15 @@ export class MessagesRepository {
     });
   }
 
-  save(message: Message): Promise<Message> {
-    return this.messages.save(message);
+  save(message: Message, after?: AfterWrite): Promise<Message> {
+    if (!after) {
+      return this.messages.save(message);
+    }
+    return this.dataSource.transaction(async (manager) => {
+      const saved = await manager.getRepository(Message).save(message);
+      await after(manager, saved);
+      return saved;
+    });
   }
 
   /** Inserts inside a transaction the caller owns; errors propagate to it. */
@@ -195,11 +208,16 @@ export class MessagesRepository {
     return repository.save(message);
   }
 
-  async insert(input: NewMessage): Promise<InsertedMessage> {
+  async insert(
+    input: NewMessage,
+    after?: AfterWrite,
+  ): Promise<InsertedMessage> {
     try {
-      const message = await this.dataSource.transaction((manager) =>
-        this.insertWith(manager, input),
-      );
+      const message = await this.dataSource.transaction(async (manager) => {
+        const inserted = await this.insertWith(manager, input);
+        await after?.(manager, inserted);
+        return inserted;
+      });
       return { message, created: true };
     } catch (error) {
       if (input.clientMessageId && isUniqueViolation(error)) {

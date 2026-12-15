@@ -57,6 +57,7 @@ describe('MessagesService.typingAuthor', () => {
       images as never,
       {} as never,
       {} as never,
+      {} as never,
     );
   }
 
@@ -156,6 +157,7 @@ describe('MessagesService on event messages', () => {
       {} as never,
       repository as never,
       {} as never,
+      {} as never,
     );
     return { service, repository };
   }
@@ -216,15 +218,43 @@ describe('MessagesService pins and history windows', () => {
   }
 
   function setup(granted: number, message: Message = stored('m-1', 1)) {
+    const manager = { marker: 'transaction' };
     const repository = {
       findById: jest.fn().mockResolvedValue(message),
-      save: jest.fn((saved: Message) => Promise.resolve(saved)),
+      save: jest.fn(
+        async (
+          saved: Message,
+          after?: (manager: unknown, message: Message) => Promise<void>,
+        ) => {
+          await after?.(manager, saved);
+          return saved;
+        },
+      ),
+      insert: jest.fn(
+        async (
+          input: Partial<Message>,
+          after?: (manager: unknown, message: Message) => Promise<void>,
+        ) => {
+          const inserted = stored('m-new', 9, input);
+          await after?.(manager, inserted);
+          return { message: inserted, created: true };
+        },
+      ),
+      findByClientId: jest.fn().mockResolvedValue(null),
       pin: jest.fn(),
       pins: jest.fn().mockResolvedValue([]),
       history: jest.fn().mockResolvedValue([]),
       newer: jest.fn().mockResolvedValue([]),
     };
-    const broadcaster = { updated: jest.fn(), deleted: jest.fn() };
+    const broadcaster = {
+      created: jest.fn(),
+      updated: jest.fn(),
+      deleted: jest.fn(),
+    };
+    const mentions = {
+      syncWith: jest.fn().mockResolvedValue(['mentioned']),
+      publishCounts: jest.fn().mockResolvedValue(undefined),
+    };
     const users = {
       findByIds: jest.fn((ids: string[]) =>
         Promise.resolve(
@@ -248,8 +278,9 @@ describe('MessagesService pins and history windows', () => {
       images as never,
       repository as never,
       broadcaster as never,
+      mentions as never,
     );
-    return { service, repository, broadcaster };
+    return { service, repository, broadcaster, mentions, manager };
   }
 
   it('pins a message, names who pinned it, and broadcasts the change', async () => {
@@ -357,9 +388,10 @@ describe('MessagesService pins and history windows', () => {
 
     await service.remove('member', 'm-1');
 
-    expect(repository.save).toHaveBeenCalledWith(
-      expect.objectContaining({ pinnedAt: null, pinnedById: null }),
-    );
+    expect(repository.save.mock.calls[0][0]).toMatchObject({
+      pinnedAt: null,
+      pinnedById: null,
+    });
   });
 
   it('lists pinned messages for members who can view the channel', async () => {
@@ -468,5 +500,143 @@ describe('MessagesService pins and history windows', () => {
     await expect(
       service.list('member', channel.id, { after: 'nope' }),
     ).rejects.toThrow('Invalid cursor');
+  });
+});
+
+describe('MessagesService mentions', () => {
+  const channel: Channel = {
+    id: 'channel-1',
+    guildId: 'guild-1',
+    sectionId: null,
+    name: 'lobby',
+    type: 'text',
+    emoji: '#',
+    gameTag: null,
+    position: 0,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+  const CAN_SEND = Permission.VIEW_CHANNEL | Permission.SEND_MESSAGES;
+
+  function stored(overrides: Partial<Message> = {}): Message {
+    return {
+      id: 'm-1',
+      channelId: channel.id,
+      authorId: 'author',
+      clientMessageId: null,
+      kind: 'user',
+      parts: [{ type: 'text', text: 'hello' }],
+      createdAt: new Date(Date.UTC(2026, 0, 1)),
+      editedAt: null,
+      deletedAt: null,
+      pinnedAt: null,
+      pinnedById: null,
+      ...overrides,
+    };
+  }
+
+  function setup(message: Message = stored()) {
+    const manager = { marker: 'transaction' };
+    type After = (manager: unknown, message: Message) => Promise<void>;
+    const repository = {
+      findById: jest.fn().mockResolvedValue(message),
+      findByClientId: jest.fn().mockResolvedValue(null),
+      save: jest.fn(async (saved: Message, after?: After) => {
+        await after?.(manager, saved);
+        return saved;
+      }),
+      insert: jest.fn(async (input: Partial<Message>, after?: After) => {
+        const inserted = stored({ ...input, id: 'm-new' });
+        await after?.(manager, inserted);
+        return { message: inserted, created: true };
+      }),
+    };
+    const broadcaster = {
+      created: jest.fn(),
+      updated: jest.fn(),
+      deleted: jest.fn(),
+    };
+    const mentions = {
+      syncWith: jest.fn().mockResolvedValue(['ada']),
+      publishCounts: jest.fn().mockResolvedValue(undefined),
+    };
+    const service = new MessagesService(
+      { requireTextChannel: jest.fn().mockResolvedValue(channel) } as never,
+      { permissionsFor: jest.fn().mockResolvedValue(CAN_SEND) } as never,
+      {
+        findByIds: jest.fn().mockResolvedValue([]),
+      } as never,
+      {
+        sign: jest.fn(() => Promise.resolve(null)),
+        discardMany: jest.fn(() => Promise.resolve([])),
+      } as never,
+      repository as never,
+      broadcaster as never,
+      mentions as never,
+    );
+    return { service, repository, broadcaster, mentions, manager };
+  }
+
+  it('records mentions in the insert transaction and publishes after', async () => {
+    const { service, broadcaster, mentions, manager } = setup();
+
+    await service.create('author', channel.id, {
+      parts: [{ type: 'text', text: 'hi' }],
+    });
+
+    expect(mentions.syncWith).toHaveBeenCalledWith(
+      manager,
+      expect.objectContaining({ id: 'm-new' }),
+      channel,
+    );
+    expect(mentions.publishCounts).toHaveBeenCalledWith(['ada'], channel);
+    expect(broadcaster.created.mock.invocationCallOrder[0]).toBeLessThan(
+      mentions.publishCounts.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('records nothing for an idempotent replay', async () => {
+    const { service, repository, mentions } = setup();
+    repository.findByClientId.mockResolvedValue(
+      stored({ clientMessageId: '00000000-0000-4000-8000-000000000001' }),
+    );
+
+    const result = await service.create('author', channel.id, {
+      clientMessageId: '00000000-0000-4000-8000-000000000001',
+      parts: [{ type: 'text', text: 'hi' }],
+    });
+
+    expect(result.created).toBe(false);
+    expect(repository.insert).not.toHaveBeenCalled();
+    expect(mentions.syncWith).not.toHaveBeenCalled();
+    expect(mentions.publishCounts).not.toHaveBeenCalled();
+  });
+
+  it('resyncs mentions when the text is edited', async () => {
+    const { service, mentions, manager } = setup();
+
+    await service.update('author', 'm-1', [{ type: 'text', text: 'edited' }]);
+
+    expect(mentions.syncWith).toHaveBeenCalledWith(
+      manager,
+      expect.objectContaining({
+        parts: [{ type: 'text', text: 'edited' }],
+      }),
+      channel,
+    );
+    expect(mentions.publishCounts).toHaveBeenCalledWith(['ada'], channel);
+  });
+
+  it('drops mentions of a removed message', async () => {
+    const { service, mentions } = setup();
+
+    await service.remove('author', 'm-1');
+
+    expect(mentions.syncWith).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ deletedAt: expect.any(Date), parts: [] }),
+      channel,
+    );
+    expect(mentions.publishCounts).toHaveBeenCalledWith(['ada'], channel);
   });
 });
