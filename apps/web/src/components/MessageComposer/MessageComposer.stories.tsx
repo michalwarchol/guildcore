@@ -94,3 +94,43 @@ export const Sending: Story = {
     defaultText: 'On my way',
   },
 };
+
+const mentionCandidates = [
+  {
+    id: '11111111-1111-4111-8111-111111111111',
+    username: 'ada',
+    displayName: 'Ada Lovelace',
+    avatarUrl: null,
+  },
+  {
+    id: '22222222-2222-4222-8222-222222222222',
+    username: 'adam_l',
+    displayName: 'Adam Lin',
+    avatarUrl: null,
+  },
+  {
+    id: '33333333-3333-4333-8333-333333333333',
+    username: 'grace',
+    displayName: 'Grace Hopper',
+    avatarUrl: null,
+  },
+];
+
+/** Typing `@` suggests guild members; ↑/↓ to move, Enter or Tab to pick. */
+export const MentionAutocomplete: Story = {
+  args: { members: mentionCandidates },
+  decorators: [
+    (Story) => (
+      <div style={{ paddingTop: 200 }}>
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByLabelText('Message #general'), 'gg @ad');
+    await expect(
+      await canvas.findByRole('listbox', { name: 'Members to mention' }),
+    ).toHaveTextContent('Ada Lovelace');
+  },
+};

@@ -16,6 +16,12 @@
   --color-tier-moderator: #6aa8ff;
   --color-tier-member: #4fc76f;
 
+  // Mentions in messages: gold when they name the reader, blue for anyone else.
+  --color-mention-self: #f0c850;
+  --color-mention-self-bg: rgb(240 200 80 / 16%);
+  --color-mention-other: #6aa8ff;
+  --color-mention-other-bg: rgb(106 168 255 / 14%);
+
   --space-4: 4px;
   --space-8: 8px;
   --space-12: 12px;
