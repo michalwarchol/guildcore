@@ -269,6 +269,52 @@ describe('ChannelChat', () => {
     expect(screen.getAllByText('Hello')).toHaveLength(1);
   });
 
+  it('shows messages posted while you were in another channel', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    queryClient.setQueryData(currentUserQueryKey, {
+      id: 'user-1',
+      username: 'rowan',
+      email: 'rowan@example.com',
+      displayName: 'Rowan Ash',
+      avatarUrl: null,
+    });
+    const other = { id: 'channel-2', name: 'random', guildId: 'guild-1' };
+    const view = (shown: typeof channel) => (
+      <QueryClientProvider client={queryClient}>
+        <ChannelChat channel={shown} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(view(channel));
+    expect(await screen.findByText('Already here')).toBeInTheDocument();
+
+    rerender(view(other));
+    expect(await screen.findByLabelText('Message #random')).toBeInTheDocument();
+
+    // Posted in channel-1 while the reader was away, so no socket event.
+    const fetchMock = vi.mocked(fetch);
+    const defaultFetch = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = requestUrl(input as RequestInfo);
+      if (url.includes(`/channels/${channel.id}/messages`)) {
+        return Response.json({
+          messages: [
+            message('m2', 'Posted while away'),
+            message('m1', 'Already here'),
+          ],
+          nextCursor: null,
+        });
+      }
+      return defaultFetch!(input, init);
+    });
+
+    rerender(view(channel));
+
+    expect(await screen.findByText('Posted while away')).toBeInTheDocument();
+    expect(screen.getByText('Already here')).toBeInTheDocument();
+  });
+
   it('sends picked files as multipart form data', async () => {
     renderChat();
     expect(await screen.findByText('Already here')).toBeInTheDocument();
