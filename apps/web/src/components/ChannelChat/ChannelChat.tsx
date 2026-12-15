@@ -17,6 +17,11 @@ import {
 } from '../../api/events';
 import { useGuildMembers, type MemberTier } from '../../api/guilds';
 import {
+  mentionsIn,
+  useMarkMentionsRead,
+  useUnreadMentions,
+} from '../../api/mentions';
+import {
   chronologicalMessages,
   MAX_PINNED_MESSAGES,
   useMessages,
@@ -44,6 +49,12 @@ import { LiveEventCard } from '../EventCard/LiveEventCard';
 import { MessageComposer } from '../MessageComposer/MessageComposer';
 import { MessageList, type FocusRequest } from '../MessageList/MessageList';
 import { messageExcerpt, messageText } from '../MessageRow/message-menu';
+import {
+  decodeMentions,
+  mentionMembers,
+  mentionsToPlain,
+  messageMentions,
+} from '../MessageRow/mention-text';
 import { PinnedMessages } from '../PinnedMessages/PinnedMessages';
 import { RemoveEventDialog } from '../RemoveEventDialog/RemoveEventDialog';
 import styles from './ChannelChat.module.scss';
@@ -86,6 +97,13 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
       ),
     [members.data],
   );
+  const membersById = useMemo(
+    () => mentionMembers(members.data?.members),
+    [members.data],
+  );
+  const unreadMentions = useUnreadMentions(channel.guildId);
+  const channelMentions = mentionsIn(unreadMentions.data, channel.id);
+  const markSeen = useMarkMentionsRead(channel.guildId, channel.id);
   const subscribeError = useChannelMessages(channel.id);
   const typingUsers = useChannelTyping(channel.id, currentUser.data?.id);
   const typing = useTypingEmitter(channel.id);
@@ -117,6 +135,21 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
   const windowMessages = chronologicalMessages(windowQuery.data?.pages ?? []);
   const detached = anchorId !== null;
   const messages = detached ? windowMessages : liveMessages;
+  const currentUserId = currentUser.data?.id;
+  const hasUnreadMentions = (channelMentions?.count ?? 0) > 0;
+  // Only messages that mention the reader are watched, and only while some
+  // mention in this channel is unread: reading the rest changes nothing.
+  const mentionIdsKey =
+    hasUnreadMentions && currentUserId
+      ? messages
+          .filter((message) => messageMentions(message, currentUserId))
+          .map((message) => message.id)
+          .join(',')
+      : '';
+  const trackSeenIds = useMemo(
+    () => new Set(mentionIdsKey ? mentionIdsKey.split(',') : []),
+    [mentionIdsKey],
+  );
 
   useEffect(() => {
     setDraft('');
@@ -154,14 +187,14 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
    * Brings a message into view. One already loaded is scrolled to; any other
    * opens a window of history around it instead of loading every page between.
    */
-  function jumpTo(message: Message): void {
+  function jumpTo(messageId: string): void {
     focusKey.current += 1;
-    setFocusRequest({ messageId: message.id, key: focusKey.current });
-    if (messages.some((loaded) => loaded.id === message.id)) {
+    setFocusRequest({ messageId, key: focusKey.current });
+    if (messages.some((loaded) => loaded.id === messageId)) {
       return;
     }
-    const inLive = liveMessages.some((loaded) => loaded.id === message.id);
-    setAnchorId(inLive ? null : message.id);
+    const inLive = liveMessages.some((loaded) => loaded.id === messageId);
+    setAnchorId(inLive ? null : messageId);
   }
 
   function jumpToLatest(): void {
@@ -245,9 +278,9 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
     setEditing((current) => ({
       id: message.id,
       previousDraft: current?.previousDraft ?? draft,
-      originalText: messageText(message),
+      originalText: mentionsToPlain(messageText(message), membersById),
     }));
-    setDraft(messageText(message));
+    setDraft(decodeMentions(messageText(message), membersById));
     setSendError(null);
   }
 
@@ -287,7 +320,9 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
 
   async function copyMessage(message: Message): Promise<void> {
     try {
-      await navigator.clipboard.writeText(messageText(message));
+      await navigator.clipboard.writeText(
+        mentionsToPlain(messageText(message), membersById),
+      );
       setNotice({ message: 'Message copied', variant: 'info' });
     } catch {
       setNotice({
@@ -326,10 +361,11 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
           loading={pins.isPending}
           error={pins.isError}
           memberTiers={memberTiers}
+          mentionMembers={membersById}
           unpinningId={
             unpinMessage.isPending ? (unpinMessage.variables ?? null) : null
           }
-          onJump={jumpTo}
+          onJump={(message) => jumpTo(message.id)}
           onUnpin={(message) => togglePin(message, false)}
         />
       </header>
@@ -337,6 +373,22 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
         <p className={styles.alert} role="alert">
           {subscribeError}
         </p>
+      ) : null}
+      {channelMentions && channelMentions.count > 0 ? (
+        <div className={styles.mentionBar}>
+          <span className={styles.mentionCount}>
+            {channelMentions.count === 1
+              ? '1 unread mention'
+              : `${channelMentions.count} unread mentions`}
+          </span>
+          <button
+            type="button"
+            className={styles.mentionJump}
+            onClick={() => jumpTo(channelMentions.oldestMessageId)}
+          >
+            Jump to mention
+          </button>
+        </div>
       ) : null}
       <div className={styles.transcript}>
         {messagesQuery.isPending ? (
@@ -379,6 +431,10 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
             editingMessageId={editing?.id ?? null}
             typingUsers={typingUsers}
             memberTiers={memberTiers}
+            currentUserId={currentUserId}
+            mentionMembers={membersById}
+            trackSeenIds={trackSeenIds}
+            onMessagesSeen={markSeen}
             actions={
               currentUser.data
                 ? {
@@ -432,6 +488,7 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
         error={sendError}
         onCancel={editing ? cancelEdit : undefined}
         onCreateEvent={() => setCreatingEvent(true)}
+        members={members.data?.members}
         onSend={send}
       />
       <EventModal
@@ -466,7 +523,9 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
         </p>
         {pendingRemove ? (
           <blockquote className={styles.quote}>
-            {messageExcerpt(messageText(pendingRemove))}
+            {messageExcerpt(
+              mentionsToPlain(messageText(pendingRemove), membersById),
+            )}
           </blockquote>
         ) : null}
         {removeError ? (

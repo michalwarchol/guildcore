@@ -7,7 +7,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GuildEvent } from '../../api/events';
 import type { EventPart, Message } from '../../api/messages';
 import { currentUserQueryKey } from '../../api/auth';
@@ -56,6 +56,10 @@ vi.mock('../../realtime/messages-socket', () => ({
 }));
 
 const channel = { id: 'channel-1', name: 'general', guildId: 'guild-1' };
+
+let unreadMentions: {
+  channels: { channelId: string; count: number; oldestMessageId: string }[];
+} = { channels: [] };
 
 function message(
   id: string,
@@ -140,6 +144,7 @@ function renderChat(): void {
 
 describe('ChannelChat', () => {
   beforeEach(() => {
+    unreadMentions = { channels: [] };
     handlers.clear();
     socket.emit.mockClear();
     document.cookie = 'guildcore.csrf=token-1';
@@ -147,6 +152,9 @@ describe('ChannelChat', () => {
       'fetch',
       vi.fn(async (input: RequestInfo, init?: RequestInit) => {
         const url = requestUrl(input);
+        if (url.endsWith('/mentions/unread')) {
+          return Response.json(unreadMentions);
+        }
         const method = (init?.method ?? 'GET').toUpperCase();
         if (
           method === 'POST' &&
@@ -393,6 +401,9 @@ describe('ChannelChat', () => {
       'fetch',
       vi.fn(async (input: RequestInfo, init?: RequestInit) => {
         const url = requestUrl(input);
+        if (url.endsWith('/mentions/unread')) {
+          return Response.json(unreadMentions);
+        }
         const method = (init?.method ?? 'GET').toUpperCase();
         if (url.includes('/users/me')) {
           return currentUserResponse();
@@ -476,6 +487,9 @@ describe('ChannelChat', () => {
       'fetch',
       vi.fn(async (input: RequestInfo, init?: RequestInit) => {
         const url = requestUrl(input);
+        if (url.endsWith('/mentions/unread')) {
+          return Response.json(unreadMentions);
+        }
         const method = (init?.method ?? 'GET').toUpperCase();
         if (url.includes('/users/me')) {
           return currentUserResponse();
@@ -572,6 +586,9 @@ describe('ChannelChat', () => {
         'fetch',
         vi.fn(async (input: RequestInfo, init?: RequestInit) => {
           const url = requestUrl(input);
+          if (url.endsWith('/mentions/unread')) {
+            return Response.json(unreadMentions);
+          }
           const method = (init?.method ?? 'GET').toUpperCase();
           if (url.includes('/users/me')) {
             return currentUserResponse();
@@ -756,6 +773,9 @@ describe('ChannelChat', () => {
         'fetch',
         vi.fn(async (input: RequestInfo, init?: RequestInit) => {
           const url = requestUrl(input);
+          if (url.endsWith('/mentions/unread')) {
+            return Response.json(unreadMentions);
+          }
           const method = (init?.method ?? 'GET').toUpperCase();
           if (url.includes('/users/me')) {
             return currentUserResponse();
@@ -987,6 +1007,257 @@ describe('ChannelChat', () => {
       expect(
         screen.queryByRole('button', { name: 'Jump to latest' }),
       ).not.toBeInTheDocument();
+    });
+  });
+
+  describe('mentions', () => {
+    const ROWAN = '11111111-1111-4111-8111-111111111111';
+    const MINA = '22222222-2222-4222-8222-222222222222';
+    const rowan = {
+      id: ROWAN,
+      username: 'rowan',
+      displayName: 'Rowan Ash',
+      avatarUrl: null,
+    };
+    const mina = {
+      id: MINA,
+      username: 'mina',
+      displayName: 'Mina Cole',
+      avatarUrl: null,
+    };
+    let hasFocus: { mockRestore: () => void };
+    let observed: Element[];
+    let notify: (entries: Partial<IntersectionObserverEntry>[]) => void;
+
+    function mentionMessage(id: string, text: string, author = mina): Message {
+      return { ...message(id, text), author };
+    }
+
+    function stubMentions(history: Message[]): void {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+          const url = requestUrl(input);
+          const method = (init?.method ?? 'GET').toUpperCase();
+          if (url.endsWith('/mentions/unread')) {
+            return Response.json(unreadMentions);
+          }
+          if (url.endsWith('/mentions/read')) {
+            return new Response(null, { status: 204 });
+          }
+          if (url.includes('/users/me')) {
+            return Response.json({ ...rowan, email: 'rowan@example.com' });
+          }
+          if (url.endsWith('/members')) {
+            return Response.json({
+              ownerId: MINA,
+              canManageMembers: false,
+              viewerTier: 'member',
+              members: [
+                {
+                  ...mina,
+                  joinedAt: '2026-12-01T00:00:00.000Z',
+                  tier: 'member',
+                },
+                {
+                  ...rowan,
+                  joinedAt: '2026-12-01T00:00:00.000Z',
+                  tier: 'member',
+                },
+              ],
+            });
+          }
+          if (method === 'PATCH') {
+            const body = JSON.parse(readBody(init)) as {
+              parts: Array<{ type: 'text'; text: string }>;
+            };
+            return Response.json({
+              ...mentionMessage('own', body.parts[0]?.text ?? '', rowan),
+              editedAt: '2026-12-03T16:00:00.000Z',
+            });
+          }
+          return Response.json({ messages: history, nextCursor: null });
+        }),
+      );
+    }
+
+    function renderAsRowan(): void {
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      queryClient.setQueryData(currentUserQueryKey, {
+        ...rowan,
+        email: 'rowan@example.com',
+      });
+      render(
+        <QueryClientProvider client={queryClient}>
+          <ChannelChat channel={channel} />
+        </QueryClientProvider>,
+      );
+    }
+
+    function readCalls(): unknown[] {
+      return vi
+        .mocked(fetch)
+        .mock.calls.filter((call) =>
+          requestUrl(call[0] as RequestInfo).endsWith('/mentions/read'),
+        )
+        .map((call) => JSON.parse(readBody(call[1])) as unknown);
+    }
+
+    beforeEach(() => {
+      observed = [];
+      notify = () => undefined;
+      vi.stubGlobal(
+        'IntersectionObserver',
+        class {
+          constructor(
+            callback: (entries: Partial<IntersectionObserverEntry>[]) => void,
+          ) {
+            notify = callback;
+          }
+          observe(element: Element): void {
+            observed.push(element);
+          }
+          unobserve(element: Element): void {
+            observed = observed.filter((entry) => entry !== element);
+          }
+          disconnect(): void {
+            observed = [];
+          }
+        },
+      );
+      hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    });
+
+    afterEach(() => {
+      hasFocus.mockRestore();
+    });
+
+    it('shows mentions of the reader in gold and of others in blue', async () => {
+      stubMentions([
+        mentionMessage('m1', `hey <@${ROWAN}>`),
+        mentionMessage('m2', `and <@${MINA}>`),
+      ]);
+      renderAsRowan();
+
+      expect(await screen.findByText('@Rowan Ash')).toHaveAttribute(
+        'data-mention',
+        'self',
+      );
+      expect(screen.getByText('@Mina Cole')).toHaveAttribute(
+        'data-mention',
+        'other',
+      );
+    });
+
+    it('keeps a mention unread until it has been on screen, then reports it', async () => {
+      unreadMentions = {
+        channels: [{ channelId: channel.id, count: 1, oldestMessageId: 'm1' }],
+      };
+      stubMentions([
+        mentionMessage('m1', `raid at nine <@${ROWAN}>`),
+        mentionMessage('m2', 'no mention here'),
+      ]);
+      renderAsRowan();
+
+      expect(await screen.findByText('1 unread mention')).toBeInTheDocument();
+      // Only the message that mentions the reader is watched.
+      await waitFor(() =>
+        expect(
+          observed.map((element) => (element as HTMLElement).dataset.messageId),
+        ).toEqual(['m1']),
+      );
+
+      // Rendered, but not on screen: nothing is read.
+      act(() => {
+        notify([
+          {
+            target: observed[0],
+            isIntersecting: false,
+            intersectionRatio: 0,
+          },
+        ]);
+      });
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      expect(readCalls()).toEqual([]);
+      expect(screen.getByText('1 unread mention')).toBeInTheDocument();
+
+      act(() => {
+        notify([
+          {
+            target: observed[0],
+            isIntersecting: true,
+            intersectionRatio: 1,
+          },
+        ]);
+      });
+      await waitFor(
+        () => expect(readCalls()).toEqual([{ messageIds: ['m1'] }]),
+        {
+          timeout: 3000,
+        },
+      );
+      await waitFor(() =>
+        expect(screen.queryByText('1 unread mention')).not.toBeInTheDocument(),
+      );
+    });
+
+    it('jumps to the oldest unread mention', async () => {
+      const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
+      unreadMentions = {
+        channels: [{ channelId: channel.id, count: 2, oldestMessageId: 'm1' }],
+      };
+      stubMentions([
+        mentionMessage('m1', `first <@${ROWAN}>`),
+        mentionMessage('m2', `second <@${ROWAN}>`),
+      ]);
+      renderAsRowan();
+
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Jump to mention' }),
+      );
+
+      const row = screen
+        .getByText('first', { exact: false })
+        .closest('article');
+      await waitFor(() => expect(row).toHaveFocus());
+      expect(scrollIntoView.mock.contexts).toContain(row);
+      expect(screen.getByText('2 unread mentions')).toBeInTheDocument();
+      scrollIntoView.mockRestore();
+    });
+
+    it('edits mentions as @username and saves them as mentions', async () => {
+      stubMentions([mentionMessage('own', `ping <@${MINA}> now`, rowan)]);
+      renderAsRowan();
+
+      expect(await screen.findByText('@Mina Cole')).toBeInTheDocument();
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: 'Actions for message from Rowan Ash',
+        }),
+      );
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+
+      const field = screen.getByLabelText('Edit message in #general');
+      expect(field).toHaveValue('ping @mina now');
+      expect(
+        screen.getByText('ping @Mina Cole now', { selector: 'blockquote' }),
+      ).toBeInTheDocument();
+
+      fireEvent.change(field, { target: { value: 'ping @mina later' } });
+      fireEvent.keyDown(field, { key: 'Enter' });
+
+      await waitFor(() => {
+        const patch = vi
+          .mocked(fetch)
+          .mock.calls.find(
+            (call) => (call[1]?.method ?? 'GET').toUpperCase() === 'PATCH',
+          );
+        expect(JSON.parse(readBody(patch?.[1]))).toEqual({
+          parts: [{ type: 'text', text: `ping <@${MINA}> later` }],
+        });
+      });
     });
   });
 });

@@ -12,9 +12,11 @@ import { Button } from '../Button/Button';
 import { Icon } from '../Icons/Icon';
 import { Icons } from '../Icons/Icons';
 import { messageMenuOptions } from '../MessageRow/message-menu';
+import type { MentionMembers } from '../MessageRow/mention-text';
 import { MessageRow } from '../MessageRow/MessageRow';
 import { TypingRow } from '../TypingRow/TypingRow';
 import { groupMessages } from './group-messages';
+import { useSeenMessages } from './use-seen-messages';
 import {
   contentOverflows,
   isFarFromBottom,
@@ -67,6 +69,14 @@ export type MessageListProps = {
   memberTiers?: ReadonlyMap<string, MemberTier>;
   /** Renders the card of a message that announces an event. */
   renderEvent?: (part: EventPart, message: Message) => ReactNode;
+  /** The reader, so mentions of them stand out. */
+  currentUserId?: string;
+  /** Guild members by id, to name mentions. */
+  mentionMembers?: MentionMembers;
+  /** Messages to watch until the reader has really seen them. */
+  trackSeenIds?: ReadonlySet<string>;
+  /** Called with tracked messages once they have been on screen long enough. */
+  onMessagesSeen?: (messageIds: string[]) => void;
 };
 
 const NO_TYPERS: TypingUser[] = [];
@@ -88,6 +98,10 @@ export function MessageList({
   typingUsers = NO_TYPERS,
   memberTiers,
   renderEvent,
+  currentUserId,
+  mentionMembers,
+  trackSeenIds,
+  onMessagesSeen,
 }: MessageListProps): React.JSX.Element {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const stackRef = useRef<HTMLDivElement>(null);
@@ -101,6 +115,13 @@ export function MessageList({
   const [farFromBottom, setFarFromBottom] = useState(false);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const grouped = groupMessages(messages);
+  useSeenMessages(
+    scrollerRef,
+    stackRef,
+    trackSeenIds,
+    onMessagesSeen,
+    messages,
+  );
 
   useEffect(() => {
     if (!loadingOlder) {
@@ -277,6 +298,8 @@ export function MessageList({
                 editing={item.message.id === editingMessageId}
                 highlighted={item.message.id === highlightedId}
                 renderEvent={renderEvent}
+                currentUserId={currentUserId ?? actions?.currentUserId}
+                mentionMembers={mentionMembers}
                 options={
                   actions
                     ? messageMenuOptions(

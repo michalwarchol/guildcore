@@ -9,9 +9,16 @@ import {
   type Message,
   type MessagePage,
 } from '../../api/messages';
+import { guildMembersQueryKey } from '../../api/guilds';
+import {
+  unreadMentionsQueryKey,
+  type UnreadMentions,
+} from '../../api/mentions';
 import { ChannelChat } from './ChannelChat';
 
 const channel = { id: 'channel-1', name: 'general', guildId: 'guild-1' };
+const ROWAN = '11111111-1111-4111-8111-111111111111';
+const MINA = '22222222-2222-4222-8222-222222222222';
 
 function message(
   id: string,
@@ -42,9 +49,13 @@ function message(
 function SeededChat({
   page,
   pins,
+  mentions = { channels: [] },
+  currentUserId = 'rowan',
 }: {
   page: MessagePage;
   pins?: Message[];
+  mentions?: UnreadMentions;
+  currentUserId?: string;
 }): React.JSX.Element {
   const [client] = useState(() => {
     const queryClient = new QueryClient({
@@ -57,8 +68,32 @@ function SeededChat({
     if (pins) {
       queryClient.setQueryData(pinsQueryKey(channel.id), { messages: pins });
     }
+    queryClient.setQueryData(unreadMentionsQueryKey(channel.guildId), mentions);
+    queryClient.setQueryData(guildMembersQueryKey(channel.guildId), {
+      ownerId: MINA,
+      canManageMembers: false,
+      viewerTier: 'member',
+      members: [
+        {
+          id: MINA,
+          username: 'mina',
+          displayName: 'Mina Cole',
+          avatarUrl: null,
+          joinedAt: '2026-12-01T00:00:00.000Z',
+          tier: 'administrator',
+        },
+        {
+          id: ROWAN,
+          username: 'rowan',
+          displayName: 'Rowan Ash',
+          avatarUrl: null,
+          joinedAt: '2026-12-01T00:00:00.000Z',
+          tier: 'member',
+        },
+      ],
+    });
     queryClient.setQueryData(currentUserQueryKey, {
-      id: 'rowan',
+      id: currentUserId,
       username: 'rowan',
       email: 'rowan@example.com',
       displayName: 'Rowan Ash',
@@ -138,4 +173,27 @@ export const WithPinnedMessages: Story = {
       canvas.getByRole('dialog', { name: 'Pinned messages' }),
     ).toBeVisible();
   },
+};
+
+/**
+ * Two unread mentions of the reader: the bar jumps to the oldest one, and a
+ * mention counts as read once it has stayed on screen for a moment.
+ */
+export const UnreadMentionPill: Story = {
+  render: () => (
+    <SeededChat
+      currentUserId={ROWAN}
+      mentions={{
+        channels: [{ channelId: channel.id, count: 2, oldestMessageId: 'm1' }],
+      }}
+      page={{
+        messages: [
+          message('m3', `<@${ROWAN}> you in?`, MINA, 'Mina Cole'),
+          message('m2', 'Bring potions.', MINA, 'Mina Cole'),
+          message('m1', `Raid at nine, <@${ROWAN}> tanks.`, MINA, 'Mina Cole'),
+        ],
+        nextCursor: null,
+      }}
+    />
+  ),
 };
