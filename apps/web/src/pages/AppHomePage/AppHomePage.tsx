@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useCurrentUser, useLogout } from '../../api/auth';
 import { findChannel, useChannelTree } from '../../api/channels';
@@ -11,18 +11,34 @@ import {
   withInviteToken,
   type CreatedInvitation,
 } from '../../api/invitations';
+import type { AppNotification } from '../../api/notifications';
 import { Alert, type AlertVariant } from '../../components/Alert/Alert';
-import { ChannelChat } from '../../components/ChannelChat/ChannelChat';
+import {
+  ChannelChat,
+  type JumpRequest,
+} from '../../components/ChannelChat/ChannelChat';
 import { ChannelSidebar } from '../../components/ChannelSidebar/ChannelSidebar';
 import { CreateGuildModal } from '../../components/CreateGuildModal/CreateGuildModal';
 import { Header } from '../../components/Header/Header';
 import { GuildSidebar } from '../../components/GuildSidebar/GuildSidebar';
 import { InviteModal } from '../../components/InviteModal/InviteModal';
+import { LiveNotificationsMenu } from '../../components/NotificationsMenu/LiveNotificationsMenu';
 import { useMentionsSocket } from '../../realtime/use-mentions-socket';
+import { useNotificationsSocket } from '../../realtime/use-notifications-socket';
 import { guildParam, guildSettingsPath, routes } from '../../routes';
 import styles from './AppHomePage.module.scss';
 
 const noGuilds: Guild[] = [];
+
+/**
+ * Where a notification leads: a channel, opened once its guild is selected,
+ * and optionally a message in it.
+ */
+type ChannelTarget = {
+  guildId: string;
+  channelId: string;
+  jump: JumpRequest | null;
+};
 
 export function AppHomePage(): React.JSX.Element {
   const navigate = useNavigate();
@@ -37,6 +53,8 @@ export function AppHomePage(): React.JSX.Element {
     null,
   );
   const [creatingGuild, setCreatingGuild] = useState(false);
+  const [target, setTarget] = useState<ChannelTarget | null>(null);
+  const jumpKey = useRef(0);
   const [notice, setNotice] = useState<{
     message: string;
     variant: AlertVariant;
@@ -46,8 +64,9 @@ export function AppHomePage(): React.JSX.Element {
   const channelTree = useChannelTree(selectedGuildId);
   const selectedChannel = findChannel(channelTree.data, selectedChannelId);
   const dismissNotice = useCallback(() => setNotice(null), []);
-  // Mention counts arrive on the user's own room, for any guild.
+  // Mention counts and notifications arrive on the user's own room.
   useMentionsSocket(Boolean(data));
+  useNotificationsSocket(Boolean(data));
 
   useEffect(() => {
     if (unauthorized) {
@@ -113,6 +132,73 @@ export function AppHomePage(): React.JSX.Element {
     selectGuild(guilds[0].id);
   }, [guilds, searchParams, selectGuild, selectedGuildId, setSearchParams]);
 
+  // Selecting a guild clears the channel, also when the URL catches up a
+  // render later, so the target channel is opened once its guild is in place.
+  useEffect(() => {
+    if (
+      target &&
+      selectedGuildId === target.guildId &&
+      selectedChannelId === null
+    ) {
+      setSelectedChannelId(target.channelId);
+    }
+  }, [target, selectedGuildId, selectedChannelId]);
+
+  // A notification can point at a channel that has since been removed.
+  const targetMissing =
+    target !== null &&
+    selectedGuildId === target.guildId &&
+    channelTree.isSuccess &&
+    findChannel(channelTree.data, target.channelId) === null;
+  useEffect(() => {
+    if (!targetMissing) {
+      return;
+    }
+    setTarget(null);
+    setSelectedChannelId(null);
+    setNotice({
+      message: 'That channel is no longer available.',
+      variant: 'danger',
+    });
+  }, [targetMissing]);
+
+  function selectChannel(channelId: string | null): void {
+    setTarget(null);
+    setSelectedChannelId(channelId);
+  }
+
+  function changeGuild(guildId: string): void {
+    setTarget(null);
+    selectGuild(guildId);
+  }
+
+  /**
+   * Notifications are not tied to the open guild: switch to the guild, and
+   * for an event, to its channel and message.
+   */
+  function openNotification(notification: AppNotification): void {
+    if (!guilds.some((guild) => guild.id === notification.guildId)) {
+      setNotice({
+        message: 'You are no longer a member of that guild.',
+        variant: 'danger',
+      });
+      return;
+    }
+    selectGuild(notification.guildId);
+    if (notification.type !== 'event_updated' || !notification.channelId) {
+      setTarget(null);
+      return;
+    }
+    jumpKey.current += 1;
+    setTarget({
+      guildId: notification.guildId,
+      channelId: notification.channelId,
+      jump: notification.messageId
+        ? { messageId: notification.messageId, key: jumpKey.current }
+        : null,
+    });
+  }
+
   function clearInvite(): void {
     setSearchParams(
       (current) => {
@@ -158,7 +244,7 @@ export function AppHomePage(): React.JSX.Element {
           iconUrl: guild.iconUrl,
         }))}
         selectedGuildId={selectedGuildId}
-        onGuildChange={selectGuild}
+        onGuildChange={changeGuild}
         onCreateGuild={() => setCreatingGuild(true)}
         onInvite={() => {
           void invitePeople();
@@ -172,6 +258,14 @@ export function AppHomePage(): React.JSX.Element {
         onOpenUserSettings={() => {
           void navigate(routes.userSettings);
         }}
+        notifications={
+          data ? (
+            <LiveNotificationsMenu
+              enabled
+              onOpenNotification={openNotification}
+            />
+          ) : null
+        }
         onLogout={() => {
           logout.mutate(undefined, {
             onError: () =>
@@ -229,7 +323,7 @@ export function AppHomePage(): React.JSX.Element {
           <ChannelSidebar
             guildId={selectedGuildId}
             selectedChannelId={selectedChannelId}
-            onSelectChannel={setSelectedChannelId}
+            onSelectChannel={selectChannel}
           />
         ) : null}
         <main
@@ -245,7 +339,12 @@ export function AppHomePage(): React.JSX.Element {
           ) : guildsQuery.isError ? (
             <p role="alert">Guilds could not be loaded.</p>
           ) : selectedChannel?.type === 'text' ? (
-            <ChannelChat channel={selectedChannel} />
+            <ChannelChat
+              channel={selectedChannel}
+              jumpRequest={
+                target?.channelId === selectedChannel.id ? target.jump : null
+              }
+            />
           ) : selectedChannel?.type === 'voice' ? (
             <p>Voice channels have no chat.</p>
           ) : (
