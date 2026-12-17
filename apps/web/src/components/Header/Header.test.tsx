@@ -51,4 +51,22 @@ describe('Header', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Log out' }));
     expect(onLogout).toHaveBeenCalledOnce();
   });
+
+  it('shows the notifications slot next to the account avatar', () => {
+    render(
+      <Header
+        guilds={[]}
+        selectedGuildId=""
+        onGuildChange={vi.fn()}
+        user={{ displayName: 'Rowan Ash', username: 'rowan', avatarUrl: null }}
+        notifications={<button type="button">Notifications</button>}
+      />,
+    );
+    const bell = screen.getByRole('button', { name: 'Notifications' });
+    const avatar = screen.getByRole('button', { name: 'Rowan Ash' });
+    expect(bell.parentElement).toBe(avatar.closest('header > div:last-child'));
+    expect(
+      bell.compareDocumentPosition(avatar) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
 });

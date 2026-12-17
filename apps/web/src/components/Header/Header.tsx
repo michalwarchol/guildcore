@@ -29,6 +29,8 @@ type HeaderProps = {
   onOpenSettings?: () => void;
   onOpenUserSettings?: () => void;
   onLogout?: () => void;
+  /** Shown next to the account avatar, e.g. the notification menu. */
+  notifications?: React.ReactNode;
 };
 
 export function Header({
@@ -42,6 +44,7 @@ export function Header({
   onOpenSettings,
   onOpenUserSettings,
   onLogout,
+  notifications,
 }: HeaderProps): React.JSX.Element {
   const guildSelectId = useId();
   const userMenuOptions: MenuOption[] = [
@@ -106,26 +109,29 @@ export function Header({
           disabled={!selectedGuildId}
         />
       </div>
-      {user ? (
-        <MenuButton
-          label="Account"
-          options={userMenuOptions}
-          header={
-            <div className={styles.account}>
-              <span className={styles.accountName}>{user.displayName}</span>
-              <span className={styles.accountHandle}>@{user.username}</span>
-            </div>
-          }
-          renderTrigger={(trigger) => (
-            <Avatar
-              {...trigger}
-              name={user.displayName}
-              src={user.avatarUrl}
-              size="md"
-            />
-          )}
-        />
-      ) : null}
+      <div className={styles.trailing}>
+        {notifications}
+        {user ? (
+          <MenuButton
+            label="Account"
+            options={userMenuOptions}
+            header={
+              <div className={styles.account}>
+                <span className={styles.accountName}>{user.displayName}</span>
+                <span className={styles.accountHandle}>@{user.username}</span>
+              </div>
+            }
+            renderTrigger={(trigger) => (
+              <Avatar
+                {...trigger}
+                name={user.displayName}
+                src={user.avatarUrl}
+                size="md"
+              />
+            )}
+          />
+        ) : null}
+      </div>
     </header>
   );
 }

@@ -1,6 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { fn } from 'storybook/test';
+import {
+  eventUpdatedNotification,
+  joinedNotification,
+} from '../NotificationRow/fixtures';
+import { NotificationsMenu } from '../NotificationsMenu/NotificationsMenu';
 import { Header, type HeaderGuild } from './Header';
 
 const portrait = `https://i.pravatar.cc/150?img=12`;
@@ -37,6 +42,26 @@ export const SignedIn: Story = {
         {...args}
         selectedGuildId={selectedGuildId}
         onGuildChange={setSelectedGuildId}
+      />
+    );
+  },
+};
+
+export const WithNotifications: Story = {
+  render: function WithNotificationsStory(args) {
+    const [open, setOpen] = useState(false);
+    return (
+      <Header
+        {...args}
+        notifications={
+          <NotificationsMenu
+            open={open}
+            onOpenChange={setOpen}
+            notifications={[eventUpdatedNotification, joinedNotification]}
+            unreadCount={2}
+            onSelect={() => setOpen(false)}
+          />
+        }
       />
     );
   },
