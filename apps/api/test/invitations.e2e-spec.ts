@@ -30,7 +30,8 @@ describe('Guild invitations (e2e)', () => {
       .compile();
     app = moduleFixture.createNestApplication();
     configureApp(app);
-    origin = new URL(app.get(ConfigService).getOrThrow<string>('webUrl')).origin;
+    origin = new URL(app.get(ConfigService).getOrThrow<string>('webUrl'))
+      .origin;
     await app.listen(0);
     server = app.getHttpServer();
   });
@@ -183,9 +184,11 @@ describe('Guild invitations (e2e)', () => {
       .set('Cookie', owner.cookies)
       .set('X-CSRF-Token', owner.csrf)
       .expect(201);
-    await dataSource.getRepository(GuildInvitation).update(expired.body.id as string, {
-      expiresAt: new Date(Date.now() - 1000),
-    });
+    await dataSource
+      .getRepository(GuildInvitation)
+      .update(expired.body.id as string, {
+        expiresAt: new Date(Date.now() - 1000),
+      });
     await request(server)
       .get(`/api/v1/invitations/${expired.body.token}`)
       .set('Cookie', outsider.cookies)
@@ -222,7 +225,10 @@ describe('Guild invitations (e2e)', () => {
       .set('Origin', origin)
       .send({
         email: `${label}-${Date.now()}-${Math.random().toString(16).slice(2)}${EMAIL_DOMAIN}`,
-        username: `${label}_${Math.random().toString(16).slice(2, 10)}`.slice(0, 32),
+        username: `${label}_${Math.random().toString(16).slice(2, 10)}`.slice(
+          0,
+          32,
+        ),
         password: 'password123',
       })
       .expect(201);
@@ -235,11 +241,18 @@ describe('Guild invitations (e2e)', () => {
 });
 
 function cookieHeader(setCookie: string | string[] | undefined): string {
-  const list = Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : [];
+  const list = Array.isArray(setCookie)
+    ? setCookie
+    : setCookie
+      ? [setCookie]
+      : [];
   return list.map((value) => value.split(';')[0]).join('; ');
 }
 
-function cookieValue(setCookie: string | string[] | undefined, name: string): string {
+function cookieValue(
+  setCookie: string | string[] | undefined,
+  name: string,
+): string {
   const header = cookieHeader(setCookie);
   const pair = header.split('; ').find((value) => value.startsWith(`${name}=`));
   if (!pair) {

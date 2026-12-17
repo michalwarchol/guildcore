@@ -60,7 +60,10 @@ export class AuthController {
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<UserResponseDto> {
-    return this.establish(this.auth.register(body, clientInfo(request)), response);
+    return this.establish(
+      this.auth.register(body, clientInfo(request)),
+      response,
+    );
   }
 
   @Post('login')
