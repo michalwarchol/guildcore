@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
   useMemo,
   useRef,
@@ -59,12 +60,21 @@ import { PinnedMessages } from '../PinnedMessages/PinnedMessages';
 import { RemoveEventDialog } from '../RemoveEventDialog/RemoveEventDialog';
 import styles from './ChannelChat.module.scss';
 
+/** A request from outside the chat to bring a message into view. */
+export type JumpRequest = {
+  messageId: string;
+  /** A new key asks again, even for the same message. */
+  key: number;
+};
+
 export type ChannelChatProps = {
   channel: {
     id: string;
     name: string;
     guildId: string;
   };
+  /** Jumps to this message once the channel's history has loaded. */
+  jumpRequest?: JumpRequest | null;
 };
 
 type PendingEventRemoval = {
@@ -78,7 +88,10 @@ type Editing = {
   originalText: string;
 };
 
-export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
+export function ChannelChat({
+  channel,
+  jumpRequest = null,
+}: ChannelChatProps): React.JSX.Element {
   const queryClient = useQueryClient();
   const currentUser = useCurrentUser();
   const messagesQuery = useMessages(channel.id);
@@ -131,6 +144,7 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
   const windowQuery = useMessageWindow(channel.id, anchorId);
   const retryId = useRef<string | null>(null);
   const focusKey = useRef(0);
+  const handledJumpKey = useRef<number | null>(null);
   const liveMessages = chronologicalMessages(messagesQuery.data?.pages ?? []);
   const windowMessages = chronologicalMessages(windowQuery.data?.pages ?? []);
   const detached = anchorId !== null;
@@ -166,6 +180,25 @@ export function ChannelChat({ channel }: ChannelChatProps): React.JSX.Element {
     setAnchorId(null);
     setFocusRequest(null);
   }, [channel.id]);
+
+  // Runs after the reset above, so a jump into a newly opened channel stays.
+  // Waiting for the live history means a recent message is scrolled to
+  // instead of opening a window around it.
+  const liveLoaded = messagesQuery.isSuccess;
+  const jumpFromOutside = useEffectEvent((messageId: string) => {
+    jumpTo(messageId);
+  });
+  useEffect(() => {
+    if (
+      !jumpRequest ||
+      !liveLoaded ||
+      handledJumpKey.current === jumpRequest.key
+    ) {
+      return;
+    }
+    handledJumpKey.current = jumpRequest.key;
+    jumpFromOutside(jumpRequest.messageId);
+  }, [jumpRequest, liveLoaded]);
 
   const windowFailed = windowQuery.isError;
   useEffect(() => {

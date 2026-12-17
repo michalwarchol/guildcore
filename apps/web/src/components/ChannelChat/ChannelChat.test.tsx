@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GuildEvent } from '../../api/events';
 import type { EventPart, Message } from '../../api/messages';
 import { currentUserQueryKey } from '../../api/auth';
-import { ChannelChat } from './ChannelChat';
+import { ChannelChat, type JumpRequest } from './ChannelChat';
 
 type Handler = (payload: never) => void;
 
@@ -124,7 +124,7 @@ function membersResponse(): Response {
   });
 }
 
-function renderChat(): void {
+function renderChat(jumpRequest?: JumpRequest): void {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -137,7 +137,7 @@ function renderChat(): void {
   });
   render(
     <QueryClientProvider client={queryClient}>
-      <ChannelChat channel={channel} />
+      <ChannelChat channel={channel} jumpRequest={jumpRequest} />
     </QueryClientProvider>,
   );
 }
@@ -1022,6 +1022,26 @@ describe('ChannelChat', () => {
       expect(await screen.findByText('Recent news')).toBeInTheDocument();
       expect(screen.queryByText('Old after')).not.toBeInTheDocument();
       expect(await screen.findByText('Back to now')).toBeInTheDocument();
+    });
+
+    it('jumps to a message asked for from outside the chat', async () => {
+      stubPins();
+      renderChat({ messageId: 'old-1', key: 1 });
+
+      expect(await screen.findByText('Old target')).toBeInTheDocument();
+      expect(requested('/channels/channel-1/messages?around=old-1')).toBe(true);
+      await waitFor(() =>
+        expect(screen.getByText('Old target').closest('article')).toHaveFocus(),
+      );
+    });
+
+    it('scrolls to a requested message that is already loaded', async () => {
+      stubPins();
+      renderChat({ messageId: 'm1', key: 1 });
+
+      const row = (await screen.findByText('Recent news')).closest('article');
+      await waitFor(() => expect(row).toHaveFocus());
+      expect(requested('around=')).toBe(false);
     });
 
     it('opens history around an old message and jumps back to the latest', async () => {
