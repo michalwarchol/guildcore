@@ -43,8 +43,7 @@ export class CsrfGuard implements CanActivate {
     }
     const csrfCookie = request.cookies?.[CSRF_COOKIE] as string | undefined;
     const sessionCookie = request.cookies?.[SESSION_COOKIE] as
-      | string
-      | undefined;
+      string | undefined;
     const header = request.header('x-csrf-token');
     const tokenRequired =
       mode === 'token' ||

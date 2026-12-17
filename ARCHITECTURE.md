@@ -189,7 +189,7 @@ guildcore/
 | `IntegrationsModule` | Common integration orchestration and external account model | Auth, Users |
 | `SteamModule` | OpenID verification, public Steam profile sync, provider-specific errors | Steam API, queue |
 | `MentionsModule` | Member mentions in messages, unread mention counts per channel, `mention.count` fan-out to `user:{id}` | Guilds, auth |
-| `NotificationsModule` | Notifications (reserved; mentions live in `MentionsModule`) | Messages, users |
+| `NotificationsModule` | In-app notifications per user (guild joined, role changed, event updated), unread count, `notification.*` fan-out to `user:{id}`. A leaf module: producers write in their own transaction and pass the names it stores. Mentions are not notifications; they stay in `MentionsModule` | Auth |
 | `AttachmentsModule` | Upload authorizations, metadata, retrieval and cleanup | Channels, object storage |
 
 **Module rules:**
@@ -370,7 +370,7 @@ The browser can display an optimistic message tagged with its `client_message_id
 Proposed Socket.IO rooms:
 
 ```text
-user:{userId}        personal events: mention counts (joined on connect)
+user:{userId}        personal events: mention counts, notifications (joined on connect)
 channel:{channelId}  authorized message updates
 guild:{guildId}     authorized guild-wide events
 ```
@@ -386,6 +386,8 @@ interface ServerToClientEvents {
   'message.deleted': (event: MessageDeletedEvent) => void;
   'channel.typing': (event: TypingEvent) => void;
   'mention.count': (event: { guildId: string; channelId: string; count: number; oldestMessageId: string | null }) => void;
+  'notification.created': (event: { notification: NotificationResource; unreadCount: number }) => void;
+  'notification.read': (event: { unreadCount: number }) => void;
   'event.created': (event: EventResource) => void;
   'event.updated': (event: EventResource) => void;
   'event.deleted': (event: { id: string; guildId: string; channelId: string }) => void;
@@ -545,7 +547,7 @@ Providers such as Riot, Epic, or Twitch are **future possibilities**, not promis
 
 - **Presence:** presence keys in Redis with TTL and connection heartbeats, aggregated per user across all sockets/devices. Distinguish explicit invisible/away preference from observed connectivity. Treat presence as approximate, not durable truth.
 - **Typing:** short TTL events scoped to authorized channels; never persist a typing history.
-- **Notifications:** initial channel/user events through Socket.IO; later persist unread/read markers and external notifications as separate concerns.
+- **Notifications:** in-app notifications are rows in `notifications` (names snapshotted in `data` jsonb), listed newest first by cursor via `GET /notifications`, and marked read through a given id via `POST /notifications/read`. New ones and read changes are pushed to `user:{id}`; clients reload the list on reconnect. External (email/push) notifications remain a separate, future concern.
 - **Background jobs:** BullMQ for Steam refresh, attachment cleanup, thumbnails/scans, and maintenance when those features ship. Jobs must be idempotent and recheck authorization/privacy where relevant.
 - **Data consistency:** PostgreSQL transactions for multi-table write invariants. Transactional outbox only when the value of reliable downstream event emission outweighs its complexity.
 

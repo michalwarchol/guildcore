@@ -12,6 +12,9 @@ import {
   Repository,
 } from 'typeorm';
 import { StoredImages } from '../../storage/stored-images.service';
+import type { Notification } from '../notifications/notification.entity';
+import { NotificationsService } from '../notifications/notifications.service';
+import { User } from '../users/user.entity';
 import { GuildMember } from './guild-member.entity';
 import { Guild } from './guild.entity';
 import { MemberRole } from './member-role.entity';
@@ -81,6 +84,7 @@ export class GuildsService {
     @InjectRepository(Role)
     private readonly roles: Repository<Role>,
     private readonly images: StoredImages,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** Names of the guilds the user owns, read with `manager` when given. */
@@ -272,7 +276,16 @@ export class GuildsService {
     if (!target) {
       throw new NotFoundException('Member not found');
     }
-    await this.members.delete({ guildId, userId: targetUserId });
+    await this.dataSource.transaction(async (manager) => {
+      await manager
+        .getRepository(GuildMember)
+        .delete({ guildId, userId: targetUserId });
+      await this.notifications.removeForMemberWith(
+        manager,
+        guildId,
+        targetUserId,
+      );
+    });
   }
 
   /**
@@ -285,7 +298,7 @@ export class GuildsService {
     targetUserId: string,
     tier: MemberTier,
   ): Promise<void> {
-    await this.dataSource.transaction(async (manager) => {
+    const created = await this.dataSource.transaction(async (manager) => {
       const granted = await this.permissionsFor(actorId, guildId, manager);
       if (granted === null) {
         throw new NotFoundException('Guild not found');
@@ -321,7 +334,7 @@ export class GuildsService {
         throw new ForbiddenException('Missing permission');
       }
       if (current === tier) {
-        return;
+        return [];
       }
       const tierRoles = await manager
         .getRepository(Role)
@@ -338,17 +351,38 @@ export class GuildsService {
           roleId: role.id,
         });
       }
-      if (tier === 'member') {
-        return;
+      if (tier !== 'member') {
+        const role = tierRoles.find((candidate) => candidate.tier === tier);
+        if (!role) {
+          throw new InternalServerErrorException(`Guild has no ${tier} role`);
+        }
+        await assignments.save(
+          assignments.create({
+            guildId,
+            userId: targetUserId,
+            roleId: role.id,
+          }),
+        );
       }
-      const role = tierRoles.find((candidate) => candidate.tier === tier);
-      if (!role) {
-        throw new InternalServerErrorException(`Guild has no ${tier} role`);
-      }
-      await assignments.save(
-        assignments.create({ guildId, userId: targetUserId, roleId: role.id }),
-      );
+      const actor = await manager
+        .getRepository(User)
+        .findOne({ select: { displayName: true }, where: { id: actorId } });
+      return this.notifications.createWith(manager, [
+        {
+          userId: targetUserId,
+          type: 'role_changed',
+          guildId,
+          actorId,
+          data: {
+            guildName: guild.name,
+            actorName: actor?.displayName ?? 'Someone',
+            fromTier: current,
+            toTier: tier,
+          },
+        },
+      ]);
     });
+    await this.notifications.publishCreated(created);
   }
 
   private async memberRows(guildId: string): Promise<ListedGuildMember[]> {
@@ -521,13 +555,17 @@ export class GuildsService {
     }
   }
 
+  /** Adds the user once; a new member is told they joined. */
   async addMember(guildId: string, userId: string): Promise<GuildMember> {
     try {
-      return await this.dataSource.transaction(async (manager) => {
+      const { member, created } = await this.dataSource.transaction<{
+        member: GuildMember;
+        created: Notification[];
+      }>(async (manager) => {
         const members = manager.getRepository(GuildMember);
         const existing = await members.findOne({ where: { guildId, userId } });
         if (existing) {
-          return existing;
+          return { member: existing, created: [] };
         }
         const everyone = await manager.getRepository(Role).findOne({
           where: { guildId, isDefault: true },
@@ -549,8 +587,21 @@ export class GuildsService {
             roleId: everyone.id,
           }),
         );
-        return member;
+        const guild = await manager
+          .getRepository(Guild)
+          .findOne({ select: { name: true }, where: { id: guildId } });
+        const created = await this.notifications.createWith(manager, [
+          {
+            userId,
+            type: 'guild_joined',
+            guildId,
+            data: { guildName: guild?.name ?? '' },
+          },
+        ]);
+        return { member, created };
       });
+      await this.notifications.publishCreated(created);
+      return member;
     } catch (error) {
       if (!isUniqueViolation(error)) {
         throw error;

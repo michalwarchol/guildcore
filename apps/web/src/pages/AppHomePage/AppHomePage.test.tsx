@@ -99,6 +99,9 @@ describe('AppHomePage', () => {
         if (url.endsWith('/mentions/unread')) {
           return json({ channels: [] });
         }
+        if (url.includes('/api/v1/notifications')) {
+          return json({ notifications: [], unreadCount: 0, nextCursor: null });
+        }
         if (url.endsWith('/api/v1/guilds') && init?.method === 'POST') {
           const body = init.body as FormData;
           return json(
@@ -449,5 +452,206 @@ describe('AppHomePage', () => {
     expect(
       screen.queryByRole('button', { name: 'Accept' }),
     ).not.toBeInTheDocument();
+  });
+
+  describe('notifications', () => {
+    const raidsChannel = {
+      id: 'channel-raids',
+      guildId: northwatch.id,
+      sectionId: null,
+      name: 'raids',
+      type: 'text',
+      emoji: '⚔️',
+      gameTag: null,
+      position: 0,
+      createdAt: northwatch.createdAt,
+      updatedAt: northwatch.updatedAt,
+    };
+
+    const eventUpdated = {
+      id: 'notification-event',
+      type: 'event_updated',
+      createdAt: '2026-12-16T12:00:00.000Z',
+      read: true,
+      guildId: northwatch.id,
+      channelId: raidsChannel.id,
+      messageId: 'event-message',
+      eventId: 'event-1',
+      actorId: 'mina',
+      data: {
+        guildName: 'Northwatch',
+        channelName: 'raids',
+        eventName: 'Raid night',
+        actorName: 'Mina Cole',
+      },
+    };
+
+    function eventMessage(id: string, text: string) {
+      return {
+        id,
+        channelId: raidsChannel.id,
+        author: {
+          id: 'mina',
+          username: 'mina',
+          displayName: 'Mina Cole',
+          avatarUrl: null,
+        },
+        clientMessageId: null,
+        kind: 'user',
+        parts: [{ type: 'text', text }],
+        createdAt: '2026-12-10T12:00:00.000Z',
+        editedAt: null,
+        deletedAt: null,
+        pinnedAt: null,
+        pinnedBy: null,
+      };
+    }
+
+    function stub(
+      notifications: unknown[],
+      options: { raidsGone?: boolean } = {},
+    ): void {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo) => {
+          const url = requestUrl(input);
+          if (url.endsWith('/mentions/unread')) {
+            return json({ channels: [] });
+          }
+          if (url.includes('/api/v1/notifications')) {
+            return json({ notifications, unreadCount: 0, nextCursor: null });
+          }
+          if (url.endsWith('/api/v1/guilds')) {
+            return json([ashenKeep, northwatch]);
+          }
+          if (url.includes('around=event-message')) {
+            return json({
+              messages: [eventMessage('event-message', 'The raid event')],
+              nextCursor: null,
+              newerCursor: null,
+            });
+          }
+          if (url.includes('/messages')) {
+            return json({
+              messages: [eventMessage('latest', 'Latest chatter')],
+              nextCursor: 'older',
+            });
+          }
+          if (url.endsWith('/events')) {
+            return json([]);
+          }
+          if (url.includes(`/guilds/${northwatch.id}/channels`)) {
+            return json({
+              sections: [],
+              channels: options.raidsGone ? [] : [raidsChannel],
+              canManage: false,
+            });
+          }
+          if (url.includes('/channels')) {
+            return json({ sections: [], channels: [], canManage: false });
+          }
+          if (url.includes('/members')) {
+            return json({
+              ownerId: user.id,
+              canManageMembers: false,
+              viewerTier: 'member',
+              members: [],
+            });
+          }
+          return json(user);
+        }),
+      );
+    }
+
+    async function openFromBell(name: RegExp): Promise<void> {
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Notifications' }),
+      );
+      fireEvent.click(await screen.findByRole('button', { name }));
+    }
+
+    it('opens the event message in its own guild and channel', async () => {
+      stub([eventUpdated]);
+      renderPage();
+      expect(
+        await screen.findByRole('button', {
+          name: 'Current guild: Ashen Keep',
+        }),
+      ).toBeInTheDocument();
+
+      await openFromBell(/Raid night, has been updated/);
+
+      expect(
+        await screen.findByRole('button', {
+          name: 'Current guild: Northwatch',
+        }),
+      ).toBeInTheDocument();
+      expect(
+        await screen.findByRole('region', { name: 'raids chat' }),
+      ).toBeInTheDocument();
+      expect(await screen.findByText('The raid event')).toBeInTheDocument();
+      expect(
+        vi
+          .mocked(fetch)
+          .mock.calls.some(([input]) =>
+            requestUrl(input as RequestInfo).includes(
+              '/channels/channel-raids/messages?around=event-message',
+            ),
+          ),
+      ).toBe(true);
+    });
+
+    it('selects the guild a join notification names', async () => {
+      stub([
+        {
+          ...eventUpdated,
+          id: 'notification-joined',
+          type: 'guild_joined',
+          channelId: null,
+          messageId: null,
+          eventId: null,
+          actorId: null,
+          data: { guildName: 'Northwatch' },
+        },
+      ]);
+      renderPage();
+      expect(
+        await screen.findByRole('button', {
+          name: 'Current guild: Ashen Keep',
+        }),
+      ).toBeInTheDocument();
+
+      await openFromBell(/You joined Northwatch/);
+
+      expect(
+        await screen.findByRole('button', {
+          name: 'Current guild: Northwatch',
+        }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: /chat/ })).toBeNull();
+    });
+
+    it('explains a guild the user has left', async () => {
+      stub([{ ...eventUpdated, guildId: 'gone-guild' }]);
+      renderPage();
+      await openFromBell(/Raid night, has been updated/);
+      expect(
+        await screen.findByText('You are no longer a member of that guild.'),
+      ).toBeInTheDocument();
+    });
+
+    it('explains a channel that is gone', async () => {
+      stub([eventUpdated], { raidsGone: true });
+      renderPage();
+      await openFromBell(/Raid night, has been updated/);
+      expect(
+        await screen.findByRole('button', {
+          name: 'Current guild: Northwatch',
+        }),
+      ).toBeInTheDocument();
+      expect(
+        await screen.findByText('That channel is no longer available.'),
+      ).toBeInTheDocument();
+    });
   });
 });

@@ -12,6 +12,7 @@ import { GameTagsModule } from './modules/game-tags/game-tags.module';
 import { GuildsModule } from './modules/guilds/guilds.module';
 import { MentionsModule } from './modules/mentions/mentions.module';
 import { MessagesModule } from './modules/messages/messages.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 import { UsersModule } from './modules/users/users.module';
 import { ImagesModule } from './storage/images.module';
 import { createStorageOptions } from './storage/storage.config';
@@ -42,6 +43,7 @@ import { createStorageOptions } from './storage/storage.config';
     AuthModule,
     AccountModule,
     UsersModule,
+    NotificationsModule,
     GuildsModule,
     GameTagsModule,
     ChannelsModule,

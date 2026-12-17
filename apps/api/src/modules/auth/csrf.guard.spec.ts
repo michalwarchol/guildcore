@@ -17,7 +17,10 @@ describe('CsrfGuard', () => {
     return new CsrfGuard(config, reflector);
   }
 
-  function contextFor(headers: Record<string, string>, cookies: Record<string, string>) {
+  function contextFor(
+    headers: Record<string, string>,
+    cookies: Record<string, string>,
+  ) {
     return {
       getHandler: () => undefined,
       getClass: () => undefined,
@@ -33,18 +36,14 @@ describe('CsrfGuard', () => {
   it('rejects a cross-site origin', () => {
     const guard = guardFor('origin');
     expect(() =>
-      guard.canActivate(
-        contextFor({ origin: 'https://evil.example' }, {}),
-      ),
+      guard.canActivate(contextFor({ origin: 'https://evil.example' }, {})),
     ).toThrow(ForbiddenException);
   });
 
   it('allows the configured web origin', () => {
     const guard = guardFor('origin');
     expect(
-      guard.canActivate(
-        contextFor({ origin: 'http://localhost:5173' }, {}),
-      ),
+      guard.canActivate(contextFor({ origin: 'http://localhost:5173' }, {})),
     ).toBe(true);
   });
 

@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from 'react';
+import type { ButtonHTMLAttributes, Ref } from 'react';
 import styles from './Button.module.scss';
 
 type ButtonVariant = 'primary' | 'outline' | 'danger';
@@ -7,6 +7,7 @@ type ButtonProps = {
   loading?: boolean;
   loadingLabel?: string;
   variant?: ButtonVariant;
+  ref?: Ref<HTMLButtonElement>;
 } & ButtonHTMLAttributes<HTMLButtonElement>;
 
 export function Button({

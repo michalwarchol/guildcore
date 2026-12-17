@@ -58,7 +58,11 @@ export function writeAuthCookies(
 ): void {
   const secure = isSecureCookie(apiUrl);
   response.cookie(SESSION_COOKIE, sessionToken, sessionCookieOptions(secure));
-  response.cookie(CSRF_COOKIE, generateOpaqueToken(), csrfCookieOptions(secure));
+  response.cookie(
+    CSRF_COOKIE,
+    generateOpaqueToken(),
+    csrfCookieOptions(secure),
+  );
 }
 
 export function clearAuthCookies(response: Response, apiUrl: string): void {

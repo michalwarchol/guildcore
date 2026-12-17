@@ -84,6 +84,7 @@ type Setup = {
   leave?: LeaveOutcome;
   existingMessage?: Message | null;
   eventByMessage?: GuildEvent | null;
+  removedParticipants?: string[];
 };
 
 function setup({
@@ -94,12 +95,19 @@ function setup({
   leave = 'left',
   existingMessage = null,
   eventByMessage = null,
+  removedParticipants = [],
 }: Setup = {}) {
   const manager = { marker: 'manager' };
   const access = { requireTextChannel: jest.fn().mockResolvedValue(channel) };
-  const guilds = { permissionsFor: jest.fn().mockResolvedValue(granted) };
+  const guilds = {
+    permissionsFor: jest.fn().mockResolvedValue(granted),
+    getForMember: jest
+      .fn()
+      .mockResolvedValue({ guild: { id: 'guild-1', name: 'Night Raid' } }),
+  };
   const users = {
     findByIds: jest.fn((ids: string[]) => Promise.resolve(ids.map(user))),
+    findById: jest.fn((id: string) => Promise.resolve(user(id))),
   };
   const images = { sign: jest.fn().mockResolvedValue(null) };
   const messages = {
@@ -146,7 +154,9 @@ function setup({
     saveWith: jest.fn((_manager: unknown, saved: GuildEvent) =>
       Promise.resolve(saved),
     ),
-    removeOtherParticipantsWith: jest.fn().mockResolvedValue(undefined),
+    removeOtherParticipantsWith: jest
+      .fn()
+      .mockResolvedValue(removedParticipants),
     deleteWith: jest.fn().mockResolvedValue(undefined),
     findById: jest.fn().mockResolvedValue(event),
     findByMessageId: jest.fn().mockResolvedValue(eventByMessage),
@@ -160,6 +170,19 @@ function setup({
     updated: jest.fn(),
     deleted: jest.fn(),
   };
+  const notifications = {
+    createWith: jest
+      .fn()
+      .mockImplementation((_manager: unknown, inputs: unknown[]) =>
+        Promise.resolve(
+          inputs.map((input, index) => ({
+            id: `n-${index}`,
+            ...(input as object),
+          })),
+        ),
+      ),
+    publishCreated: jest.fn().mockResolvedValue(undefined),
+  };
   const service = new EventsService(
     access as never,
     guilds as never,
@@ -168,8 +191,16 @@ function setup({
     messages as never,
     repository as never,
     broadcaster as never,
+    notifications as never,
   );
-  return { service, messages, repository, broadcaster, manager };
+  return {
+    service,
+    messages,
+    repository,
+    broadcaster,
+    manager,
+    notifications,
+  };
 }
 
 const input = {
@@ -411,6 +442,50 @@ describe('EventsService.update', () => {
     },
   );
 
+  it('notifies the removed participants, inside the transaction', async () => {
+    const { service, notifications, manager, repository } = setup({
+      removedParticipants: ['ada', 'bob'],
+    });
+    await service.update('creator', 'event-1', { name: 'Boss night' }, NOW);
+
+    expect(notifications.createWith).toHaveBeenCalledWith(manager, [
+      expect.objectContaining({
+        userId: 'ada',
+        type: 'event_updated',
+        guildId: 'guild-1',
+        channelId: 'channel-1',
+        messageId: 'message-1',
+        eventId: 'event-1',
+        actorId: 'creator',
+        data: {
+          guildName: 'Night Raid',
+          channelName: 'raids',
+          eventName: 'Boss night',
+          actorName: 'CREATOR',
+        },
+      }),
+      expect.objectContaining({ userId: 'bob' }),
+    ]);
+    expect(notifications.publishCreated).toHaveBeenCalledWith([
+      expect.objectContaining({ userId: 'ada' }),
+      expect.objectContaining({ userId: 'bob' }),
+    ]);
+    // Published only once the transaction has finished.
+    expect(
+      notifications.publishCreated.mock.invocationCallOrder[0],
+    ).toBeGreaterThan(repository.transaction.mock.invocationCallOrder[0]);
+  });
+
+  it('does not notify the editor or anyone when nobody else signed up', async () => {
+    const { service, notifications } = setup({
+      granted: Permission.ADMINISTRATOR,
+      removedParticipants: ['admin'],
+    });
+    await service.update('admin', 'event-1', { name: 'Boss night' }, NOW);
+    expect(notifications.createWith).not.toHaveBeenCalled();
+    expect(notifications.publishCreated).toHaveBeenCalledWith([]);
+  });
+
   it('moves the end along with the start', async () => {
     const { service, repository, manager } = setup();
     await service.update(
@@ -435,8 +510,10 @@ describe('EventsService.update', () => {
       { name: 'Raid night ', startsAt: LATER, durationMinutes: 120 },
     ],
   ])('keeps everyone signed up when given %s', async (_what, changes) => {
-    const { service, repository, messages, broadcaster } = setup();
+    const { service, repository, messages, broadcaster, notifications } =
+      setup();
     const result = await service.update('creator', 'event-1', changes, NOW);
+    expect(notifications.publishCreated).not.toHaveBeenCalled();
     expect(result).toMatchObject({ event: { id: 'event-1' }, message: null });
     expect(repository.saveWith).not.toHaveBeenCalled();
     expect(repository.removeOtherParticipantsWith).not.toHaveBeenCalled();

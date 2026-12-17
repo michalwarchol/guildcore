@@ -5,10 +5,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, MoreThan, Repository } from 'typeorm';
-import {
-  generateOpaqueToken,
-  hashSessionToken,
-} from '../auth/session-token';
+import { generateOpaqueToken, hashSessionToken } from '../auth/session-token';
 import { GuildInvitation } from './guild-invitation.entity';
 import { Guild } from './guild.entity';
 import { GuildsService } from './guilds.service';
@@ -129,14 +126,19 @@ export class InvitationsService {
   }
 
   private async loadGuild(guildId: string): Promise<Guild> {
-    const guild = await this.guildRepository.findOne({ where: { id: guildId } });
+    const guild = await this.guildRepository.findOne({
+      where: { id: guildId },
+    });
     if (!guild) {
       throw new NotFoundException('Invitation not found');
     }
     return guild;
   }
 
-  private async isAdministrator(userId: string, guildId: string): Promise<boolean> {
+  private async isAdministrator(
+    userId: string,
+    guildId: string,
+  ): Promise<boolean> {
     const granted = await this.guilds.permissionsFor(userId, guildId);
     return granted !== null && hasPermission(granted, Permission.ADMINISTRATOR);
   }

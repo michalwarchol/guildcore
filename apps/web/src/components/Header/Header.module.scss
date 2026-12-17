@@ -16,6 +16,13 @@
   min-width: 0;
 }
 
+.trailing {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-12);
+}
+
 .brand {
   margin: 0;
   color: var(--color-primary);

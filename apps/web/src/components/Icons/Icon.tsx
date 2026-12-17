@@ -43,6 +43,12 @@ const paths: Record<Icons, React.ReactNode> = {
     </>
   ),
   [Icons.ArrowLeft]: <path d="M19 12H5M12 19l-7-7 7-7" />,
+  [Icons.Bell]: (
+    <>
+      <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+      <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+    </>
+  ),
   [Icons.Image]: (
     <>
       <rect x="3" y="4" width="18" height="16" rx="2" />

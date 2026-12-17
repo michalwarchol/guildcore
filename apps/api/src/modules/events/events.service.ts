@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { QueryFailedError } from 'typeorm';
+import { EntityManager, QueryFailedError } from 'typeorm';
 import { StoredImages } from '../../storage/stored-images.service';
 import { ChannelAccessService } from '../channels/channel-access.service';
 import {
@@ -21,6 +21,8 @@ import {
 } from '../messages/message.dto';
 import { EventPart, Message } from '../messages/message.entity';
 import { MessagesService } from '../messages/messages.service';
+import type { Notification } from '../notifications/notification.entity';
+import { NotificationsService } from '../notifications/notifications.service';
 import { UsersService } from '../users/users.service';
 import { EventBroadcaster } from './event-broadcaster';
 import {
@@ -52,6 +54,7 @@ export class EventsService {
     private readonly messages: MessagesService,
     private readonly events: EventsRepository,
     private readonly broadcaster: EventBroadcaster,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async create(
@@ -196,7 +199,8 @@ export class EventsService {
 
   /**
    * Changes an event that has not started. People signed up for the old
-   * version, so any change removes every participant except the creator.
+   * version, so any change removes every participant except the creator,
+   * and each removed participant is notified so they can join again.
    */
   async update(
     userId: string,
@@ -217,10 +221,16 @@ export class EventsService {
         return null;
       }
       const updated = await this.events.saveWith(manager, event);
-      await this.events.removeOtherParticipantsWith(
+      const removed = await this.events.removeOtherParticipantsWith(
         manager,
         updated.id,
         updated.creatorId,
+      );
+      const notified = await this.notifyRemoved(
+        manager,
+        userId,
+        updated,
+        removed,
       );
       const message = updated.messageId
         ? await this.messages.updateEventMessage(
@@ -229,11 +239,12 @@ export class EventsService {
             toEventPart(updated),
           )
         : null;
-      return { message };
+      return { message, notified };
     });
     if (!saved) {
       return { event: await this.get(userId, eventId), message: null };
     }
+    await this.notifications.publishCreated(saved.notified);
     const message = saved.message
       ? await this.messages.toResponse(saved.message)
       : null;
@@ -261,6 +272,41 @@ export class EventsService {
       guildId: event.guildId,
       channelId: event.channelId,
     });
+  }
+
+  private async notifyRemoved(
+    manager: EntityManager,
+    actorId: string,
+    event: GuildEvent,
+    removedUserIds: string[],
+  ): Promise<Notification[]> {
+    const recipients = removedUserIds.filter((id) => id !== actorId);
+    if (recipients.length === 0) {
+      return [];
+    }
+    const [channel, { guild }, actor] = await Promise.all([
+      this.access.requireTextChannel(event.channelId),
+      this.guilds.getForMember(actorId, event.guildId),
+      this.users.findById(actorId),
+    ]);
+    return this.notifications.createWith(
+      manager,
+      recipients.map((userId) => ({
+        userId,
+        type: 'event_updated' as const,
+        guildId: event.guildId,
+        channelId: event.channelId,
+        messageId: event.messageId,
+        eventId: event.id,
+        actorId,
+        data: {
+          guildName: guild.name,
+          channelName: channel.name,
+          eventName: event.name,
+          actorName: actor?.displayName ?? 'Someone',
+        },
+      })),
+    );
   }
 
   private async announceUpdated(
