@@ -93,15 +93,24 @@ export class EventsRepository {
     return manager.getRepository(GuildEvent).save(event);
   }
 
-  /** Clears the sign-ups; a creator who is not going is not added back. */
+  /**
+   * Clears the sign-ups; a creator who is not going is not added back.
+   * Returns the users who were removed.
+   */
   async removeOtherParticipantsWith(
     manager: EntityManager,
     eventId: string,
     creatorId: string | null,
-  ): Promise<void> {
-    await manager
-      .getRepository(EventParticipant)
-      .delete(creatorId ? { eventId, userId: Not(creatorId) } : { eventId });
+  ): Promise<string[]> {
+    const participants = manager.getRepository(EventParticipant);
+    const where = creatorId ? { eventId, userId: Not(creatorId) } : { eventId };
+    // The caller holds the event row lock, so no one joins in between.
+    const removed = await participants.find({
+      select: { userId: true },
+      where,
+    });
+    await participants.delete(where);
+    return removed.map((participant) => participant.userId);
   }
 
   async deleteWith(manager: EntityManager, id: string): Promise<void> {
