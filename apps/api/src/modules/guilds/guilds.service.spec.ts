@@ -5,7 +5,9 @@ import { GuildMember } from './guild-member.entity';
 import { Guild } from './guild.entity';
 import { GuildsService } from './guilds.service';
 import { EVERYONE_PERMISSIONS, Permission } from './permissions';
+import { MemberRole } from './member-role.entity';
 import { Role } from './role.entity';
+import { User } from '../users/user.entity';
 
 describe('GuildsService image keys', () => {
   const guilds = {
@@ -23,6 +25,11 @@ describe('GuildsService image keys', () => {
   const dataSource = {
     transaction: jest.fn(),
   };
+  const notifications = {
+    createWith: jest.fn(),
+    publishCreated: jest.fn(),
+    removeForMemberWith: jest.fn(),
+  };
 
   let service: GuildsService;
 
@@ -34,6 +41,7 @@ describe('GuildsService image keys', () => {
       members as unknown as Repository<GuildMember>,
       {} as Repository<Role>,
       images as unknown as StoredImages,
+      notifications as never,
     );
     jest.spyOn(service, 'assertPermission').mockResolvedValue(undefined);
   });
@@ -116,8 +124,17 @@ describe('GuildsService members', () => {
     findOne: jest.fn(),
     delete: jest.fn(),
   };
+  const manager = {
+    getRepository: jest.fn(() => members),
+  };
   const dataSource = {
     query: jest.fn(),
+    transaction: jest.fn((work: (m: unknown) => Promise<unknown>) =>
+      work(manager),
+    ),
+  };
+  const notifications = {
+    removeForMemberWith: jest.fn().mockResolvedValue(undefined),
   };
 
   let service: GuildsService;
@@ -130,6 +147,7 @@ describe('GuildsService members', () => {
       members as unknown as Repository<GuildMember>,
       {} as Repository<Role>,
       {} as StoredImages,
+      notifications as never,
     );
   });
 
@@ -254,6 +272,12 @@ describe('GuildsService members', () => {
       guildId: 'guild-id',
       userId: 'member-a',
     });
+    // Their notifications from this guild go in the same transaction.
+    expect(notifications.removeForMemberWith).toHaveBeenCalledWith(
+      manager,
+      'guild-id',
+      'member-a',
+    );
   });
 
   it('rejects a normal member who tries to remove someone', async () => {
@@ -294,6 +318,164 @@ describe('GuildsService members', () => {
       service.removeMember('manager', 'guild-id', 'missing'),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(members.delete).not.toHaveBeenCalled();
+  });
+});
+
+describe('GuildsService notifications', () => {
+  const created = [{ id: 'notification-id' }];
+  const notifications = {
+    createWith: jest.fn().mockResolvedValue(created),
+    publishCreated: jest.fn().mockResolvedValue(undefined),
+    removeForMemberWith: jest.fn(),
+  };
+  const repositories = {
+    member: {
+      findOne: jest.fn(),
+      save: jest.fn((value: unknown) => Promise.resolve(value)),
+      create: jest.fn((value: unknown) => value),
+      createQueryBuilder: jest.fn(),
+    },
+    role: {
+      findOne: jest.fn(),
+      createQueryBuilder: jest.fn(),
+    },
+    memberRole: {
+      save: jest.fn((value: unknown) => Promise.resolve(value)),
+      create: jest.fn((value: unknown) => value),
+      delete: jest.fn().mockResolvedValue(undefined),
+    },
+    guild: { findOne: jest.fn() },
+    user: { findOne: jest.fn() },
+  };
+  const manager = {
+    getRepository: jest.fn((entity: unknown) => {
+      if (entity === GuildMember) return repositories.member;
+      if (entity === Role) return repositories.role;
+      if (entity === MemberRole) return repositories.memberRole;
+      if (entity === Guild) return repositories.guild;
+      if (entity === User) return repositories.user;
+      throw new Error('Unexpected repository');
+    }),
+  };
+  const dataSource = {
+    transaction: jest.fn((work: (m: unknown) => Promise<unknown>) =>
+      work(manager),
+    ),
+  };
+
+  let service: GuildsService;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    service = new GuildsService(
+      dataSource as unknown as DataSource,
+      {} as Repository<Guild>,
+      {} as Repository<GuildMember>,
+      {} as Repository<Role>,
+      {} as StoredImages,
+      notifications as never,
+    );
+    repositories.guild.findOne.mockResolvedValue(guildRecord(null));
+  });
+
+  it('tells a new member they joined, after the transaction', async () => {
+    repositories.member.findOne.mockResolvedValue(null);
+    repositories.role.findOne.mockResolvedValue({ id: 'everyone' });
+
+    await service.addMember('guild-id', 'ada');
+
+    expect(notifications.createWith).toHaveBeenCalledWith(manager, [
+      {
+        userId: 'ada',
+        type: 'guild_joined',
+        guildId: 'guild-id',
+        data: { guildName: 'Night Raid' },
+      },
+    ]);
+    expect(notifications.publishCreated).toHaveBeenCalledWith(created);
+  });
+
+  it('says nothing to someone who is already a member', async () => {
+    repositories.member.findOne.mockResolvedValue({
+      guildId: 'guild-id',
+      userId: 'ada',
+    });
+
+    await service.addMember('guild-id', 'ada');
+
+    expect(notifications.createWith).not.toHaveBeenCalled();
+    expect(notifications.publishCreated).toHaveBeenCalledWith([]);
+  });
+
+  function tierSetup(current: number): void {
+    jest
+      .spyOn(service, 'permissionsFor')
+      .mockImplementation((userId: string) =>
+        Promise.resolve(
+          userId === 'owner' ? Permission.ADMINISTRATOR : current,
+        ),
+      );
+    repositories.member.createQueryBuilder.mockReturnValue({
+      setLock: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      getOne: jest
+        .fn()
+        .mockResolvedValue({ guildId: 'guild-id', userId: 'ada' }),
+    });
+    repositories.role.createQueryBuilder.mockReturnValue({
+      where: jest.fn().mockReturnThis(),
+      getMany: jest.fn().mockResolvedValue([
+        { id: 'mod-role', tier: 'moderator' },
+        { id: 'admin-role', tier: 'administrator' },
+      ]),
+    });
+    repositories.user.findOne.mockResolvedValue({ displayName: 'Zara Owner' });
+  }
+
+  it('tells a member who promoted them, and to what', async () => {
+    tierSetup(EVERYONE_PERMISSIONS);
+
+    await service.setMemberTier('owner', 'guild-id', 'ada', 'moderator');
+
+    expect(notifications.createWith).toHaveBeenCalledWith(manager, [
+      {
+        userId: 'ada',
+        type: 'role_changed',
+        guildId: 'guild-id',
+        actorId: 'owner',
+        data: {
+          guildName: 'Night Raid',
+          actorName: 'Zara Owner',
+          fromTier: 'member',
+          toTier: 'moderator',
+        },
+      },
+    ]);
+    expect(notifications.publishCreated).toHaveBeenCalledWith(created);
+  });
+
+  it('tells a member they were demoted', async () => {
+    tierSetup(Permission.MANAGE_GUILD | EVERYONE_PERMISSIONS);
+
+    await service.setMemberTier('owner', 'guild-id', 'ada', 'member');
+
+    expect(notifications.createWith).toHaveBeenCalledWith(manager, [
+      expect.objectContaining({
+        data: expect.objectContaining({
+          fromTier: 'moderator',
+          toTier: 'member',
+        }),
+      }),
+    ]);
+  });
+
+  it('says nothing when the tier does not change', async () => {
+    tierSetup(Permission.MANAGE_GUILD | EVERYONE_PERMISSIONS);
+
+    await service.setMemberTier('owner', 'guild-id', 'ada', 'moderator');
+
+    expect(notifications.createWith).not.toHaveBeenCalled();
+    expect(notifications.publishCreated).toHaveBeenCalledWith([]);
   });
 });
 
