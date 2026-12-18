@@ -12,11 +12,13 @@ import {
   Repository,
 } from 'typeorm';
 import { StoredImages } from '../../storage/stored-images.service';
+import { SessionService } from '../auth/session.service';
 import type { Notification } from '../notifications/notification.entity';
 import { NotificationsService } from '../notifications/notifications.service';
 import { User } from '../users/user.entity';
 import { GuildMember } from './guild-member.entity';
 import { Guild } from './guild.entity';
+import { guildRoom } from './guild-room';
 import { MemberRole } from './member-role.entity';
 import {
   EVERYONE_PERMISSIONS,
@@ -85,6 +87,7 @@ export class GuildsService {
     private readonly roles: Repository<Role>,
     private readonly images: StoredImages,
     private readonly notifications: NotificationsService,
+    private readonly sessions: SessionService,
   ) {}
 
   /** Names of the guilds the user owns, read with `manager` when given. */
@@ -286,6 +289,8 @@ export class GuildsService {
         targetUserId,
       );
     });
+    // Their open sidebar must stop hearing about the guild's channels.
+    this.sessions.removeSocketsFromRoom(targetUserId, guildRoom(guildId));
   }
 
   /**

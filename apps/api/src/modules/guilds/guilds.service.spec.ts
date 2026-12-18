@@ -9,6 +9,8 @@ import { MemberRole } from './member-role.entity';
 import { Role } from './role.entity';
 import { User } from '../users/user.entity';
 
+const sessions = { removeSocketsFromRoom: jest.fn() };
+
 describe('GuildsService image keys', () => {
   const guilds = {
     findOne: jest.fn(),
@@ -42,6 +44,7 @@ describe('GuildsService image keys', () => {
       {} as Repository<Role>,
       images as unknown as StoredImages,
       notifications as never,
+      sessions as never,
     );
     jest.spyOn(service, 'assertPermission').mockResolvedValue(undefined);
   });
@@ -148,6 +151,7 @@ describe('GuildsService members', () => {
       {} as Repository<Role>,
       {} as StoredImages,
       notifications as never,
+      sessions as never,
     );
   });
 
@@ -278,6 +282,11 @@ describe('GuildsService members', () => {
       'guild-id',
       'member-a',
     );
+    // Their sockets stop following the guild's channel activity.
+    expect(sessions.removeSocketsFromRoom).toHaveBeenCalledWith(
+      'member-a',
+      'guild:guild-id',
+    );
   });
 
   it('rejects a normal member who tries to remove someone', async () => {
@@ -374,6 +383,7 @@ describe('GuildsService notifications', () => {
       {} as Repository<Role>,
       {} as StoredImages,
       notifications as never,
+      sessions as never,
     );
     repositories.guild.findOne.mockResolvedValue(guildRecord(null));
   });

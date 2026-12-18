@@ -29,6 +29,11 @@ export class SessionSockets {
       .socketsJoin(sessionRoom(toSessionId));
   }
 
+  /** Takes every socket of the user out of a room they may no longer follow. */
+  leaveRoom(userId: string, room: string): void {
+    this.server?.in(userRoom(userId)).socketsLeave(room);
+  }
+
   disconnect(sessionIds: readonly string[]): void {
     if (sessionIds.length === 0) {
       return;
