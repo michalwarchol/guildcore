@@ -189,6 +189,7 @@ guildcore/
 | `IntegrationsModule` | Common integration orchestration and external account model | Auth, Users |
 | `SteamModule` | OpenID verification, public Steam profile sync, provider-specific errors | Steam API, queue |
 | `MentionsModule` | Member mentions in messages, unread mention counts per channel, `mention.count` fan-out to `user:{id}` | Guilds, auth |
+| `ReadStateModule` | Read markers per user and text channel, the unread state of a guild's channels, `channel.activity` fan-out to `guild:{id}` and `channel.read` to `user:{id}`. Messages calls into it; it never imports Messages | Guilds, channels, auth |
 | `NotificationsModule` | In-app notifications per user (guild joined, role changed, event updated), unread count, `notification.*` fan-out to `user:{id}`. A leaf module: producers write in their own transaction and pass the names it stores. Mentions are not notifications; they stay in `MentionsModule` | Auth |
 | `AttachmentsModule` | Upload authorizations, metadata, retrieval and cleanup | Channels, object storage |
 
@@ -266,7 +267,7 @@ Guild authorization uses membership and the OR of role bitsets. `ADMINISTRATOR` 
 | `messages` | `id`, `channel_id`, `author_id`, `client_message_id`, `kind`, `parts`, `created_at`, `edited_at`, `deleted_at`, `pinned_at`, `pinned_by_id` | Persist before emitting. `kind` is `user` for messages people send. `parts` is a JSON array; the only accepted part today is `{ "type": "text", "text" }`. A delete clears `parts` and sets `deleted_at`, and history returns that tombstone |
 | `attachments` | `id`, `message_id`, `storage_key`, `file_name`, `mime_type`, `size_bytes`, `created_at` | Keep binary data out of PostgreSQL |
 | `message_mentions` | `message_id`, `user_id`, `channel_id`, `guild_id`, `message_created_at`, `read_at` | One row per member a message mentions; PK `(message_id, user_id)`; partial index on unread rows. Written in the same transaction as the message create/edit/delete. Guild and channel are copied from the message for cheap per-guild counts |
-| `read_markers` | `user_id`, `channel_id`, `last_read_message_id` | Can be introduced with general unread counts |
+| `read_markers` | `user_id`, `channel_id`, `last_read_at`, `last_read_message_id`, `updated_at` | PK `(user_id, channel_id)`. Written only when a user reads or posts in a channel, never ahead of time; without a row the member's `joined_at` stands in. The position is the message's `(created_at, id)` and only moves forward. No FK on the message id: the marked message may be deleted |
 
 Recommended constraints and indexes:
 
@@ -386,6 +387,8 @@ interface ServerToClientEvents {
   'message.deleted': (event: MessageDeletedEvent) => void;
   'channel.typing': (event: TypingEvent) => void;
   'mention.count': (event: { guildId: string; channelId: string; count: number; oldestMessageId: string | null }) => void;
+  'channel.activity': (event: { guildId: string; channelId: string; messageId: string; createdAt: string; authorId: string | null }) => void;
+  'channel.read': (event: { guildId: string; channelId: string; lastReadAt: string; lastReadMessageId: string }) => void;
   'notification.created': (event: { notification: NotificationResource; unreadCount: number }) => void;
   'notification.read': (event: { unreadCount: number }) => void;
   'event.created': (event: EventResource) => void;
@@ -398,9 +401,11 @@ interface ServerToClientEvents {
 
 Treat the event payloads as versioned public contracts. Prefer consistent names (`resource.action`) and ISO UTC dates. `message.created`, `message.updated`, and `message.deleted` carry the same message resource as HTTP: author, `kind`, `parts`, and timestamps. A deleted event is the tombstone, with `parts` empty. Do not expose private provider data in broadcasts.
 
-Clients join `guild:{guildId}` with `guild.subscribe` (membership and `VIEW_CHANNEL` are checked) and leave with `guild.unsubscribe`. That room carries `event.created`, `event.updated` (edits, joins and leaves) and `event.deleted`, all emitted after commit. The event resource has no viewer-specific fields, so one payload serves every member. After a reconnect the client reloads the guild's events from HTTP.
+Clients join `guild:{guildId}` with `guild.subscribe` (membership and `VIEW_CHANNEL` are checked) and leave with `guild.unsubscribe`. That room carries `event.created`, `event.updated` (edits, joins and leaves), `event.deleted` and `channel.activity`, all emitted after commit. Removing a member takes their sockets out of the room. Several web hooks share the room; only the last to let go sends `guild.unsubscribe`. The event resource has no viewer-specific fields, so one payload serves every member. After a reconnect the client reloads the guild's events from HTTP.
 
 **Mentions.** A text part mentions a member with the token `<@userId>`; the web composer shows and accepts `@username` and converts it before sending, and readers see `@DisplayName`. On create, edit and delete the server parses the tokens (at most 20 per message, the author excluded) and records only members who can view the channel. A mention starts unread and is marked read with `POST /api/v1/mentions/read` once the client has seen the message: the row stayed in view for about 800 ms while the tab was visible and focused. Opening the channel alone does not read it. An edit keeps the read state of mentions it keeps. Every socket joins `user:{userId}` on connect; after each change the server pushes `mention.count` there with the channel's **whole** unread count and its oldest unread message, never a delta, so repeats are harmless. Clients reload counts from `GET /api/v1/guilds/:id/mentions/unread` after a reconnect.
+
+**Unread channels.** Each user has a read marker per text channel: the `(created_at, id)` of the newest message they have read. A channel is unread when its newest message that is not deleted comes **after** the marker in that order; positions are compared, never matched, so deleting the marked or the newest message cannot make a channel look unread. Without a marker, or with one older than the member's `joined_at` (they left and came back), the join time stands in. `GET /api/v1/guilds/:id/read-state` returns, for every text channel, the newest message and the effective marker in one query (one index probe per channel); the client works out "unread". Posting moves the author's marker in the same transaction as the insert. Once a message is created, the server sends one `channel.activity` to `guild:{id}` (not one event per member) and clients update the newest message in their cache. A client marks a channel read with `POST /api/v1/channels/:id/read { messageId }` as soon as an unread message is in view while the tab is visible. Unlike mentions, focus and time on screen are not required, so a message seen in a window behind another one, or just before switching channels, is read. The client sends at most the newest message every 1.5 s, plus whatever is waiting when it leaves the channel or the tab is hidden (with `keepalive`). The server takes the message's time from the database, moves the marker forward only, and pushes `channel.read` to `user:{id}` so other tabs follow. The open channel never shows as unread. On opening an unread channel the client keeps the marker as it was, for a fixed "New messages" divider. When there are more unread messages than the first page holds, it opens history around the last message read. After a reconnect, or when going back to a guild whose state is cached, the state is reloaded once the room is joined.
 
 ### 7.3 Delivery, reconnects, and ordering
 
@@ -435,6 +440,8 @@ Clients join `guild:{guildId}` with `guild.subscribe` (membership and `VIEW_CHAN
 | `DELETE` | `/api/v1/messages/:id` | Delete own/allowed message |
 | `GET` | `/api/v1/guilds/:id/mentions/unread` | Unread mentions of the caller per channel, with the oldest unread message; `404` for non-members |
 | `POST` | `/api/v1/mentions/read` | Mark the caller's mentions in up to 50 seen messages read; idempotent, `204` |
+| `GET` | `/api/v1/guilds/:id/read-state` | Every text channel's newest message and the caller's read position; `404` for non-members |
+| `POST` | `/api/v1/channels/:id/read` | Move the caller's read marker forward to a message of the channel; older messages change nothing, `204`; `404` for a message of another channel |
 | `POST` | `/api/v1/channels/:id/events` | Create an event and its announcement message; idempotent by `clientMessageId` |
 | `GET` | `/api/v1/guilds/:id/events` | Upcoming and running events in a guild |
 | `GET` | `/api/v1/events/:id` | One event, including an ended one |

@@ -13,6 +13,7 @@ import { Channel } from '../channels/channel.entity';
 import { Permission, hasPermission } from '../guilds/permissions';
 import { GuildsService } from '../guilds/guilds.service';
 import { MentionsService } from '../mentions/mentions.service';
+import { ReadStateService } from '../read-state/read-state.service';
 import { UsersService } from '../users/users.service';
 import { MessageBroadcaster } from './message-broadcaster';
 import {
@@ -57,6 +58,7 @@ export class MessagesService {
     private readonly messages: MessagesRepository,
     private readonly broadcaster: MessageBroadcaster,
     private readonly mentions: MentionsService,
+    private readonly readState: ReadStateService,
   ) {}
 
   async list(
@@ -173,6 +175,8 @@ export class MessagesService {
       { channelId: channel.id, authorId: userId, clientMessageId, parts },
       async (manager, message) => {
         mentioned = await this.mentions.syncWith(manager, message, channel);
+        // The author has read their own message.
+        await this.readState.advanceWith(manager, userId, message);
       },
     );
     if (inserted.message.channelId !== channel.id) {
@@ -186,7 +190,7 @@ export class MessagesService {
     }
     const [message] = await this.responses([inserted.message]);
     if (inserted.created) {
-      this.broadcaster.created(message);
+      this.announceCreated(message, channel.guildId);
       await this.mentions.publishCounts(mentioned, channel);
     }
     return { message, created: inserted.created };
@@ -262,7 +266,7 @@ export class MessagesService {
    * Inserts the message that announces an event, inside the caller's
    * transaction. Call announceCreated() once that transaction commits.
    */
-  createEventMessage(
+  async createEventMessage(
     manager: EntityManager,
     input: {
       channelId: string;
@@ -271,12 +275,14 @@ export class MessagesService {
       part: EventPart;
     },
   ): Promise<Message> {
-    return this.messages.insertWith(manager, {
+    const message = await this.messages.insertWith(manager, {
       channelId: input.channelId,
       authorId: input.authorId,
       clientMessageId: input.clientMessageId,
       parts: [input.part],
     });
+    await this.readState.advanceWith(manager, input.authorId, message);
+    return message;
   }
 
   /**
@@ -311,8 +317,16 @@ export class MessagesService {
     return response;
   }
 
-  announceCreated(message: MessageResponseDto): void {
+  /** Tells the channel, and the guild's sidebars, about a committed message. */
+  announceCreated(message: MessageResponseDto, guildId: string): void {
     this.broadcaster.created(message);
+    this.readState.announceActivity({
+      guildId,
+      channelId: message.channelId,
+      messageId: message.id,
+      createdAt: message.createdAt,
+      authorId: message.author?.id ?? null,
+    });
   }
 
   announceUpdated(message: MessageResponseDto): void {

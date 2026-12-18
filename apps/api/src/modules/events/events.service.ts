@@ -124,7 +124,7 @@ export class EventsService {
 
     const message = await this.messages.toResponse(saved.message);
     const [event] = await this.responses([saved.event]);
-    this.messages.announceCreated(message);
+    this.messages.announceCreated(message, channel.guildId);
     this.broadcaster.created(event);
     return { body: { event, message }, created: true };
   }
