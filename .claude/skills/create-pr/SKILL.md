@@ -48,8 +48,8 @@ feature branch before committing anything:
 git checkout -b <branch-name>
 ```
 
-Pick a branch name that reflects the work, e.g. `feat/members-sidebar` or
-`fix/auth-redirect`. Use lowercase kebab-case with a `feat/` or `fix/` prefix.
+Pick a branch name that reflects the work, e.g. `feat/members-sidebar`,
+`fix/auth-redirect` or `refactor/channel-sidebar`. Use lowercase kebab-case with a `feat/`, `fix/` or `refactor/` prefix.
 
 If already on a non-default branch, stay on it.
 
@@ -75,7 +75,7 @@ Use this exact format:
 {type}({place}): {message}
 ```
 
-- **type** — `feat` for new functionality, `fix` for bug fixes.
+- **type** — `feat` for new functionality, `fix` for bug fixes, `refactor` for code restructuring.
 - **place** — the area the change lives in, matching the repo structure:
   `apps/api`, `apps/web`, `packages/contracts`, `infra`, etc. When a commit
   spans multiple areas equally, use the most prominent one or a short
@@ -90,6 +90,7 @@ feat(apps/web): Create MemberRow component
 fix(apps/api): Handle missing guild gracefully in invite flow
 feat(packages/contracts): Add MemberDto and GuildMemberResponse types
 feat(infra): Add Redis service to compose file
+refactor(apps/web): Split DatePicker into Calendar and usePopover
 ```
 
 ### 5. Stage and commit each group
@@ -131,7 +132,7 @@ Tell the user:
 
 ## Edge cases
 
-- **Mixed feat and fix**: use the appropriate type per commit; they can coexist
+- **Mixed feat, fix, refactor**: use the appropriate type per commit; they can coexist
   in the same PR.
 - **Only one logical change**: a single commit is fine — don't split
   artificially.
