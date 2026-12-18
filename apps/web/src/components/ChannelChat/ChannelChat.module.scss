@@ -33,8 +33,7 @@
   min-height: 0;
 }
 
-.status,
-.mentionBar {
+.status {
   display: flex;
   flex: none;
   align-items: center;
@@ -45,30 +44,6 @@
   font-size: var(--font-size-14);
   background: var(--color-mention-self-bg);
   border-bottom: 1px solid var(--color-border);
-}
-
-.mentionCount {
-  color: var(--color-mention-self);
-  font-weight: 600;
-}
-
-.mentionJump {
-  padding: var(--space-4) var(--space-8);
-  color: var(--color-text);
-  font: inherit;
-  background: transparent;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  cursor: pointer;
-
-  &:hover {
-    border-color: var(--color-mention-self);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--color-primary);
-    outline-offset: 2px;
-  }
 }
 
 .alert {
@@ -83,31 +58,4 @@
 
 .alert {
   color: var(--color-danger);
-}
-
-.confirm {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-14);
-}
-
-.quote {
-  margin: 0;
-  padding: var(--space-8) var(--space-12);
-  border-left: 2px solid var(--color-border);
-  color: var(--color-text);
-  font-size: var(--font-size-14);
-  overflow-wrap: anywhere;
-}
-
-.confirmError {
-  margin: 0;
-  color: var(--color-danger);
-  font-size: var(--font-size-14);
-}
-
-.confirmActions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-12);
 }
