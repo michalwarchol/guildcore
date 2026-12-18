@@ -7,6 +7,7 @@ export type MentionSeenTrackerOptions = {
   onFlush: (messageIds: string[]) => void;
   /** Whether the reader is looking: the tab is visible and focused. */
   isAttentive: () => boolean;
+  /** Zero or less: a message counts as read the moment it is in view. */
   dwellMs?: number;
   flushMs?: number;
 };
@@ -15,7 +16,8 @@ export type MentionSeenTrackerOptions = {
  * Decides when a message that mentions the reader has really been read: it
  * must stay in view, uninterrupted, for a short dwell while the page is
  * visible and focused. Scrolling past, a background tab or another window in
- * front do not count. Each id is reported once.
+ * front do not count. Each id is reported once. With no dwell, a message in
+ * view while the reader is attentive counts at once.
  */
 export class MentionSeenTracker {
   private readonly inView = new Set<string>();
@@ -56,6 +58,8 @@ export class MentionSeenTracker {
       }
       return;
     }
+    // Without a dwell, startDwell reports and removes the id at once; a Set
+    // allows deleting the current entry while it is being iterated.
     for (const id of this.inView) {
       this.startDwell(id);
     }
@@ -71,6 +75,10 @@ export class MentionSeenTracker {
   }
 
   private startDwell(messageId: string): void {
+    if (this.dwellMs <= 0) {
+      this.report(messageId);
+      return;
+    }
     if (this.dwell.has(messageId)) {
       return;
     }
@@ -81,12 +89,17 @@ export class MentionSeenTracker {
         if (!this.inView.has(messageId) || !this.options.isAttentive()) {
           return;
         }
-        this.inView.delete(messageId);
-        this.reported.add(messageId);
-        this.pending.push(messageId);
-        this.flushTimer ??= setTimeout(() => this.flush(), this.flushMs);
+        this.report(messageId);
       }, this.dwellMs),
     );
+  }
+
+  /** Queues a message as read; dispose() sends what is queued. */
+  private report(messageId: string): void {
+    this.inView.delete(messageId);
+    this.reported.add(messageId);
+    this.pending.push(messageId);
+    this.flushTimer ??= setTimeout(() => this.flush(), this.flushMs);
   }
 
   private stopDwell(messageId: string): void {

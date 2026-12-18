@@ -93,4 +93,43 @@ describe('MentionSeenTracker', () => {
     tracker.dispose();
     expect(onFlush).toHaveBeenCalledTimes(1);
   });
+
+  describe('without a dwell (read markers)', () => {
+    let immediate: MentionSeenTracker;
+
+    beforeEach(() => {
+      immediate = new MentionSeenTracker({
+        onFlush,
+        isAttentive: () => attentive,
+        dwellMs: 0,
+      });
+    });
+
+    it('counts a message the moment it is in view', () => {
+      immediate.enter('m-1');
+      immediate.leave('m-1');
+      vi.advanceTimersByTime(SEEN_FLUSH_MS);
+      expect(onFlush).toHaveBeenCalledWith(['m-1']);
+    });
+
+    it('waits for attention, then counts what is in view', () => {
+      attentive = false;
+      immediate.enter('m-1');
+      immediate.enter('m-2');
+      immediate.leave('m-2');
+      vi.advanceTimersByTime(SEEN_FLUSH_MS);
+      expect(onFlush).not.toHaveBeenCalled();
+
+      attentive = true;
+      immediate.attentionChanged();
+      vi.advanceTimersByTime(SEEN_FLUSH_MS);
+      expect(onFlush).toHaveBeenCalledWith(['m-1']);
+    });
+
+    it('sends a message seen just before leaving', () => {
+      immediate.enter('m-1');
+      immediate.dispose();
+      expect(onFlush).toHaveBeenCalledWith(['m-1']);
+    });
+  });
 });

@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -16,7 +17,7 @@ import type { MentionMembers } from '../MessageRow/mention-text';
 import { MessageRow } from '../MessageRow/MessageRow';
 import { TypingRow } from '../TypingRow/TypingRow';
 import { groupMessages } from './group-messages';
-import { useSeenMessages } from './use-seen-messages';
+import { isPageVisible, useSeenMessages } from './use-seen-messages';
 import {
   contentOverflows,
   isFarFromBottom,
@@ -42,6 +43,8 @@ export type MessageListActions = {
 export type FocusRequest = {
   messageId: string;
   key: number;
+  /** Flash the message and move focus to it; on unless false. */
+  highlight?: boolean;
 };
 
 export type MessageListProps = {
@@ -77,9 +80,16 @@ export type MessageListProps = {
   trackSeenIds?: ReadonlySet<string>;
   /** Called with tracked messages once they have been on screen long enough. */
   onMessagesSeen?: (messageIds: string[]) => void;
+  /** Unread messages to watch for the channel's read marker. */
+  trackReadIds?: ReadonlySet<string>;
+  /** Called with watched unread messages once the reader has seen them. */
+  onMessagesRead?: (messageIds: string[]) => void;
+  /** The first message that was unread when the channel was opened. */
+  unreadDividerId?: string | null;
 };
 
 const NO_TYPERS: TypingUser[] = [];
+const READ_MARKER_SEEN = { dwellMs: 0, isAttentive: isPageVisible };
 const HIGHLIGHT_MS = 2400;
 
 export function MessageList({
@@ -102,6 +112,9 @@ export function MessageList({
   mentionMembers,
   trackSeenIds,
   onMessagesSeen,
+  trackReadIds,
+  onMessagesRead,
+  unreadDividerId = null,
 }: MessageListProps): React.JSX.Element {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const stackRef = useRef<HTMLDivElement>(null);
@@ -121,6 +134,16 @@ export function MessageList({
     trackSeenIds,
     onMessagesSeen,
     messages,
+  );
+  // Unlike mentions, a message is read the moment it is on screen in a
+  // visible tab: no dwell, and another window may have focus.
+  useSeenMessages(
+    scrollerRef,
+    stackRef,
+    trackReadIds,
+    onMessagesRead,
+    messages,
+    READ_MARKER_SEEN,
   );
 
   useEffect(() => {
@@ -203,9 +226,11 @@ export function MessageList({
     handledFocus.current = focusRequest.key;
     stickToBottom.current = false;
     row.scrollIntoView({ block: 'center' });
-    row.focus({ preventScroll: true });
     lastScrollTop.current = scrollerRef.current?.scrollTop ?? 0;
-    setHighlightedId(focusRequest.messageId);
+    if (focusRequest.highlight !== false) {
+      row.focus({ preventScroll: true });
+      setHighlightedId(focusRequest.messageId);
+    }
   }, [focusRequest, messages]);
 
   function onScroll(): void {
@@ -286,30 +311,43 @@ export function MessageList({
             <p className={styles.empty}>No messages yet.</p>
           ) : (
             grouped.map((item) => (
-              <MessageRow
-                key={item.message.id}
-                message={item.message}
-                showAuthor={item.showAuthor}
-                authorTier={
-                  item.message.author
-                    ? memberTiers?.get(item.message.author.id)
-                    : undefined
-                }
-                editing={item.message.id === editingMessageId}
-                highlighted={item.message.id === highlightedId}
-                renderEvent={renderEvent}
-                currentUserId={currentUserId ?? actions?.currentUserId}
-                mentionMembers={mentionMembers}
-                options={
-                  actions
-                    ? messageMenuOptions(
-                        item.message,
-                        actions.currentUserId,
-                        actions,
-                      )
-                    : undefined
-                }
-              />
+              <Fragment key={item.message.id}>
+                {item.message.id === unreadDividerId ? (
+                  <div
+                    className={styles.unreadDivider}
+                    role="separator"
+                    aria-label="New messages"
+                  >
+                    <span>New messages</span>
+                  </div>
+                ) : null}
+                <MessageRow
+                  message={item.message}
+                  // The first new message starts a group of its own.
+                  showAuthor={
+                    item.showAuthor || item.message.id === unreadDividerId
+                  }
+                  authorTier={
+                    item.message.author
+                      ? memberTiers?.get(item.message.author.id)
+                      : undefined
+                  }
+                  editing={item.message.id === editingMessageId}
+                  highlighted={item.message.id === highlightedId}
+                  renderEvent={renderEvent}
+                  currentUserId={currentUserId ?? actions?.currentUserId}
+                  mentionMembers={mentionMembers}
+                  options={
+                    actions
+                      ? messageMenuOptions(
+                          item.message,
+                          actions.currentUserId,
+                          actions,
+                        )
+                      : undefined
+                  }
+                />
+              </Fragment>
             ))
           )}
           {loadingNewer ? (
