@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { useState } from 'react';
+import { createRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DatePicker } from './DatePicker';
 
@@ -112,6 +112,198 @@ describe('DatePicker', () => {
     ).toHaveFocus();
     fireEvent.click(screen.getByRole('button', { name: 'Previous month' }));
     expect(screen.getByText('January 2026')).toBeInTheDocument();
+  });
+
+  it('wires the trigger to the calendar it opens', () => {
+    render(<Harness />);
+    const trigger = screen.getByRole('button', { name: /^Date/ });
+    expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(trigger).not.toHaveAttribute('aria-controls');
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(trigger).toHaveAttribute(
+      'aria-controls',
+      screen.getByRole('dialog').id,
+    );
+    expect(
+      screen.getAllByRole('columnheader').map((cell) => cell.textContent),
+    ).toEqual(['M', 'T', 'W', 'T', 'F', 'S', 'S']);
+    expect(screen.getAllByRole('gridcell')).toHaveLength(42);
+  });
+
+  it('closes on a second trigger click or a pointer outside', () => {
+    render(
+      <div>
+        <Harness />
+        <p>Outside</p>
+      </div>,
+    );
+    const trigger = screen.getByRole('button', { name: /^Date/ });
+    fireEvent.click(trigger);
+    fireEvent.click(trigger);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    fireEvent.click(trigger);
+    fireEvent.pointerDown(screen.getByRole('grid'));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByText('Outside'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('opens on the selected day and marks it', () => {
+    render(<Harness initial="2026-03-05" />);
+    fireEvent.click(screen.getByRole('button', { name: /^Date/ }));
+    expect(screen.getByText('March 2026')).toBeInTheDocument();
+    const day = screen.getByRole('button', { name: 'Thursday, 5 March 2026' });
+    expect(day).toHaveFocus();
+    expect(day).toHaveAttribute('tabindex', '0');
+    expect(day.closest('td')).toHaveAttribute('aria-selected', 'true');
+    expect(
+      screen.getByRole('button', { name: 'Friday, 6 March 2026' }),
+    ).toHaveAttribute('tabindex', '-1');
+    expect(
+      screen
+        .getByRole('button', { name: 'Friday, 6 March 2026' })
+        .closest('td'),
+    ).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('opens on the minimum when it is later than today', () => {
+    render(<Harness min="2027-01-10" />);
+    fireEvent.click(screen.getByRole('button', { name: /^Date/ }));
+    expect(screen.getByText('January 2027')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Sunday, 10 January 2027' }),
+    ).toHaveFocus();
+  });
+
+  it('keeps focus on a blocked day without choosing it', () => {
+    const onChange = vi.fn();
+    render(<Harness min="2026-12-11" onChange={onChange} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Date/ }));
+    const past = screen.getByRole('button', {
+      name: 'Wednesday, 9 December 2026',
+    });
+    fireEvent.click(past);
+    expect(past).toHaveFocus();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('grid'), { key: 'Enter' });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('jumps with End and PageDown and picks with Space', () => {
+    const onChange = vi.fn();
+    render(<Harness initial="2026-12-30" onChange={onChange} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Date/ }));
+    const grid = screen.getByRole('grid');
+
+    fireEvent.keyDown(grid, { key: 'End' });
+    expect(
+      screen.getByRole('button', { name: 'Sunday, 3 January 2027' }),
+    ).toHaveFocus();
+    fireEvent.keyDown(grid, { key: 'PageDown' });
+    expect(
+      screen.getByRole('button', { name: 'Wednesday, 3 February 2027' }),
+    ).toHaveFocus();
+    fireEvent.keyDown(grid, { key: 'PageDown', shiftKey: true });
+    expect(screen.getByText('February 2028')).toBeInTheDocument();
+    fireEvent.keyDown(grid, { key: 'PageUp', shiftKey: true });
+    expect(screen.getByText('February 2027')).toBeInTheDocument();
+    fireEvent.keyDown(grid, { key: 'ArrowLeft' });
+    fireEvent.keyDown(grid, { key: 'ArrowUp' });
+    fireEvent.keyDown(grid, { key: 'ArrowRight' });
+    expect(
+      screen.getByRole('button', { name: 'Wednesday, 27 January 2027' }),
+    ).toHaveFocus();
+    fireEvent.keyDown(grid, { key: 'Tab' });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    fireEvent.keyDown(grid, { key: ' ' });
+    expect(onChange).toHaveBeenCalledWith('2027-01-27');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('starts over when ArrowDown is pressed on the trigger while open', () => {
+    render(<Harness initial="2026-12-30" />);
+    const trigger = screen.getByRole('button', { name: /^Date/ });
+    fireEvent.click(trigger);
+    fireEvent.keyDown(screen.getByRole('grid'), { key: 'PageDown' });
+    expect(screen.getByText('January 2027')).toBeInTheDocument();
+
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    expect(screen.getByText('December 2026')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Wednesday, 30 December 2026' }),
+    ).toHaveFocus();
+  });
+
+  it('keeps Escape inside and returns focus to the trigger', () => {
+    const onOuterKeyDown = vi.fn();
+    render(
+      <div onKeyDown={onOuterKeyDown}>
+        <Harness />
+      </div>,
+    );
+    const trigger = screen.getByRole('button', { name: /^Date/ });
+    fireEvent.click(trigger);
+    fireEvent.keyDown(screen.getByRole('grid'), { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(onOuterKeyDown).not.toHaveBeenCalled();
+    expect(trigger).toHaveFocus();
+  });
+
+  it('stays closed while disabled', () => {
+    render(
+      <DatePicker
+        id="date"
+        label="Date"
+        value="2026-12-11"
+        locale="en-GB"
+        disabled
+        onChange={() => undefined}
+      />,
+    );
+    const trigger = screen.getByRole('button', {
+      name: 'Date Fri, 11 Dec 2026',
+    });
+    expect(trigger).toBeDisabled();
+    fireEvent.click(trigger);
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('forwards the trigger to object and callback refs', () => {
+    const objectRef = createRef<HTMLButtonElement>();
+    const { unmount } = render(
+      <DatePicker
+        id="date"
+        label="Date"
+        value=""
+        ref={objectRef}
+        onChange={() => undefined}
+      />,
+    );
+    expect(objectRef.current).toBe(
+      screen.getByRole('button', { name: /^Date/ }),
+    );
+    unmount();
+    expect(objectRef.current).toBeNull();
+
+    const callbackRef = vi.fn();
+    render(
+      <DatePicker
+        id="date"
+        label="Date"
+        value=""
+        ref={callbackRef}
+        onChange={() => undefined}
+      />,
+    );
+    expect(callbackRef).toHaveBeenLastCalledWith(
+      screen.getByRole('button', { name: /^Date/ }),
+    );
   });
 
   it('shows an error and links it to the trigger', () => {
