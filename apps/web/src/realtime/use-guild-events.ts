@@ -6,6 +6,7 @@ import {
   guildEventsQueryKey,
 } from '../api/event-cache';
 import type { GuildEvent } from '../api/events';
+import { releaseGuildRoom, retainGuildRoom } from './guild-room';
 import {
   releaseMessagesSocket,
   retainMessagesSocket,
@@ -25,6 +26,7 @@ export function useGuildEventsSocket(guildId: string): string | null {
 
   useEffect(() => {
     const socket = retainMessagesSocket();
+    retainGuildRoom(guildId);
     let active = true;
     sawConnect.current = false;
     setSubscribeError(null);
@@ -72,7 +74,7 @@ export function useGuildEventsSocket(guildId: string): string | null {
 
     return () => {
       active = false;
-      socket.emit('guild.unsubscribe', { guildId });
+      releaseGuildRoom(socket, guildId);
       socket.off('connect', onConnect);
       socket.off('event.created', onChanged);
       socket.off('event.updated', onChanged);

@@ -150,6 +150,11 @@ export class SessionService {
     return revoked;
   }
 
+  /** Takes the user's open sockets out of a room, e.g. after losing access. */
+  removeSocketsFromRoom(userId: string, room: string): void {
+    this.sockets.leaveRoom(userId, room);
+  }
+
   /** Drops the sockets of sessions revoked inside a caller's transaction. */
   disconnectSockets(sessionIds: readonly string[]): void {
     this.sockets.disconnect(sessionIds);

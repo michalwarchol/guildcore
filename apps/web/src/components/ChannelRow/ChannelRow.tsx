@@ -26,6 +26,8 @@ export type ChannelRowProps = {
   onDragStart: (event: DragEvent<HTMLLIElement>) => void;
   /** Unread messages that mention the reader; shown as a red badge. */
   mentionCount?: number;
+  /** The channel has messages the reader has not seen; shown in bold. */
+  unread?: boolean;
 };
 
 export function ChannelRow({
@@ -37,6 +39,7 @@ export function ChannelRow({
   onRemove,
   onDragStart,
   mentionCount = 0,
+  unread = false,
 }: ChannelRowProps): React.JSX.Element {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(channel.name);
@@ -117,11 +120,14 @@ export function ChannelRow({
       ) : (
         <button
           type="button"
-          className={styles.channel}
+          className={[styles.channel, unread ? styles.unread : '']
+            .filter(Boolean)
+            .join(' ')}
           aria-current={selected ? 'true' : undefined}
           aria-label={`${channel.name}, ${channel.type} channel${
-            mentionCount > 0 ? `, ${mentionsLabel(mentionCount)}` : ''
-          }`}
+            unread ? ', unread messages' : ''
+          }${mentionCount > 0 ? `, ${mentionsLabel(mentionCount)}` : ''}`}
+          data-unread={unread ? 'true' : undefined}
           onClick={onSelect}
         >
           <Icon

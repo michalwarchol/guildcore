@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GuildEvent } from '../../api/events';
 import type { EventPart, Message } from '../../api/messages';
+import type { GuildReadState } from '../../api/read-state';
 import { currentUserQueryKey } from '../../api/auth';
 import { ChannelChat, type JumpRequest } from './ChannelChat';
 
@@ -60,6 +61,8 @@ const channel = { id: 'channel-1', name: 'general', guildId: 'guild-1' };
 let unreadMentions: {
   channels: { channelId: string; count: number; oldestMessageId: string }[];
 } = { channels: [] };
+
+let readState: GuildReadState = { channels: [] };
 
 function message(
   id: string,
@@ -145,6 +148,7 @@ function renderChat(jumpRequest?: JumpRequest): void {
 describe('ChannelChat', () => {
   beforeEach(() => {
     unreadMentions = { channels: [] };
+    readState = { channels: [] };
     handlers.clear();
     socket.emit.mockClear();
     document.cookie = 'guildcore.csrf=token-1';
@@ -152,6 +156,12 @@ describe('ChannelChat', () => {
       'fetch',
       vi.fn(async (input: RequestInfo, init?: RequestInit) => {
         const url = requestUrl(input);
+        if (url.endsWith('/read-state')) {
+          return Response.json(readState);
+        }
+        if (/\/channels\/[^/]+\/read$/.test(url)) {
+          return new Response(null, { status: 204 });
+        }
         if (url.endsWith('/mentions/unread')) {
           return Response.json(unreadMentions);
         }
@@ -447,6 +457,12 @@ describe('ChannelChat', () => {
       'fetch',
       vi.fn(async (input: RequestInfo, init?: RequestInit) => {
         const url = requestUrl(input);
+        if (url.endsWith('/read-state')) {
+          return Response.json(readState);
+        }
+        if (/\/channels\/[^/]+\/read$/.test(url)) {
+          return new Response(null, { status: 204 });
+        }
         if (url.endsWith('/mentions/unread')) {
           return Response.json(unreadMentions);
         }
@@ -533,6 +549,12 @@ describe('ChannelChat', () => {
       'fetch',
       vi.fn(async (input: RequestInfo, init?: RequestInit) => {
         const url = requestUrl(input);
+        if (url.endsWith('/read-state')) {
+          return Response.json(readState);
+        }
+        if (/\/channels\/[^/]+\/read$/.test(url)) {
+          return new Response(null, { status: 204 });
+        }
         if (url.endsWith('/mentions/unread')) {
           return Response.json(unreadMentions);
         }
@@ -632,6 +654,12 @@ describe('ChannelChat', () => {
         'fetch',
         vi.fn(async (input: RequestInfo, init?: RequestInit) => {
           const url = requestUrl(input);
+          if (url.endsWith('/read-state')) {
+            return Response.json(readState);
+          }
+          if (/\/channels\/[^/]+\/read$/.test(url)) {
+            return new Response(null, { status: 204 });
+          }
           if (url.endsWith('/mentions/unread')) {
             return Response.json(unreadMentions);
           }
@@ -819,6 +847,12 @@ describe('ChannelChat', () => {
         'fetch',
         vi.fn(async (input: RequestInfo, init?: RequestInit) => {
           const url = requestUrl(input);
+          if (url.endsWith('/read-state')) {
+            return Response.json(readState);
+          }
+          if (/\/channels\/[^/]+\/read$/.test(url)) {
+            return new Response(null, { status: 204 });
+          }
           if (url.endsWith('/mentions/unread')) {
             return Response.json(unreadMentions);
           }
@@ -1105,6 +1139,12 @@ describe('ChannelChat', () => {
         vi.fn(async (input: RequestInfo, init?: RequestInit) => {
           const url = requestUrl(input);
           const method = (init?.method ?? 'GET').toUpperCase();
+          if (url.endsWith('/read-state')) {
+            return Response.json(readState);
+          }
+          if (/\/channels\/[^/]+\/read$/.test(url)) {
+            return new Response(null, { status: 204 });
+          }
           if (url.endsWith('/mentions/unread')) {
             return Response.json(unreadMentions);
           }
@@ -1147,7 +1187,10 @@ describe('ChannelChat', () => {
       );
     }
 
-    function renderAsRowan(): void {
+    function renderAsRowan(): {
+      unmount: () => void;
+      switchTo: (target: typeof channel) => void;
+    } {
       const queryClient = new QueryClient({
         defaultOptions: { queries: { retry: false } },
       });
@@ -1155,11 +1198,16 @@ describe('ChannelChat', () => {
         ...rowan,
         email: 'rowan@example.com',
       });
-      render(
+      const view = (target: typeof channel) => (
         <QueryClientProvider client={queryClient}>
-          <ChannelChat channel={channel} />
-        </QueryClientProvider>,
+          <ChannelChat channel={target} />
+        </QueryClientProvider>
       );
+      const result = render(view(channel));
+      return {
+        unmount: result.unmount,
+        switchTo: (target) => result.rerender(view(target)),
+      };
     }
 
     function readCalls(): unknown[] {
@@ -1173,23 +1221,54 @@ describe('ChannelChat', () => {
 
     beforeEach(() => {
       observed = [];
-      notify = () => undefined;
+      // Several observers may watch the list (mentions, read marker): each
+      // entry goes to the observers that watch its element.
+      const observers = new Set<{
+        callback: (entries: Partial<IntersectionObserverEntry>[]) => void;
+        elements: Set<Element>;
+      }>();
+      const syncObserved = (): void => {
+        observed = [
+          ...new Set(
+            [...observers].flatMap((observer) => [...observer.elements]),
+          ),
+        ];
+      };
+      notify = (entries) => {
+        for (const observer of observers) {
+          const mine = entries.filter(
+            (entry) => entry.target && observer.elements.has(entry.target),
+          );
+          if (mine.length > 0) {
+            observer.callback(mine);
+          }
+        }
+      };
       vi.stubGlobal(
         'IntersectionObserver',
         class {
+          private readonly state = {
+            callback: (_entries: Partial<IntersectionObserverEntry>[]) => {},
+            elements: new Set<Element>(),
+          };
           constructor(
             callback: (entries: Partial<IntersectionObserverEntry>[]) => void,
           ) {
-            notify = callback;
+            this.state.callback = callback;
+            observers.add(this.state);
           }
           observe(element: Element): void {
-            observed.push(element);
+            this.state.elements.add(element);
+            syncObserved();
           }
           unobserve(element: Element): void {
-            observed = observed.filter((entry) => entry !== element);
+            this.state.elements.delete(element);
+            syncObserved();
           }
           disconnect(): void {
-            observed = [];
+            this.state.elements.clear();
+            observers.delete(this.state);
+            syncObserved();
           }
         },
       );
@@ -1215,6 +1294,172 @@ describe('ChannelChat', () => {
         'data-mention',
         'other',
       );
+    });
+
+    describe('unread messages', () => {
+      const T1 = '2026-12-03T15:00:00.000Z';
+      const T2 = '2026-12-03T15:01:00.000Z';
+      const T3 = '2026-12-03T15:02:00.000Z';
+      const history = [
+        { ...mentionMessage('m3', 'third'), createdAt: T3 },
+        { ...mentionMessage('m2', 'second'), createdAt: T2 },
+        { ...mentionMessage('m1', 'first'), createdAt: T1 },
+      ];
+
+      function channelReadCalls(): unknown[] {
+        return vi
+          .mocked(fetch)
+          .mock.calls.filter(
+            (call) =>
+              requestUrl(call[0] as RequestInfo) ===
+              `http://localhost:3000/api/v1/channels/${channel.id}/read`,
+          )
+          .map((call) => JSON.parse(readBody(call[1])) as unknown);
+      }
+
+      function rowOf(id: string): Element | undefined {
+        return observed.find(
+          (element) => (element as HTMLElement).dataset.messageId === id,
+        );
+      }
+
+      it('shows a divider above the first unread message and reads up to what was seen', async () => {
+        readState = {
+          channels: [
+            {
+              channelId: channel.id,
+              lastMessageId: 'm3',
+              lastMessageAt: T3,
+              lastReadAt: T1,
+              lastReadMessageId: 'm1',
+            },
+          ],
+        };
+        stubMentions(history);
+        renderAsRowan();
+
+        const divider = await screen.findByRole('separator', {
+          name: 'New messages',
+        });
+        expect(divider.nextElementSibling).toHaveAttribute(
+          'data-message-id',
+          'm2',
+        );
+        // Only messages past the marker are watched for it.
+        await waitFor(() => {
+          expect(rowOf('m2')).toBeDefined();
+          expect(rowOf('m3')).toBeDefined();
+        });
+        expect(rowOf('m1')).toBeUndefined();
+
+        act(() => {
+          notify([
+            { target: rowOf('m3'), isIntersecting: true, intersectionRatio: 1 },
+          ]);
+        });
+        await waitFor(
+          () => expect(channelReadCalls()).toEqual([{ messageId: 'm3' }]),
+          { timeout: 4000 },
+        );
+        // Reading on moves the marker, not the divider.
+        expect(
+          screen.getByRole('separator', { name: 'New messages' }),
+        ).toBeInTheDocument();
+      }, 10_000);
+
+      it('reads a message seen in an unfocused window, even when leaving at once', async () => {
+        // Another window has focus, e.g. the one the author typed in.
+        vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+        unreadMentions = {
+          channels: [
+            { channelId: channel.id, count: 1, oldestMessageId: 'm3' },
+          ],
+        };
+        readState = {
+          channels: [
+            {
+              channelId: channel.id,
+              lastMessageId: 'm3',
+              lastMessageAt: T3,
+              lastReadAt: T2,
+              lastReadMessageId: 'm2',
+            },
+          ],
+        };
+        stubMentions([
+          { ...mentionMessage('m3', `gg <@${ROWAN}>`), createdAt: T3 },
+          ...history.slice(1),
+        ]);
+        const { unmount } = renderAsRowan();
+        await waitFor(() => expect(rowOf('m3')).toBeDefined());
+
+        act(() => {
+          notify([
+            { target: rowOf('m3'), isIntersecting: true, intersectionRatio: 1 },
+          ]);
+        });
+        // Leaving straight away, well inside any dwell or send delay.
+        unmount();
+
+        await waitFor(
+          () => expect(channelReadCalls()).toEqual([{ messageId: 'm3' }]),
+          { timeout: 500 },
+        );
+        // Mentions keep their stricter rule: focus and a dwell.
+        expect(readCalls()).toEqual([]);
+      });
+
+      it('reads a message seen just before switching to another channel', async () => {
+        vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+        readState = {
+          channels: [
+            {
+              channelId: channel.id,
+              lastMessageId: 'm3',
+              lastMessageAt: T3,
+              lastReadAt: T2,
+              lastReadMessageId: 'm2',
+            },
+          ],
+        };
+        stubMentions(history);
+        const { switchTo } = renderAsRowan();
+        await waitFor(() => expect(rowOf('m3')).toBeDefined());
+
+        act(() => {
+          notify([
+            { target: rowOf('m3'), isIntersecting: true, intersectionRatio: 1 },
+          ]);
+        });
+        switchTo({ ...channel, id: 'channel-2', name: 'raids' });
+
+        await waitFor(
+          () => expect(channelReadCalls()).toEqual([{ messageId: 'm3' }]),
+          { timeout: 500 },
+        );
+      });
+
+      it('shows no divider in a channel that was already read', async () => {
+        readState = {
+          channels: [
+            {
+              channelId: channel.id,
+              lastMessageId: 'm3',
+              lastMessageAt: T3,
+              lastReadAt: T3,
+              lastReadMessageId: 'm3',
+            },
+          ],
+        };
+        stubMentions(history);
+        renderAsRowan();
+
+        expect(await screen.findByText('third')).toBeInTheDocument();
+        expect(
+          screen.queryByRole('separator', { name: 'New messages' }),
+        ).not.toBeInTheDocument();
+        expect(observed).toEqual([]);
+      });
     });
 
     it('keeps a mention unread until it has been on screen, then reports it', async () => {

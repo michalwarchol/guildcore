@@ -32,6 +32,11 @@
   background: rgb(255 255 255 / 4%);
 }
 
+.unread {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
 .channel[aria-current='true'] {
   background: var(--color-primary-muted);
   color: var(--color-primary);

@@ -5,13 +5,26 @@ import { MentionSeenTracker } from '../../realtime/mention-seen-tracker';
 const ROW_SHARE = 0.6;
 const VIEW_SHARE = 0.5;
 
-function isAttentive(): boolean {
+/** The tab is visible and the window has focus: the rule for mentions. */
+export function isFocusedPage(): boolean {
   return document.visibilityState === 'visible' && document.hasFocus();
 }
 
+/** The tab is visible, even behind another window: the rule for read markers. */
+export function isPageVisible(): boolean {
+  return document.visibilityState === 'visible';
+}
+
+export type SeenOptions = {
+  /** How long a row must stay in view; zero counts it at once. */
+  dwellMs?: number;
+  isAttentive?: () => boolean;
+};
+
 /**
  * Watches the rows of `ids` inside the scroller and calls `onSeen` with the
- * ones the reader has really looked at (see MentionSeenTracker).
+ * ones the reader has really looked at (see MentionSeenTracker). By default
+ * a row must stay in view for a short dwell while the page is focused.
  */
 export function useSeenMessages(
   scrollerRef: RefObject<HTMLElement | null>,
@@ -19,6 +32,7 @@ export function useSeenMessages(
   ids: ReadonlySet<string> | undefined,
   onSeen: ((messageIds: string[]) => void) | undefined,
   rowsKey: unknown,
+  options: SeenOptions = {},
 ): void {
   const onSeenRef = useRef(onSeen);
   onSeenRef.current = onSeen;
@@ -26,6 +40,8 @@ export function useSeenMessages(
   const observerRef = useRef<IntersectionObserver | null>(null);
   const observed = useRef(new Map<string, Element>());
   const enabled = onSeen !== undefined;
+  const dwellMs = options.dwellMs;
+  const isAttentive = options.isAttentive ?? isFocusedPage;
 
   useEffect(() => {
     const scroller = scrollerRef.current;
@@ -35,6 +51,7 @@ export function useSeenMessages(
     const tracker = new MentionSeenTracker({
       onFlush: (messageIds) => onSeenRef.current?.(messageIds),
       isAttentive,
+      dwellMs,
     });
     const observer = new IntersectionObserver(
       (entries) => {
@@ -74,7 +91,7 @@ export function useSeenMessages(
       trackerRef.current = null;
       observerRef.current = null;
     };
-  }, [enabled, scrollerRef]);
+  }, [enabled, scrollerRef, dwellMs, isAttentive]);
 
   // Rows come and go as history loads: observe exactly the tracked ones.
   useEffect(() => {

@@ -58,6 +58,7 @@ describe('MessagesService.typingAuthor', () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
     );
   }
 
@@ -156,6 +157,7 @@ describe('MessagesService on event messages', () => {
       {} as never,
       {} as never,
       repository as never,
+      {} as never,
       {} as never,
       {} as never,
     );
@@ -279,6 +281,7 @@ describe('MessagesService pins and history windows', () => {
       repository as never,
       broadcaster as never,
       mentions as never,
+      {} as never,
     );
     return { service, repository, broadcaster, mentions, manager };
   }
@@ -560,6 +563,10 @@ describe('MessagesService mentions', () => {
       syncWith: jest.fn().mockResolvedValue(['ada']),
       publishCounts: jest.fn().mockResolvedValue(undefined),
     };
+    const readState = {
+      advanceWith: jest.fn().mockResolvedValue(undefined),
+      announceActivity: jest.fn(),
+    };
     const service = new MessagesService(
       { requireTextChannel: jest.fn().mockResolvedValue(channel) } as never,
       { permissionsFor: jest.fn().mockResolvedValue(CAN_SEND) } as never,
@@ -573,9 +580,47 @@ describe('MessagesService mentions', () => {
       repository as never,
       broadcaster as never,
       mentions as never,
+      readState as never,
     );
-    return { service, repository, broadcaster, mentions, manager };
+    return { service, repository, broadcaster, mentions, readState, manager };
   }
+
+  it('marks a new message read for its author and announces it to the guild', async () => {
+    const { service, readState, broadcaster, manager } = setup();
+
+    await service.create('author', channel.id, {
+      parts: [{ type: 'text', text: 'hi' }],
+    });
+
+    expect(readState.advanceWith).toHaveBeenCalledWith(
+      manager,
+      'author',
+      expect.objectContaining({ id: 'm-new', channelId: channel.id }),
+    );
+    expect(readState.announceActivity).toHaveBeenCalledWith({
+      guildId: channel.guildId,
+      channelId: channel.id,
+      messageId: 'm-new',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      authorId: null,
+    });
+    expect(broadcaster.created).toHaveBeenCalledTimes(1);
+  });
+
+  it('announces nothing for an idempotent replay', async () => {
+    const { service, repository, readState } = setup();
+    repository.insert.mockResolvedValueOnce({
+      message: stored({ id: 'm-old' }),
+      created: false,
+    });
+
+    await service.create('author', channel.id, {
+      clientMessageId: '6f1f7c2a-1d1e-4f0e-9a51-3c1d2b0f6a10',
+      parts: [{ type: 'text', text: 'hi' }],
+    });
+
+    expect(readState.announceActivity).not.toHaveBeenCalled();
+  });
 
   it('records mentions in the insert transaction and publishes after', async () => {
     const { service, broadcaster, mentions, manager } = setup();

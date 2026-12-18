@@ -23,6 +23,15 @@ import {
   useUnreadMentions,
 } from '../../api/mentions';
 import {
+  channelReadState,
+  isAfter,
+  isChannelUnread,
+  readPositionOf,
+  useGuildReadState,
+  useMarkChannelRead,
+  type ReadPosition,
+} from '../../api/read-state';
+import {
   chronologicalMessages,
   MAX_PINNED_MESSAGES,
   useMessages,
@@ -88,6 +97,13 @@ type Editing = {
   originalText: string;
 };
 
+/** Where the reader had read up to when they opened the channel. */
+type OpenedAt = {
+  channelId: string;
+  /** Null when nothing was unread: no divider. */
+  since: ReadPosition | null;
+};
+
 export function ChannelChat({
   channel,
   jumpRequest = null,
@@ -117,6 +133,11 @@ export function ChannelChat({
   const unreadMentions = useUnreadMentions(channel.guildId);
   const channelMentions = mentionsIn(unreadMentions.data, channel.id);
   const markSeen = useMarkMentionsRead(channel.guildId, channel.id);
+  const readState = useGuildReadState(channel.guildId);
+  const channelRead = channelReadState(readState.data, channel.id);
+  const markRead = useMarkChannelRead(channel.guildId, channel.id);
+  const [opened, setOpened] = useState<OpenedAt | null>(null);
+  const openedHere = opened?.channelId === channel.id ? opened : null;
   const subscribeError = useChannelMessages(channel.id);
   const typingUsers = useChannelTyping(channel.id, currentUser.data?.id);
   const typing = useTypingEmitter(channel.id);
@@ -164,6 +185,52 @@ export function ChannelChat({
     () => new Set(mentionIdsKey ? mentionIdsKey.split(',') : []),
     [mentionIdsKey],
   );
+  // Others' messages past the read marker; seeing one reads up to it.
+  const readMarker = channelRead ? readPositionOf(channelRead) : null;
+  const readIdsKey =
+    readMarker && currentUserId
+      ? messages
+          .filter(
+            (message) =>
+              message.author?.id !== currentUserId &&
+              isAfter(message, readMarker),
+          )
+          .map((message) => message.id)
+          .join(',')
+      : '';
+  const trackReadIds = useMemo(
+    () => new Set(readIdsKey ? readIdsKey.split(',') : []),
+    [readIdsKey],
+  );
+  const hasOlder = detached
+    ? windowQuery.hasNextPage
+    : messagesQuery.hasNextPage;
+  const unreadDividerId = firstUnreadId(
+    messages,
+    openedHere?.since ?? null,
+    currentUserId,
+    hasOlder,
+  );
+
+  function readMessages(messageIds: string[]): void {
+    const seen = new Set(messageIds);
+    const newest = messages.findLast((message) => seen.has(message.id));
+    if (newest) {
+      markRead(newest);
+    }
+  }
+
+  // Keeps where the reader was when the channel opened, for the divider:
+  // reading on moves the marker, not the divider.
+  useEffect(() => {
+    if (openedHere || !channelRead) {
+      return;
+    }
+    setOpened({
+      channelId: channel.id,
+      since: isChannelUnread(channelRead) ? readPositionOf(channelRead) : null,
+    });
+  }, [channel.id, channelRead, openedHere]);
 
   useEffect(() => {
     setDraft('');
@@ -199,6 +266,45 @@ export function ChannelChat({
     handledJumpKey.current = jumpRequest.key;
     jumpFromOutside(jumpRequest.messageId);
   }, [jumpRequest, liveLoaded]);
+
+  // More unread messages than the first page holds: open the history at the
+  // last message read instead, so the divider is on screen. A jump asked for
+  // from outside (a mention, a notification) wins.
+  const openedSince = openedHere?.since ?? null;
+  const openedChannelId = openedHere?.channelId ?? null;
+  const handledOpenJump = useRef<string | null>(null);
+  const jumpToLastRead = useEffectEvent((since: ReadPosition) => {
+    const oldest = liveMessages[0];
+    if (
+      jumpRequest ||
+      !since.id ||
+      !oldest ||
+      !messagesQuery.hasNextPage ||
+      !isAfter(oldest, since)
+    ) {
+      return;
+    }
+    focusKey.current += 1;
+    setFocusRequest({
+      messageId: since.id,
+      key: focusKey.current,
+      highlight: false,
+    });
+    setAnchorId(since.id);
+  });
+  useEffect(() => {
+    if (
+      !liveLoaded ||
+      openedChannelId === null ||
+      handledOpenJump.current === openedChannelId
+    ) {
+      return;
+    }
+    handledOpenJump.current = openedChannelId;
+    if (openedSince) {
+      jumpToLastRead(openedSince);
+    }
+  }, [liveLoaded, openedChannelId, openedSince]);
 
   const windowFailed = windowQuery.isError;
   useEffect(() => {
@@ -440,9 +546,7 @@ export function ChannelChat({
             // A fresh list per mode: leaving a window lands on the newest messages.
             key={`${channel.id}:${anchorId ?? 'live'}`}
             messages={messages}
-            hasOlder={
-              detached ? windowQuery.hasNextPage : messagesQuery.hasNextPage
-            }
+            hasOlder={hasOlder}
             loadingOlder={
               detached
                 ? windowQuery.isFetchingNextPage
@@ -468,6 +572,9 @@ export function ChannelChat({
             mentionMembers={membersById}
             trackSeenIds={trackSeenIds}
             onMessagesSeen={markSeen}
+            trackReadIds={trackReadIds}
+            onMessagesRead={readMessages}
+            unreadDividerId={unreadDividerId}
             actions={
               currentUser.data
                 ? {
@@ -591,6 +698,29 @@ export function ChannelChat({
       </Dialog>
     </section>
   );
+}
+
+/**
+ * The first message from someone else after `since`, if the message before it
+ * is loaded too: otherwise the unread run starts further up, out of sight.
+ */
+export function firstUnreadId(
+  messages: Message[],
+  since: ReadPosition | null,
+  currentUserId: string | undefined,
+  hasOlder: boolean,
+): string | null {
+  if (!since || !currentUserId) {
+    return null;
+  }
+  const index = messages.findIndex(
+    (message) =>
+      message.author?.id !== currentUserId && isAfter(message, since),
+  );
+  if (index < 0 || (index === 0 && hasOlder)) {
+    return null;
+  }
+  return messages[index].id;
 }
 
 function sendFailureMessage(error: unknown): string {

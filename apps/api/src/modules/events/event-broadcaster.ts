@@ -1,10 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import type { Server } from 'socket.io';
+import { guildRoom } from '../guilds/guild-room';
 import { EventDeletedDto, EventResponseDto } from './event.dto';
 
-export function guildRoom(guildId: string): string {
-  return `guild:${guildId}`;
-}
+export { guildRoom };
 
 @Injectable()
 export class EventBroadcaster {
