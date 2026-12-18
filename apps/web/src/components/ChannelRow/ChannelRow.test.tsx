@@ -218,6 +218,26 @@ describe('ChannelRow', () => {
     });
   });
 
+  it('bolds a channel with unread messages and says so in its name', () => {
+    renderRow({ unread: true, mentionCount: 1 });
+
+    const button = screen.getByRole('button', {
+      name: 'general, text channel, unread messages, 1 unread mention',
+    });
+    expect(button).toHaveClass(styles.unread);
+    expect(button).toHaveAttribute('data-unread', 'true');
+  });
+
+  it('leaves a read channel plain', () => {
+    renderRow();
+
+    const button = screen.getByRole('button', {
+      name: 'general, text channel',
+    });
+    expect(button).not.toHaveClass(styles.unread);
+    expect(button).not.toHaveAttribute('data-unread');
+  });
+
   it('shows unread mentions as a badge and in the button name', () => {
     renderRow({ mentionCount: 2 });
 

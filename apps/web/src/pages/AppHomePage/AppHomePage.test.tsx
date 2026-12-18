@@ -96,6 +96,12 @@ describe('AppHomePage', () => {
       'fetch',
       vi.fn(async (input: RequestInfo, init?: RequestInit) => {
         const url = requestUrl(input);
+        if (url.endsWith('/read-state')) {
+          return json({ channels: [] });
+        }
+        if (/\/channels\/[^/]+\/read$/.test(url)) {
+          return new Response(null, { status: 204 });
+        }
         if (url.endsWith('/mentions/unread')) {
           return json({ channels: [] });
         }
@@ -404,6 +410,12 @@ describe('AppHomePage', () => {
       'fetch',
       vi.fn(async (input: RequestInfo) => {
         const url = requestUrl(input);
+        if (url.endsWith('/read-state')) {
+          return json({ channels: [] });
+        }
+        if (/\/channels\/[^/]+\/read$/.test(url)) {
+          return new Response(null, { status: 204 });
+        }
         if (url.endsWith('/mentions/unread')) {
           return json({ channels: [] });
         }
@@ -515,6 +527,12 @@ describe('AppHomePage', () => {
         'fetch',
         vi.fn(async (input: RequestInfo) => {
           const url = requestUrl(input);
+          if (url.endsWith('/read-state')) {
+            return json({ channels: [] });
+          }
+          if (/\/channels\/[^/]+\/read$/.test(url)) {
+            return new Response(null, { status: 204 });
+          }
           if (url.endsWith('/mentions/unread')) {
             return json({ channels: [] });
           }

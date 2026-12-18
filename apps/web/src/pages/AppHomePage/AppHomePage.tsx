@@ -24,6 +24,7 @@ import { GuildSidebar } from '../../components/GuildSidebar/GuildSidebar';
 import { InviteModal } from '../../components/InviteModal/InviteModal';
 import { LiveNotificationsMenu } from '../../components/NotificationsMenu/LiveNotificationsMenu';
 import { useMentionsSocket } from '../../realtime/use-mentions-socket';
+import { useReadStateSocket } from '../../realtime/use-read-state-socket';
 import { useNotificationsSocket } from '../../realtime/use-notifications-socket';
 import { guildParam, guildSettingsPath, routes } from '../../routes';
 import styles from './AppHomePage.module.scss';
@@ -67,6 +68,8 @@ export function AppHomePage(): React.JSX.Element {
   // Mention counts and notifications arrive on the user's own room.
   useMentionsSocket(Boolean(data));
   useNotificationsSocket(Boolean(data));
+  // New messages in the open guild's channels arrive on its own room.
+  useReadStateSocket(data ? selectedGuildId : '', data?.id);
 
   useEffect(() => {
     if (unauthorized) {

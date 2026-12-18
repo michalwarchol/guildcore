@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Channel, ChannelTree } from '../../api/channels';
 import type { UnreadMentions } from '../../api/mentions';
+import type { GuildReadState } from '../../api/read-state';
 import { ChannelSidebar } from './ChannelSidebar';
 import styles from './ChannelSidebar.module.scss';
 
@@ -94,6 +95,7 @@ function requestUrl(input: RequestInfo): string {
 function stubTree(
   tree: ChannelTree,
   mentions: UnreadMentions = { channels: [] },
+  readState: GuildReadState = { channels: [] },
 ): void {
   calls.length = 0;
   document.cookie = 'guildcore.csrf=token-1';
@@ -103,6 +105,12 @@ function stubTree(
       const method = (init?.method ?? 'GET').toUpperCase();
       const body = typeof init?.body === 'string' ? init.body : null;
       calls.push({ url: requestUrl(input), method, body });
+      if (requestUrl(input).endsWith('/read-state')) {
+        return Response.json(readState);
+      }
+      if (/\/channels\/[^/]+\/read$/.test(requestUrl(input))) {
+        return new Response(null, { status: 204 });
+      }
       if (requestUrl(input).endsWith('/mentions/unread')) {
         return Response.json(mentions);
       }
@@ -414,6 +422,46 @@ describe('ChannelSidebar', () => {
       expect(calls.map((call) => call.url)).toContain(
         `http://localhost:3000/api/v1/guilds/${guildId}/mentions/unread`,
       );
+    });
+  });
+
+  describe('unread messages', () => {
+    it('bolds channels with new messages, except the one being read', async () => {
+      stubTree(
+        managedTree,
+        { channels: [] },
+        {
+          channels: [
+            {
+              channelId: 'channel-general',
+              lastMessageId: 'm-2',
+              lastMessageAt: '2026-12-03T15:01:00.000Z',
+              lastReadAt: '2026-12-03T15:00:00.000Z',
+              lastReadMessageId: 'm-1',
+            },
+            {
+              channelId: 'channel-lobby',
+              lastMessageId: 'm-9',
+              lastMessageAt: '2026-12-03T15:00:00.000Z',
+              lastReadAt: '2026-12-03T15:00:00.000Z',
+              lastReadMessageId: 'm-9',
+            },
+          ],
+        },
+      );
+      renderSidebar();
+
+      const general = await screen.findByRole('button', {
+        name: 'general, text channel, unread messages',
+      });
+      expect(
+        screen.getByRole('button', { name: 'lobby, text channel' }),
+      ).not.toHaveAttribute('data-unread');
+
+      fireEvent.click(general);
+      expect(
+        await screen.findByRole('button', { name: 'general, text channel' }),
+      ).not.toHaveAttribute('data-unread');
     });
   });
 });
