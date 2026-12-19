@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   useDeleteChannel,
   useDeleteSection,
@@ -38,12 +38,6 @@ export function useSidebarActions(guildId: string): SidebarActions {
   const [notice, setNotice] = useState<string | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const dismissNotice = useCallback(() => setNotice(null), []);
-
-  useEffect(() => {
-    setActionError(null);
-    setNotice(null);
-    setRemoveError(null);
-  }, [guildId]);
 
   function fail(): void {
     setActionError(SAVE_FAILED);

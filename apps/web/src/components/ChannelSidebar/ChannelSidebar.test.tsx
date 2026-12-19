@@ -585,6 +585,60 @@ describe('ChannelSidebar', () => {
     ).toBeInTheDocument();
   });
 
+  it('starts fresh when another guild is opened', async () => {
+    const working = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+        if (requestUrl(input).endsWith('/sections/order')) {
+          return Response.json({ message: 'nope' }, { status: 500 });
+        }
+        return working(input, init);
+      }),
+    );
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const onSelectChannel = vi.fn();
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <ChannelSidebar
+          guildId={guildId}
+          selectedChannelId={null}
+          onSelectChannel={onSelectChannel}
+        />
+      </QueryClientProvider>,
+    );
+    fireEvent.keyDown(await screen.findByRole('heading', { name: 'Raids' }), {
+      key: 'ArrowDown',
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'That change could not be saved.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'New channel' }));
+    expect(
+      screen.getByRole('dialog', { name: 'New channel' }),
+    ).toBeInTheDocument();
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <ChannelSidebar
+          guildId="guild-2"
+          selectedChannelId={null}
+          onSelectChannel={onSelectChannel}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: 'Raids' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('dialog', { name: 'New channel' }),
+    ).not.toBeInTheDocument();
+  });
+
   describe('unread mentions', () => {
     it('shows a red count next to each channel with unread mentions', async () => {
       stubTree(managedTree, {

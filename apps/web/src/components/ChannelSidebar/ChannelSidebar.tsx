@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import {
   useChannelTree,
   type Channel,
@@ -33,7 +33,15 @@ function InsertLine(): React.JSX.Element {
   return <div className={styles.insertLine} aria-hidden="true" />;
 }
 
-export function ChannelSidebar({
+/**
+ * Keyed by guild, so switching guilds drops open menus, dialogs, drags,
+ * messages and the callbacks of changes still saving for the previous guild.
+ */
+export function ChannelSidebar(props: ChannelSidebarProps): React.JSX.Element {
+  return <GuildChannelSidebar key={props.guildId} {...props} />;
+}
+
+function GuildChannelSidebar({
   guildId,
   selectedChannelId,
   onSelectChannel,
@@ -46,7 +54,6 @@ export function ChannelSidebar({
   const channelTotal = tree ? countChannels(tree) : 0;
   const sectionIds = tree?.sections.map((section) => section.id) ?? [];
   const drag = useSidebarDrag({
-    guildId,
     canManage,
     sectionIds,
     moveTo: actions.moveTo,
@@ -57,13 +64,6 @@ export function ChannelSidebar({
     useState<ChannelSection | null>(null);
   const [creatingSection, setCreatingSection] = useState(false);
   const [creatingChannel, setCreatingChannel] = useState(false);
-
-  useEffect(() => {
-    setPendingRemove(null);
-    setPendingRemoveSection(null);
-    setCreatingSection(false);
-    setCreatingChannel(false);
-  }, [guildId]);
 
   function closeRemoveChannel(): void {
     setPendingRemove(null);

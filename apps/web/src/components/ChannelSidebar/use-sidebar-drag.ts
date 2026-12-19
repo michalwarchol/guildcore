@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { useRef, useState, type DragEvent } from 'react';
 import { moveBefore } from './channel-order';
 import {
   allowDrop,
@@ -11,7 +11,6 @@ import {
 } from './ChannelSidebar.utils';
 
 type SidebarDragOptions = {
-  guildId: string;
   canManage: boolean;
   sectionIds: string[];
   moveTo: (channelId: string, sectionId: string | null) => void;
@@ -30,7 +29,6 @@ export type SidebarDrag = {
 
 /** Dragging channels between sections and sections into a new order. */
 export function useSidebarDrag({
-  guildId,
   canManage,
   sectionIds,
   moveTo,
@@ -39,11 +37,6 @@ export function useSidebarDrag({
   // Only drag handlers read the payload, so starting a drag needs no render.
   const dragRef = useRef<DragPayload | null>(null);
   const [dropLine, setDropLine] = useState<DropLine | null>(null);
-
-  useEffect(() => {
-    dragRef.current = null;
-    setDropLine(null);
-  }, [guildId]);
 
   function clearDrag(): void {
     dragRef.current = null;
