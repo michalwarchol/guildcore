@@ -221,9 +221,8 @@ describe('ChannelSidebar', () => {
     fireEvent.dragStart(lobby, { dataTransfer: transfer });
     fireEvent.dragOver(raids, { dataTransfer: transfer });
     expect(document.querySelector(`.${styles.insertLine}`)).toBeInTheDocument();
-    expect(
-      document.querySelector(`.${styles.dropTarget}`),
-    ).not.toBeInTheDocument();
+    // The line marks the drop; the hovered section itself is not outlined.
+    expect(raids.closest('section')).toHaveAttribute('class', styles.section);
     fireEvent.drop(raids, { dataTransfer: transfer });
 
     await waitFor(() => {
@@ -348,9 +347,7 @@ describe('ChannelSidebar', () => {
       tactics.compareDocumentPosition(line as Node) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(
-      document.querySelector(`.${styles.dropTarget}`),
-    ).not.toBeInTheDocument();
+    expect(tactics.closest('section')).toHaveAttribute('class', styles.section);
   });
 
   it('hides management controls from members', async () => {
