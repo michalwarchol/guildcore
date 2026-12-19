@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Channel, ChannelTree } from '../../api/channels';
@@ -215,9 +221,8 @@ describe('ChannelSidebar', () => {
     fireEvent.dragStart(lobby, { dataTransfer: transfer });
     fireEvent.dragOver(raids, { dataTransfer: transfer });
     expect(document.querySelector(`.${styles.insertLine}`)).toBeInTheDocument();
-    expect(
-      document.querySelector(`.${styles.dropTarget}`),
-    ).not.toBeInTheDocument();
+    // The line marks the drop; the hovered section itself is not outlined.
+    expect(raids.closest('section')).toHaveAttribute('class', styles.section);
     fireEvent.drop(raids, { dataTransfer: transfer });
 
     await waitFor(() => {
@@ -342,9 +347,7 @@ describe('ChannelSidebar', () => {
       tactics.compareDocumentPosition(line as Node) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(
-      document.querySelector(`.${styles.dropTarget}`),
-    ).not.toBeInTheDocument();
+    expect(tactics.closest('section')).toHaveAttribute('class', styles.section);
   });
 
   it('hides management controls from members', async () => {
@@ -389,6 +392,248 @@ describe('ChannelSidebar', () => {
         )?.body,
       ).toBe(JSON.stringify({ name: 'Weekend' }));
     });
+  });
+
+  it('moves a section with the arrow keys on its heading', async () => {
+    renderSidebar();
+    const raids = await screen.findByRole('heading', { name: 'Raids' });
+    expect(raids).toHaveAttribute('tabindex', '0');
+
+    fireEvent.keyDown(raids, { key: 'ArrowUp' });
+    fireEvent.keyDown(raids, { key: 'ArrowDown' });
+
+    await waitFor(() => {
+      expect(
+        calls.filter(
+          (call) =>
+            call.method === 'PATCH' && call.url.endsWith('/sections/order'),
+        ),
+      ).toEqual([
+        expect.objectContaining({
+          body: JSON.stringify({ sectionIds: [tacticsId, raidsId] }),
+        }),
+      ]);
+    });
+  });
+
+  it('keeps one section menu open and closes it on Escape or a click outside', async () => {
+    renderSidebar();
+    const raidsActions = await screen.findByRole('button', {
+      name: 'Actions for Raids',
+    });
+    const tacticsActions = screen.getByRole('button', {
+      name: 'Actions for Tactics',
+    });
+
+    fireEvent.click(raidsActions);
+    expect(raidsActions).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+
+    fireEvent.pointerDown(tacticsActions);
+    fireEvent.click(tacticsActions);
+    expect(raidsActions).toHaveAttribute('aria-expanded', 'false');
+    expect(tacticsActions).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getAllByRole('menu')).toHaveLength(1);
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+    fireEvent.click(raidsActions);
+    fireEvent.pointerDown(screen.getByRole('menuitem', { name: 'Remove' }));
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+    fireEvent.click(raidsActions);
+    fireEvent.pointerDown(raidsActions);
+    fireEvent.click(raidsActions);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('says when a change could not be saved', async () => {
+    const working = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+        if (requestUrl(input).endsWith('/sections/order')) {
+          return Response.json({ message: 'nope' }, { status: 500 });
+        }
+        return working(input, init);
+      }),
+    );
+    renderSidebar();
+    const raids = await screen.findByRole('heading', { name: 'Raids' });
+
+    fireEvent.keyDown(raids, { key: 'ArrowDown' });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'That change could not be saved.',
+    );
+  });
+
+  it('draws no line when a channel is dragged over its own section', async () => {
+    renderSidebar();
+    const general = await screen.findByRole('button', {
+      name: 'general, text channel',
+    });
+    const raids = screen.getByRole('heading', { name: 'Raids' });
+    const transfer = dataTransfer();
+
+    fireEvent.dragStart(general, { dataTransfer: transfer });
+    fireEvent.dragOver(raids, { dataTransfer: transfer });
+    expect(
+      document.querySelector(`.${styles.insertLine}`),
+    ).not.toBeInTheDocument();
+
+    fireEvent.drop(raids, { dataTransfer: transfer });
+    expect(calls.some((call) => call.method === 'PATCH')).toBe(false);
+  });
+
+  it('clears the selection when the open channel is removed', async () => {
+    renderSidebar();
+    const general = await screen.findByRole('button', {
+      name: 'general, text channel',
+    });
+    fireEvent.click(general);
+    expect(general).toHaveAttribute('aria-current', 'true');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Actions for general' }),
+    );
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }));
+    expect(
+      screen.getByText('Remove general? This cannot be undone.'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove channel' }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: 'general, text channel' }),
+      ).not.toHaveAttribute('aria-current');
+    });
+  });
+
+  it('keeps the remove dialog open and says why when removing fails', async () => {
+    const working = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+        if (init?.method === 'DELETE') {
+          return Response.json({ message: 'nope' }, { status: 500 });
+        }
+        return working(input, init);
+      }),
+    );
+    renderSidebar();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Actions for lobby' }),
+    );
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove channel' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Remove channel' });
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Channel could not be removed.',
+    );
+    expect(
+      screen.queryByText('That change could not be saved.'),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(
+      screen.queryByRole('dialog', { name: 'Remove channel' }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Raids' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }));
+    expect(
+      within(
+        screen.getByRole('dialog', { name: 'Remove section' }),
+      ).queryByRole('alert'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('locks the remove dialog while the removal is saving', async () => {
+    const working = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo, init?: RequestInit) =>
+        init?.method === 'DELETE'
+          ? new Promise<Response>(() => undefined)
+          : working(input, init),
+      ),
+    );
+    renderSidebar();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Actions for Raids' }),
+    );
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove section' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Remove section' });
+    await waitFor(() => {
+      expect(
+        within(dialog).getByRole('button', { name: 'Cancel' }),
+      ).toBeDisabled();
+    });
+    fireEvent(dialog, new Event('cancel', { cancelable: true }));
+    expect(
+      screen.getByRole('dialog', { name: 'Remove section' }),
+    ).toBeInTheDocument();
+  });
+
+  it('starts fresh when another guild is opened', async () => {
+    const working = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+        if (requestUrl(input).endsWith('/sections/order')) {
+          return Response.json({ message: 'nope' }, { status: 500 });
+        }
+        return working(input, init);
+      }),
+    );
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const onSelectChannel = vi.fn();
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <ChannelSidebar
+          guildId={guildId}
+          selectedChannelId={null}
+          onSelectChannel={onSelectChannel}
+        />
+      </QueryClientProvider>,
+    );
+    fireEvent.keyDown(await screen.findByRole('heading', { name: 'Raids' }), {
+      key: 'ArrowDown',
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'That change could not be saved.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'New channel' }));
+    expect(
+      screen.getByRole('dialog', { name: 'New channel' }),
+    ).toBeInTheDocument();
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <ChannelSidebar
+          guildId="guild-2"
+          selectedChannelId={null}
+          onSelectChannel={onSelectChannel}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: 'Raids' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('dialog', { name: 'New channel' }),
+    ).not.toBeInTheDocument();
   });
 
   describe('unread mentions', () => {
