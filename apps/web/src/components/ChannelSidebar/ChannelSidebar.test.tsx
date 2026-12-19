@@ -391,6 +391,125 @@ describe('ChannelSidebar', () => {
     });
   });
 
+  it('moves a section with the arrow keys on its heading', async () => {
+    renderSidebar();
+    const raids = await screen.findByRole('heading', { name: 'Raids' });
+    expect(raids).toHaveAttribute('tabindex', '0');
+
+    fireEvent.keyDown(raids, { key: 'ArrowUp' });
+    fireEvent.keyDown(raids, { key: 'ArrowDown' });
+
+    await waitFor(() => {
+      expect(
+        calls.filter(
+          (call) =>
+            call.method === 'PATCH' && call.url.endsWith('/sections/order'),
+        ),
+      ).toEqual([
+        expect.objectContaining({
+          body: JSON.stringify({ sectionIds: [tacticsId, raidsId] }),
+        }),
+      ]);
+    });
+  });
+
+  it('keeps one section menu open and closes it on Escape or a click outside', async () => {
+    renderSidebar();
+    const raidsActions = await screen.findByRole('button', {
+      name: 'Actions for Raids',
+    });
+    const tacticsActions = screen.getByRole('button', {
+      name: 'Actions for Tactics',
+    });
+
+    fireEvent.click(raidsActions);
+    expect(raidsActions).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+
+    fireEvent.pointerDown(tacticsActions);
+    fireEvent.click(tacticsActions);
+    expect(raidsActions).toHaveAttribute('aria-expanded', 'false');
+    expect(tacticsActions).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getAllByRole('menu')).toHaveLength(1);
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+    fireEvent.click(raidsActions);
+    fireEvent.pointerDown(screen.getByRole('menuitem', { name: 'Remove' }));
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+    fireEvent.click(raidsActions);
+    fireEvent.pointerDown(raidsActions);
+    fireEvent.click(raidsActions);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('says when a change could not be saved', async () => {
+    const working = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+        if (requestUrl(input).endsWith('/sections/order')) {
+          return Response.json({ message: 'nope' }, { status: 500 });
+        }
+        return working(input, init);
+      }),
+    );
+    renderSidebar();
+    const raids = await screen.findByRole('heading', { name: 'Raids' });
+
+    fireEvent.keyDown(raids, { key: 'ArrowDown' });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'That change could not be saved.',
+    );
+  });
+
+  it('draws no line when a channel is dragged over its own section', async () => {
+    renderSidebar();
+    const general = await screen.findByRole('button', {
+      name: 'general, text channel',
+    });
+    const raids = screen.getByRole('heading', { name: 'Raids' });
+    const transfer = dataTransfer();
+
+    fireEvent.dragStart(general, { dataTransfer: transfer });
+    fireEvent.dragOver(raids, { dataTransfer: transfer });
+    expect(
+      document.querySelector(`.${styles.insertLine}`),
+    ).not.toBeInTheDocument();
+
+    fireEvent.drop(raids, { dataTransfer: transfer });
+    expect(calls.some((call) => call.method === 'PATCH')).toBe(false);
+  });
+
+  it('clears the selection when the open channel is removed', async () => {
+    renderSidebar();
+    const general = await screen.findByRole('button', {
+      name: 'general, text channel',
+    });
+    fireEvent.click(general);
+    expect(general).toHaveAttribute('aria-current', 'true');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Actions for general' }),
+    );
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }));
+    expect(
+      screen.getByText('Remove general? This cannot be undone.'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove channel' }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: 'general, text channel' }),
+      ).not.toHaveAttribute('aria-current');
+    });
+  });
+
   describe('unread mentions', () => {
     it('shows a red count next to each channel with unread mentions', async () => {
       stubTree(managedTree, {
