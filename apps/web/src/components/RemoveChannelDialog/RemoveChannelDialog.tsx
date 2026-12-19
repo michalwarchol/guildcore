@@ -7,6 +7,7 @@ export type RemoveChannelDialogProps = {
   open: boolean;
   channelName?: string;
   pending?: boolean;
+  error?: string | null;
   onCancel: () => void;
   onConfirm: () => void;
 };
@@ -16,6 +17,7 @@ export function RemoveChannelDialog({
   open,
   channelName,
   pending = false,
+  error = null,
   onCancel,
   onConfirm,
 }: RemoveChannelDialogProps): React.JSX.Element {
@@ -23,18 +25,37 @@ export function RemoveChannelDialog({
   return (
     <Dialog
       open={open}
-      onClose={onCancel}
+      onClose={() => {
+        if (!pending) {
+          onCancel();
+        }
+      }}
       title="Remove channel"
       titleId={titleId}
     >
       <p className={styles.confirm}>
         Remove {channelName}? This cannot be undone.
       </p>
+      {error ? (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      ) : null}
       <div className={styles.actions}>
-        <Button type="button" variant="outline" onClick={onCancel}>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={pending}
+          onClick={onCancel}
+        >
           Cancel
         </Button>
-        <Button type="button" disabled={pending} onClick={onConfirm}>
+        <Button
+          type="button"
+          disabled={pending}
+          aria-busy={pending || undefined}
+          onClick={onConfirm}
+        >
           Remove channel
         </Button>
       </div>

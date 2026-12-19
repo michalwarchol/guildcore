@@ -7,6 +7,7 @@ export type RemoveSectionDialogProps = {
   open: boolean;
   sectionName?: string;
   pending?: boolean;
+  error?: string | null;
   onCancel: () => void;
   onConfirm: () => void;
 };
@@ -16,6 +17,7 @@ export function RemoveSectionDialog({
   open,
   sectionName,
   pending = false,
+  error = null,
   onCancel,
   onConfirm,
 }: RemoveSectionDialogProps): React.JSX.Element {
@@ -23,7 +25,11 @@ export function RemoveSectionDialog({
   return (
     <Dialog
       open={open}
-      onClose={onCancel}
+      onClose={() => {
+        if (!pending) {
+          onCancel();
+        }
+      }}
       title="Remove section"
       titleId={titleId}
     >
@@ -31,11 +37,26 @@ export function RemoveSectionDialog({
         Remove {sectionName}? Channels in this section will stay in the server,
         outside any section.
       </p>
+      {error ? (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      ) : null}
       <div className={styles.actions}>
-        <Button type="button" variant="outline" onClick={onCancel}>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={pending}
+          onClick={onCancel}
+        >
           Cancel
         </Button>
-        <Button type="button" disabled={pending} onClick={onConfirm}>
+        <Button
+          type="button"
+          disabled={pending}
+          aria-busy={pending || undefined}
+          onClick={onConfirm}
+        >
           Remove section
         </Button>
       </div>

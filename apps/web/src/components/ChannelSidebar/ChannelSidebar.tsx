@@ -65,6 +65,16 @@ export function ChannelSidebar({
     setCreatingChannel(false);
   }, [guildId]);
 
+  function closeRemoveChannel(): void {
+    setPendingRemove(null);
+    actions.clearRemoveError();
+  }
+
+  function closeRemoveSection(): void {
+    setPendingRemoveSection(null);
+    actions.clearRemoveError();
+  }
+
   function moveSectionWithKeys(
     event: KeyboardEvent<HTMLHeadingElement>,
     sectionId: string,
@@ -206,14 +216,15 @@ export function ChannelSidebar({
         open={pendingRemove !== null}
         channelName={pendingRemove?.name}
         pending={actions.removingChannel}
-        onCancel={() => setPendingRemove(null)}
+        error={actions.removeError}
+        onCancel={closeRemoveChannel}
         onConfirm={() => {
           if (!pendingRemove) {
             return;
           }
           const channelId = pendingRemove.id;
           actions.removeChannel(channelId, () => {
-            setPendingRemove(null);
+            closeRemoveChannel();
             if (selectedChannelId === channelId) {
               onSelectChannel(null);
             }
@@ -224,14 +235,13 @@ export function ChannelSidebar({
         open={pendingRemoveSection !== null}
         sectionName={pendingRemoveSection?.name}
         pending={actions.removingSection}
-        onCancel={() => setPendingRemoveSection(null)}
+        error={actions.removeError}
+        onCancel={closeRemoveSection}
         onConfirm={() => {
           if (!pendingRemoveSection) {
             return;
           }
-          actions.removeSection(pendingRemoveSection.id, () =>
-            setPendingRemoveSection(null),
-          );
+          actions.removeSection(pendingRemoveSection.id, closeRemoveSection);
         }}
       />
     </div>

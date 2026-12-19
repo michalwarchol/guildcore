@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Channel, ChannelTree } from '../../api/channels';
@@ -508,6 +514,75 @@ describe('ChannelSidebar', () => {
         screen.getByRole('button', { name: 'general, text channel' }),
       ).not.toHaveAttribute('aria-current');
     });
+  });
+
+  it('keeps the remove dialog open and says why when removing fails', async () => {
+    const working = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+        if (init?.method === 'DELETE') {
+          return Response.json({ message: 'nope' }, { status: 500 });
+        }
+        return working(input, init);
+      }),
+    );
+    renderSidebar();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Actions for lobby' }),
+    );
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove channel' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Remove channel' });
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Channel could not be removed.',
+    );
+    expect(
+      screen.queryByText('That change could not be saved.'),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(
+      screen.queryByRole('dialog', { name: 'Remove channel' }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Raids' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }));
+    expect(
+      within(
+        screen.getByRole('dialog', { name: 'Remove section' }),
+      ).queryByRole('alert'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('locks the remove dialog while the removal is saving', async () => {
+    const working = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo, init?: RequestInit) =>
+        init?.method === 'DELETE'
+          ? new Promise<Response>(() => undefined)
+          : working(input, init),
+      ),
+    );
+    renderSidebar();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Actions for Raids' }),
+    );
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove section' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Remove section' });
+    await waitFor(() => {
+      expect(
+        within(dialog).getByRole('button', { name: 'Cancel' }),
+      ).toBeDisabled();
+    });
+    fireEvent(dialog, new Event('cancel', { cancelable: true }));
+    expect(
+      screen.getByRole('dialog', { name: 'Remove section' }),
+    ).toBeInTheDocument();
   });
 
   describe('unread mentions', () => {

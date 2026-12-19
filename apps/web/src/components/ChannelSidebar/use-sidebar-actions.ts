@@ -8,6 +8,8 @@ import {
 } from '../../api/channels';
 
 const SAVE_FAILED = 'That change could not be saved.';
+const CHANNEL_REMOVE_FAILED = 'Channel could not be removed.';
+const SECTION_REMOVE_FAILED = 'Section could not be removed.';
 
 export type SidebarActions = {
   actionError: string | null;
@@ -20,6 +22,9 @@ export type SidebarActions = {
   removeSection: (sectionId: string, onRemoved: () => void) => void;
   removingChannel: boolean;
   removingSection: boolean;
+  /** Why the last removal failed; shown in the open remove dialog. */
+  removeError: string | null;
+  clearRemoveError: () => void;
 };
 
 /** Channel and section changes, with the error and notice they report. */
@@ -31,11 +36,13 @@ export function useSidebarActions(guildId: string): SidebarActions {
   const reorderSections = useReorderSections(guildId);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
   const dismissNotice = useCallback(() => setNotice(null), []);
 
   useEffect(() => {
     setActionError(null);
     setNotice(null);
+    setRemoveError(null);
   }, [guildId]);
 
   function fail(): void {
@@ -65,14 +72,22 @@ export function useSidebarActions(guildId: string): SidebarActions {
       reorderSections.mutate(sectionIds, { onError: fail });
     },
     removeChannel(channelId, onRemoved) {
-      setActionError(null);
-      deleteChannel.mutate(channelId, { onSuccess: onRemoved, onError: fail });
+      setRemoveError(null);
+      deleteChannel.mutate(channelId, {
+        onSuccess: onRemoved,
+        onError: () => setRemoveError(CHANNEL_REMOVE_FAILED),
+      });
     },
     removeSection(sectionId, onRemoved) {
-      setActionError(null);
-      deleteSection.mutate(sectionId, { onSuccess: onRemoved, onError: fail });
+      setRemoveError(null);
+      deleteSection.mutate(sectionId, {
+        onSuccess: onRemoved,
+        onError: () => setRemoveError(SECTION_REMOVE_FAILED),
+      });
     },
     removingChannel: deleteChannel.isPending,
     removingSection: deleteSection.isPending,
+    removeError,
+    clearRemoveError: () => setRemoveError(null),
   };
 }

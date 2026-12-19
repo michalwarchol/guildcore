@@ -24,3 +24,7 @@ export const Removing: Story = { args: { pending: true } };
 export const LongName: Story = {
   args: { sectionName: 'Weekend raids and late night dungeon runs' },
 };
+
+export const WithError: Story = {
+  args: { error: 'Section could not be removed.' },
+};

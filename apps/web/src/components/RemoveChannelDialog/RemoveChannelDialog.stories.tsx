@@ -24,3 +24,7 @@ export const Removing: Story = { args: { pending: true } };
 export const LongName: Story = {
   args: { channelName: 'weekend-raids-and-late-night-dungeon-runs-planning' },
 };
+
+export const WithError: Story = {
+  args: { error: 'Channel could not be removed.' },
+};
