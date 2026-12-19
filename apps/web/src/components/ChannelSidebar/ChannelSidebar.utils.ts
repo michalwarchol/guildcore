@@ -1,5 +1,7 @@
 import type { DragEvent, KeyboardEvent } from 'react';
 import type { ChannelTree } from '../../api/channels';
+import type { UnreadMentions } from '../../api/mentions';
+import { isChannelUnread, type GuildReadState } from '../../api/read-state';
 import { moveBefore } from './channel-order';
 
 const DRAG_MIME = 'application/x-guildcore-dnd';
@@ -17,6 +19,55 @@ export function countChannels(tree: ChannelTree): number {
     tree.channels.length +
     tree.sections.reduce((total, section) => total + section.channels.length, 0)
   );
+}
+
+export function mentionCountsOf(
+  mentions: UnreadMentions | undefined,
+): Map<string, number> {
+  return new Map(
+    mentions?.channels.map((entry) => [entry.channelId, entry.count]) ?? [],
+  );
+}
+
+export function unreadChannelIdsOf(
+  readState: GuildReadState | undefined,
+): Set<string> {
+  return new Set(
+    readState?.channels
+      .filter((entry) => isChannelUnread(entry))
+      .map((entry) => entry.channelId) ?? [],
+  );
+}
+
+export function sameDropLine(a: DropLine | null, b: DropLine | null): boolean {
+  if (a === null || b === null) {
+    return a === b;
+  }
+  if (a.kind === 'section' && b.kind === 'section') {
+    return a.id === b.id && a.edge === b.edge;
+  }
+  if (a.kind === 'channels' && b.kind === 'channels') {
+    return a.sectionId === b.sectionId;
+  }
+  return false;
+}
+
+/** Where the line drawn around a dragged-over section goes, if any. */
+export function sectionLineEdge(
+  dropLine: DropLine | null,
+  sectionId: string,
+): 'before' | 'after' | null {
+  return dropLine?.kind === 'section' && dropLine.id === sectionId
+    ? dropLine.edge
+    : null;
+}
+
+/** Whether a channel dropped now would land at the end of this list. */
+export function showsChannelLine(
+  dropLine: DropLine | null,
+  sectionId: string | null,
+): boolean {
+  return dropLine?.kind === 'channels' && dropLine.sectionId === sectionId;
 }
 
 export function insertionFor(
