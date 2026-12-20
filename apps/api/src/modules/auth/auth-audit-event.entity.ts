@@ -17,6 +17,9 @@ export const AUTH_AUDIT_ACTIONS = [
   'email_change',
   'username_change',
   'account_delete',
+  'steam_link',
+  'steam_unlink',
+  'steam_login',
 ] as const;
 
 export type AuthAuditAction = (typeof AUTH_AUDIT_ACTIONS)[number];

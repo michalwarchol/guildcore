@@ -8,6 +8,7 @@ import {
 
 @Entity({ name: 'auth_identities' })
 @Unique('uq_auth_identities_provider_user', ['provider', 'providerUserId'])
+@Unique('uq_auth_identities_user_provider', ['userId', 'provider'])
 export class AuthIdentity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
