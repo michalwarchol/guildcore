@@ -14,7 +14,7 @@ describe('AccountService', () => {
     recordEvent: jest.fn(),
   };
   const sessions = {
-    listActive: jest.fn(),
+    revokeAll: jest.fn(),
     disconnectSockets: jest.fn(),
   };
   const users = {
@@ -44,7 +44,7 @@ describe('AccountService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     auth.assertPassword.mockResolvedValue({});
-    sessions.listActive.mockResolvedValue([{ id: 'a' }, { id: 'b' }]);
+    sessions.revokeAll.mockResolvedValue(['a', 'b']);
     guilds.namesOwnedBy.mockResolvedValue([]);
   });
 
@@ -95,17 +95,19 @@ describe('AccountService', () => {
       ),
     );
     expect(guilds.namesOwnedBy).toHaveBeenCalledWith('user-id', manager);
+    expect(sessions.revokeAll).not.toHaveBeenCalled();
     expect(sessions.disconnectSockets).not.toHaveBeenCalled();
     expect(auth.recordEvent).not.toHaveBeenCalled();
   });
 
-  it('deletes the user, drops their sockets and records an anonymous event', async () => {
+  it('deletes the user, revokes their sessions and records an anonymous event', async () => {
     await service.deleteAccount('user-id', 'password123', '127.0.0.1');
 
     expect(users.deleteUser).toHaveBeenCalledWith(
       'user-id',
       expect.any(Function),
     );
+    expect(sessions.revokeAll).toHaveBeenCalledWith('user-id');
     expect(sessions.disconnectSockets).toHaveBeenCalledWith(['a', 'b']);
     expect(auth.recordEvent).toHaveBeenCalledWith(
       'account_delete',

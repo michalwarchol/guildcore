@@ -9,7 +9,9 @@ import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/configure-app';
 import type { Redis } from 'ioredis';
-import { Session } from '../src/modules/auth/session.entity';
+import { randomUUID } from 'node:crypto';
+import { SessionService } from '../src/modules/auth/session.service';
+import { sessionTokenKey } from '../src/modules/auth/session-store';
 import {
   CSRF_COOKIE,
   generateOpaqueToken,
@@ -176,26 +178,29 @@ describe('Authentication (e2e)', () => {
       })
       .expect(201);
 
+    const userId = registered.body.id as string;
+    const now = Date.now();
+    // Redis normally drops a session when it expires; the stored expiry is
+    // still checked in case the key outlives it.
     const expiredToken = generateOpaqueToken();
-    const revokedToken = generateOpaqueToken();
-    const sessions = app.get(DataSource).getRepository(Session);
-    const now = new Date();
-    await sessions.save([
-      sessions.create({
-        sessionHash: hashSessionToken(expiredToken),
-        userId: registered.body.id as string,
-        expiresAt: new Date(now.getTime() - 1000),
-        revokedAt: null,
-        lastSeenAt: now,
+    await app.get<Redis>(REDIS_CLIENT).set(
+      sessionTokenKey(hashSessionToken(expiredToken)),
+      JSON.stringify({
+        id: randomUUID(),
+        userId,
+        createdAt: new Date(now - 120_000).toISOString(),
+        expiresAt: new Date(now - 1000).toISOString(),
+        lastSeenAt: new Date(now - 120_000).toISOString(),
+        ip: null,
+        userAgent: null,
       }),
-      sessions.create({
-        sessionHash: hashSessionToken(revokedToken),
-        userId: registered.body.id as string,
-        expiresAt: new Date(now.getTime() + 60_000),
-        revokedAt: now,
-        lastSeenAt: now,
-      }),
-    ]);
+      'PX',
+      60_000,
+    );
+    const sessions = app.get(SessionService);
+    const revoked = await sessions.issue(userId);
+    await sessions.revokeByToken(revoked.token);
+    const revokedToken = revoked.token;
 
     await request(server)
       .get('/api/v1/users/me')

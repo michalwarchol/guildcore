@@ -3,7 +3,7 @@ import { Type } from 'class-transformer';
 import { IsInt, IsOptional, Max, Min } from 'class-validator';
 import { AUTH_AUDIT_ACTIONS, AuthAuditEvent } from './auth-audit-event.entity';
 import type { AuthAuditAction } from './auth-audit-event.entity';
-import { Session } from './session.entity';
+import type { StoredSession } from './session-store';
 
 export const ACTIVITY_DEFAULT_LIMIT = 20;
 export const ACTIVITY_MAX_LIMIT = 50;
@@ -32,7 +32,7 @@ export class SessionResponseDto {
 }
 
 export function toSessionResponse(
-  session: Session,
+  session: StoredSession,
   currentSessionId: string,
 ): SessionResponseDto {
   return {

@@ -6,11 +6,14 @@ import request from 'supertest';
 import { io, type Socket } from 'socket.io-client';
 import { DataSource, Like } from 'typeorm';
 import { App } from 'supertest/types';
+import type { Redis } from 'ioredis';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/configure-app';
 import { AuthAuditEvent } from '../src/modules/auth/auth-audit-event.entity';
+import { userSessionsKey } from '../src/modules/auth/session-store';
 import { CSRF_COOKIE } from '../src/modules/auth/session-token';
 import { User } from '../src/modules/users/user.entity';
+import { REDIS_CLIENT } from '../src/redis/redis.constants';
 
 const EMAIL_DOMAIN = '@e2e-account.michalwarchol.com';
 const HOUR_MS = 60 * 60 * 1000;
@@ -208,6 +211,14 @@ describe('Account settings (e2e)', () => {
       .expect(201);
     const socket = await openSocket(httpPort(server), leaving.cookies);
     const disconnected = waitForDisconnect(socket);
+    const otherDevice = await request(server)
+      .post('/api/v1/auth/login')
+      .set('Origin', origin)
+      .send({ email: leaving.email, password: 'password123' })
+      .expect(200);
+    const otherCookies = signedFrom(otherDevice.headers['set-cookie']).cookies;
+    const redis = app.get<Redis>(REDIS_CLIENT);
+    expect(await redis.hlen(userSessionsKey(leaving.id))).toBe(2);
 
     await mutate(leaving, 'delete', 'users/me')
       .send({ currentPassword: 'wrong-password' })
@@ -224,6 +235,11 @@ describe('Account settings (e2e)', () => {
       .get('/api/v1/users/me')
       .set('Cookie', leaving.cookies)
       .expect(401);
+    await request(server)
+      .get('/api/v1/users/me')
+      .set('Cookie', otherCookies)
+      .expect(401);
+    expect(await redis.exists(userSessionsKey(leaving.id))).toBe(0);
     await request(server)
       .post('/api/v1/auth/login')
       .set('Origin', origin)
