@@ -191,6 +191,33 @@ export class GuildsService {
       .getMany();
   }
 
+  /** Whether the two users are members of at least one guild together. */
+  async sharesGuild(userId: string, otherUserId: string): Promise<boolean> {
+    if (userId === otherUserId) {
+      return true;
+    }
+    return this.members
+      .createQueryBuilder('member')
+      .innerJoin(
+        GuildMember,
+        'other',
+        'other.guild_id = member.guild_id AND other.user_id = :otherUserId',
+        { otherUserId },
+      )
+      .where('member.user_id = :userId', { userId })
+      .getExists();
+  }
+
+  /** Ids of the guild's members; throws not found unless `userId` is one. */
+  async memberIds(userId: string, guildId: string): Promise<string[]> {
+    await this.getForMember(userId, guildId);
+    const rows = await this.members.find({
+      select: { userId: true },
+      where: { guildId },
+    });
+    return rows.map((row) => row.userId);
+  }
+
   async getForMember(
     userId: string,
     guildId: string,
