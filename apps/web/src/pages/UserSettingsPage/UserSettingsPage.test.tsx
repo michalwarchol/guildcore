@@ -6,7 +6,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserSettingsPage } from './UserSettingsPage';
 import {
@@ -36,9 +36,15 @@ function renderPage(path = '/app/settings'): void {
           <Route path="/app" element={<h1>App home</h1>} />
           <Route path="/login" element={<h1>Sign in</h1>} />
         </Routes>
+        <LocationProbe />
       </MemoryRouter>
     </QueryClientProvider>,
   );
+}
+
+function LocationProbe(): React.JSX.Element {
+  const location = useLocation();
+  return <span data-testid="location">{location.search}</span>;
 }
 
 function json(body: unknown, status = 200): Response {
@@ -85,6 +91,20 @@ const activity = [
 
 type Handler = (init?: RequestInit, url?: string) => Response;
 
+const linkedSteam = {
+  linked: true,
+  steamId: '76561197960287930',
+  personaName: 'rowan_ash',
+  avatarUrl: null,
+  profileUrl: 'https://steamcommunity.com/id/rowan_ash/',
+  visibility: 'public',
+  showOnProfile: true,
+  linkedAt: '2026-12-01T10:00:00.000Z',
+  lastSyncedAt: '2026-12-20T09:55:00.000Z',
+};
+
+let steamIntegration: unknown = { linked: false };
+
 function requestUrl(input: RequestInfo | URL): string {
   if (typeof input === 'string') {
     return input;
@@ -113,6 +133,9 @@ function stubFetch(
     if (url.endsWith('/api/v1/guilds')) {
       return json(guilds);
     }
+    if (url.endsWith('/api/v1/integrations/steam')) {
+      return json(steamIntegration);
+    }
     return json(user);
   });
   vi.stubGlobal('fetch', mock);
@@ -121,7 +144,9 @@ function stubFetch(
 
 describe('UserSettingsPage', () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
     document.cookie = 'guildcore.csrf=token-1';
+    steamIntegration = { linked: false };
   });
 
   it('shows the profile', async () => {
@@ -444,6 +469,104 @@ describe('UserSettingsPage', () => {
       expect(
         await screen.findByText('This username is taken.'),
       ).toBeInTheDocument();
+    });
+
+    it('starts connecting Steam from the Integrations section', async () => {
+      const fetchMock = stubFetch(() =>
+        json({ redirectUrl: 'https://steamcommunity.com/openid/login?x=1' }),
+      );
+      const assign = vi.fn();
+      vi.spyOn(window, 'location', 'get').mockReturnValue({
+        assign,
+      } as unknown as Location);
+      renderPage('/app/settings?tab=account');
+
+      expect(
+        await screen.findByRole('heading', { name: 'Integrations' }),
+      ).toBeInTheDocument();
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Connect Steam' }),
+      );
+
+      await waitFor(() => {
+        expect(assign).toHaveBeenCalledWith(
+          'https://steamcommunity.com/openid/login?x=1',
+        );
+      });
+      const [url, init] = requestTo(fetchMock, 'POST') ?? [];
+      expect(url).toMatch(/\/api\/v1\/integrations\/steam\/link$/);
+      expect(new Headers(init?.headers).get('X-CSRF-Token')).toBe('token-1');
+      expect(
+        screen.getByRole('button', { name: 'Opening Steam' }),
+      ).toBeDisabled();
+    });
+
+    it('reports the Steam outcome once and clears it from the address', async () => {
+      stubFetch();
+      renderPage('/app/settings?tab=account&steam=already_linked');
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'This Steam account is already connected to another Guildcore account.',
+      );
+      await waitFor(() => {
+        expect(screen.getByTestId('location')).toHaveTextContent(
+          '?tab=account',
+        );
+      });
+      expect(screen.getByTestId('location')).not.toHaveTextContent('steam=');
+    });
+
+    it('shows a connected Steam account and hides it from members', async () => {
+      steamIntegration = linkedSteam;
+      const fetchMock = stubFetch(() =>
+        json({ ...linkedSteam, showOnProfile: false }),
+      );
+      renderPage('/app/settings?tab=account');
+
+      expect(await screen.findByText('rowan_ash')).toBeInTheDocument();
+      fireEvent.click(
+        screen.getByRole('checkbox', { name: 'Show on my profile' }),
+      );
+
+      await waitFor(() => {
+        expect(
+          screen.getByRole('checkbox', { name: 'Show on my profile' }),
+        ).not.toBeChecked();
+      });
+      const [url, init] = requestTo(fetchMock, 'PATCH') ?? [];
+      expect(url).toMatch(/\/api\/v1\/integrations\/steam$/);
+      expect(JSON.parse(init?.body as string)).toEqual({
+        showOnProfile: false,
+      });
+    });
+
+    it('disconnects Steam after the password', async () => {
+      steamIntegration = linkedSteam;
+      const fetchMock = stubFetch(() => new Response(null, { status: 204 }));
+      renderPage('/app/settings?tab=account');
+
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Disconnect Steam' }),
+      );
+      const dialog = screen.getByRole('dialog', { name: 'Disconnect Steam' });
+      fireEvent.change(within(dialog).getByLabelText('Current password'), {
+        target: { value: 'password123' },
+      });
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: 'Disconnect' }),
+      );
+
+      expect(
+        await screen.findByText('Steam disconnected.'),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Connect Steam' }),
+      ).toBeInTheDocument();
+      const [url, init] = requestTo(fetchMock, 'DELETE') ?? [];
+      expect(url).toMatch(/\/api\/v1\/integrations\/steam$/);
+      expect(JSON.parse(init?.body as string)).toEqual({
+        currentPassword: 'password123',
+      });
     });
 
     it('blocks deletion while the user owns guilds', async () => {

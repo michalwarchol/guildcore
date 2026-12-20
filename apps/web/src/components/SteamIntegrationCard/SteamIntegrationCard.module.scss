@@ -1,0 +1,87 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  padding: var(--space-16);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-8);
+  background: var(--color-surface);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+
+  h3 {
+    margin: 0;
+    font-size: var(--font-size-16);
+    font-weight: 700;
+  }
+}
+
+.badge {
+  padding: 2px var(--space-8);
+  border-radius: var(--radius-4);
+  background: var(--color-primary-muted);
+  color: var(--color-text);
+  font-size: var(--font-size-12);
+  font-weight: 600;
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.avatar {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-4);
+  background: var(--color-bg);
+}
+
+.identityText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.persona {
+  overflow: hidden;
+  font-size: var(--font-size-16);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.steamId {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-12);
+  font-variant-numeric: tabular-nums;
+}
+
+.link {
+  color: var(--color-primary);
+  font-size: var(--font-size-14);
+
+  &:hover {
+    color: var(--color-primary-hover);
+  }
+}
+
+.note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-14);
+}
+
+.alert {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: var(--font-size-14);
+}

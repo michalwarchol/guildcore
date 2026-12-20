@@ -13,6 +13,7 @@ import { ConfirmedChangeForm } from '../../components/ConfirmedChangeForm/Confir
 import { Dialog } from '../../components/Dialog/Dialog';
 import { TextInput } from '../../components/TextInput/TextInput';
 import { changeEmailSchema, changeUsernameSchema } from '../../forms/schemas';
+import { IntegrationsSection } from './IntegrationsSection';
 import styles from './UserSettingsPage.module.scss';
 
 export function AccountTab({ user }: { user: UserProfile }): React.JSX.Element {
@@ -69,6 +70,7 @@ export function AccountTab({ user }: { user: UserProfile }): React.JSX.Element {
           onSubmit={submitUsername}
         />
       </section>
+      <IntegrationsSection />
       <section
         className={[styles.section, styles.danger].join(' ')}
         aria-labelledby={dangerTitleId}

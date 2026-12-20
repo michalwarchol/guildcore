@@ -103,6 +103,9 @@ function SeededPage({ state }: { state: PageState }): React.JSX.Element {
       if (url.endsWith('/api/v1/guilds')) {
         return Response.json([]);
       }
+      if (url.endsWith('/api/v1/integrations/steam')) {
+        return Response.json({ linked: false });
+      }
       if (init?.method === 'PATCH' && init.body instanceof FormData) {
         const displayName = init.body.get('displayName');
         return Response.json({
