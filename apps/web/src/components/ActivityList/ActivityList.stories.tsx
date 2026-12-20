@@ -4,6 +4,18 @@ import { ActivityList } from './ActivityList';
 
 const events: AuthActivity[] = [
   {
+    id: 'event-6',
+    action: 'steam_login',
+    ip: '203.0.113.7',
+    createdAt: '2026-12-14T08:00:00.000Z',
+  },
+  {
+    id: 'event-5',
+    action: 'steam_link',
+    ip: '203.0.113.7',
+    createdAt: '2026-12-13T18:00:00.000Z',
+  },
+  {
     id: 'event-4',
     action: 'session_revoke',
     ip: '203.0.113.7',

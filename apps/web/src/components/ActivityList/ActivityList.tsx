@@ -10,6 +10,12 @@ const ACTION_LABELS: Record<AuthActivityAction, string> = {
   profile_update: 'Profile updated',
   password_change: 'Password changed',
   session_revoke: 'Signed out other sessions',
+  email_change: 'Email changed',
+  username_change: 'Username changed',
+  account_delete: 'Account deleted',
+  steam_link: 'Steam connected',
+  steam_unlink: 'Steam disconnected',
+  steam_login: 'Signed in with Steam',
 };
 
 type ActivityListProps = {

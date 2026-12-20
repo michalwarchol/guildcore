@@ -21,7 +21,13 @@ export type AuthActivityAction =
   | 'logout'
   | 'profile_update'
   | 'password_change'
-  | 'session_revoke';
+  | 'session_revoke'
+  | 'email_change'
+  | 'username_change'
+  | 'account_delete'
+  | 'steam_link'
+  | 'steam_unlink'
+  | 'steam_login';
 
 export interface AuthActivity {
   id: string;
