@@ -450,9 +450,14 @@ Clients join `guild:{guildId}` with `guild.subscribe` (membership and `VIEW_CHAN
 | `DELETE` | `/api/v1/events/:id/participants/me` | Leave an event |
 | `DELETE` | `/api/v1/events/:id` | Remove an event: its creator, or Administrator / Manage Guild |
 | `POST` | `/api/v1/voice/channels/:id/join` | Issue scoped LiveKit token |
-| `GET` | `/api/v1/integrations/steam/connect` | Start authenticated Steam link |
-| `GET` | `/api/v1/integrations/steam/callback` | Verify Steam OpenID callback |
-| `DELETE` | `/api/v1/integrations/steam` | Unlink Steam |
+| `POST` | `/api/v1/integrations/steam/link` | Start linking Steam for the signed-in user (CSRF token); returns the Steam URL |
+| `POST` | `/api/v1/auth/steam/login` | Start signing in with a linked Steam account; returns the Steam URL |
+| `GET` | `/api/v1/integrations/steam/callback` | Verify the Steam OpenID response and redirect to the web app with a `steam` outcome |
+| `GET` | `/api/v1/integrations/steam` | The caller's Steam link and cached profile |
+| `PATCH` | `/api/v1/integrations/steam` | Show or hide Steam to members of shared guilds |
+| `DELETE` | `/api/v1/integrations/steam` | Unlink Steam, confirmed with the password |
+| `GET` | `/api/v1/guilds/:id/steam-activity` | What members who show Steam are playing |
+| `GET` | `/api/v1/users/:id/steam` | A member's Steam profile, recent games, and games shared with the caller |
 
 API contract guidelines: consistent validation errors, correct `401` vs `403` vs `404`, never revealing private channel existence unnecessarily, safe pagination limits, idempotent retries for side-effecting commands when appropriate, request IDs in logs, and OpenAPI schemas for every endpoint. Any new clients may rely on `/api/v1` for an extended period.
 
@@ -508,11 +513,12 @@ sequenceDiagram
   participant S as Steam OpenID
   participant DB as PostgreSQL
 
-  U->>API: GET /integrations/steam/connect
+  U->>API: POST /integrations/steam/link (session + CSRF token)
   API->>API: Create short-lived, one-time link intent tied to session
-  API-->>U: Redirect to Steam
+  API-->>U: Steam URL + HttpOnly intent cookie
+  U->>S: Browser navigates to Steam
   U->>S: Authenticate with Steam
-  S-->>U: Redirect to registered callback
+  S-->>U: Redirect to the fixed callback
   U->>API: OpenID callback parameters
   API->>S: Verify response with provider
   S-->>API: Verified identity assertion
@@ -530,9 +536,19 @@ Requirements:
 - Never request or store a Steam password.
 - Require reauthentication for high-risk unlink/relink operations as appropriate.
 
+As implemented (`modules/integrations/steam`):
+
+- Linking starts with a `POST` so a cross-site page cannot start it. Signing in with Steam uses the same round trip with a `login` intent and works only for an already linked SteamID; an unlinked one returns to `/login?steam=not_linked`.
+- An intent (`steam_auth_intents`) stores only the hash of a random token; the raw token is an HttpOnly, `SameSite=Lax` cookie scoped to `/api/v1`, so it is sent on the redirect back from Steam. Consuming it is a single conditional `UPDATE`, so a callback is accepted once, within 10 minutes. A link intent also records the session; the callback must arrive with that same session.
+- The response is confirmed with Steam (`check_authentication`), and the provider, return URL, and `claimed_id === identity` are checked first. The realm is the API origin, and the return URL is `API_URL` + `/api/v1/integrations/steam/callback`.
+- `auth_identities` is unique on `(provider, provider_user_id)` and on `(user_id, provider)`: one Steam account per user and one user per Steam account. A conflict redirects with `steam=already_linked`.
+- Unlinking requires the current password and removes the identity and every cached Steam row. Link, unlink, and Steam sign-in are recorded in the account activity.
+
 ### 9.3 Profile synchronization
 
-A worker may refresh public Steam data on demand or at a bounded interval (for example every 15–30 minutes initially, adjusted to actual limits and freshness requirements). The API returns cached information while a refresh is queued. Use rate limiting, timeouts, exponential backoff, jitter, job deduplication, and provider-specific error classification.
+Steam data is refreshed on demand, without a worker: each view refreshes what is older than its freshness limit and otherwise serves the cache. Limits are 10 minutes for the settings page, 2 minutes for player summaries in a guild's member list (the web client polls every 2 minutes while a guild is open), and 6 hours for game libraries. Concurrent refreshes of the same SteamID share one Steam call, summaries are fetched 100 per call, and a request waits at most 3 seconds before answering from the cache. Calls have a 5-second timeout and one jittered retry on 5xx. Without `STEAM_WEB_API_KEY`, linking and sign-in still work and no data is fetched. Move this to BullMQ when presence exists and refreshes should follow online members instead of page views.
+
+Linked users choose whether members of shared guilds see their Steam account (`steam_profiles.show_on_profile`, on by default). Anyone else, or anyone while it is hidden, gets `404` for the profile and is left out of the guild's activity list.
 
 Possible fields: persona name, avatar, profile URL, public status, and visible games. **Private games cannot be assumed to be accessible merely because the account is linked.** Provide a graceful “data unavailable/private” UI state. Do not hard-code unsupported external-platform capabilities into the generic provider contract.
 

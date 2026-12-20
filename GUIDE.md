@@ -848,13 +848,16 @@ integrations/steam/
 ├── steam.service.ts
 ├── steam-openid.service.ts
 ├── steam-api.client.ts
-├── steam-sync.processor.ts       # added with BullMQ
+├── steam-intents.service.ts      # one-time OpenID round-trip state
+├── steam-link.service.ts         # link, unlink, Steam sign-in
+├── steam-data.service.ts         # on-demand refresh of cached Steam data
+├── steam-sync.processor.ts       # later, with BullMQ and presence
 └── steam.module.ts
 ```
 
 ### 11.2 Secure linking sequence
 
-1. A **logged-in** user opens `/api/v1/integrations/steam/connect`.
+1. A **logged-in** user sends `POST /api/v1/integrations/steam/link` with the CSRF token, and the client navigates to the returned Steam URL.
 2. Backend creates a short-lived one-time **link intent** bound to user/session, and starts the Steam OpenID redirect.
 3. User authenticates on Steam's domain.
 4. Steam redirects to the server's known callback URL.
@@ -863,15 +866,20 @@ integrations/steam/
 7. On conflict, return a controlled error; **never** attach a Steam identity already owned by a different account.
 8. Redirect to a safe fixed success/failure page; do not leak credentials or raw assertions in logs.
 
-Suggested endpoints:
+Implemented endpoints (see ARCHITECTURE §8 and §9.2 for the full list and the intent design):
 
 ```http
-GET    /api/v1/integrations/steam/connect
+POST   /api/v1/integrations/steam/link
+POST   /api/v1/auth/steam/login
 GET    /api/v1/integrations/steam/callback
+GET    /api/v1/integrations/steam
+PATCH  /api/v1/integrations/steam
 DELETE /api/v1/integrations/steam
+GET    /api/v1/guilds/:id/steam-activity
+GET    /api/v1/users/:id/steam
 ```
 
-A robust implementation must account for OpenID callback state across cookies/redirects. Design the intent store, expiry and one-time consumption explicitly; write tests for replay, mismatched sessions, and account-switch attempts. Consider using a maintained OpenID library, but review its security and maintenance status since OpenID 2.0 is a legacy protocol.
+The callback always redirects to the web app with a `steam` outcome: `linked`, `already_linked`, `failed` or `cancelled` on `/app/settings?tab=account`; `not_linked`, `failed` or `cancelled` on `/login`. No OpenID library is used: the checks and the `check_authentication` call are in `steam-openid.client.ts`, because the maintained options for OpenID 2.0 are few. Steam sign-in works only for linked accounts.
 
 ### 11.3 Read permitted Steam profile data
 
