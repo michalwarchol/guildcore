@@ -1,8 +1,15 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { useForm, type FieldErrors } from 'react-hook-form';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useLogin } from '../../api/auth';
+import {
+  STEAM_LOGIN_OUTCOMES,
+  readSteamOutcome,
+  steamOutcomeParam,
+  useStartSteamLogin,
+  type SteamLoginOutcome,
+} from '../../api/steam';
 import { inviteTokenParam, withInviteToken } from '../../api/invitations';
 import { ApiError, FORM_MESSAGES } from '../../api/errors';
 import { Button } from '../../components/Button/Button';
@@ -13,8 +20,16 @@ import { routes } from '../../routes';
 import { AuthLayout } from '../../components/AuthLayout/AuthLayout';
 import styles from './LoginPage.module.scss';
 import { FormAlert } from '../../components/FormAlert/FormAlert';
+import { SteamSignInButton } from '../../components/SteamSignInButton/SteamSignInButton';
 
 const fieldOrder = ['email', 'password'] as const;
+
+const STEAM_OUTCOME_MESSAGES: Record<SteamLoginOutcome, string> = {
+  not_linked:
+    'No Guildcore account is connected to this Steam account. Sign in with your email, then connect Steam in Settings → Account.',
+  failed: 'Signing in with Steam failed. Try again.',
+  cancelled: 'Signing in with Steam was cancelled.',
+};
 
 export function LoginPage(): React.JSX.Element {
   const navigate = useNavigate();
@@ -33,6 +48,14 @@ export function LoginPage(): React.JSX.Element {
   });
 
   const login = useLogin();
+  const steamLogin = useStartSteamLogin();
+  const steamOutcome = readSteamOutcome(
+    searchParams.get(steamOutcomeParam),
+    STEAM_LOGIN_OUTCOMES,
+  );
+  const [steamError, setSteamError] = useState<string | null>(null);
+  const steamMessage =
+    steamError ?? (steamOutcome ? STEAM_OUTCOME_MESSAGES[steamOutcome] : null);
 
   const onInvalid = (formErrors: FieldErrors<LoginValues>): void => {
     const first = fieldOrder.find((name) => formErrors[name]);
@@ -75,6 +98,8 @@ export function LoginPage(): React.JSX.Element {
             message={errors.root.message}
             focus={!fieldOrder.some((name) => errors[name])}
           />
+        ) : steamMessage ? (
+          <FormAlert message={steamMessage} />
         ) : null}
         <TextInput
           id="login-email"
@@ -100,6 +125,25 @@ export function LoginPage(): React.JSX.Element {
           Sign in
         </Button>
       </form>
+      <div className={styles.divider} role="separator">
+        or
+      </div>
+      <div className={styles.steam}>
+        <SteamSignInButton
+          loading={steamLogin.isPending || steamLogin.isSuccess}
+          onClick={() => {
+            setSteamError(null);
+            steamLogin.mutate(inviteToken, {
+              onError: (error) =>
+                setSteamError(
+                  error instanceof ApiError && error.status === 429
+                    ? FORM_MESSAGES.throttled
+                    : 'Steam could not be opened. Try again.',
+                ),
+            });
+          }}
+        />
+      </div>
     </AuthLayout>
   );
 }

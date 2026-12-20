@@ -3,3 +3,25 @@
   flex-direction: column;
   gap: var(--space-16);
 }
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  margin: var(--space-24) 0 var(--space-16);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-12);
+  text-transform: uppercase;
+
+  &::before,
+  &::after {
+    content: '';
+    flex: 1;
+    border-top: 1px solid var(--color-border);
+  }
+}
+
+.steam {
+  display: flex;
+  justify-content: center;
+}
