@@ -8,6 +8,7 @@ import { DataSource, Like } from 'typeorm';
 import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/configure-app';
+import type { Redis } from 'ioredis';
 import { Session } from '../src/modules/auth/session.entity';
 import {
   CSRF_COOKIE,
@@ -16,6 +17,8 @@ import {
   SESSION_COOKIE,
 } from '../src/modules/auth/session-token';
 import { User } from '../src/modules/users/user.entity';
+import { REDIS_CLIENT } from '../src/redis/redis.constants';
+import { RATE_LIMIT_PREFIX } from '../src/redis/redis-throttler.storage';
 import { TINY_PNG } from './tiny-png';
 
 const EMAIL_DOMAIN = '@e2e.michalwarchol.com';
@@ -349,6 +352,8 @@ describe('Authentication throttling (e2e)', () => {
   });
 
   it('returns 429 after the test auth limit', async () => {
+    // Counters live in Redis and outlast earlier runs of this suite.
+    await deleteKeys(app.get<Redis>(REDIS_CLIENT), `${RATE_LIMIT_PREFIX}*`);
     const server = app.getHttpServer();
     for (let attempt = 0; attempt < 5; attempt += 1) {
       await request(server)
@@ -380,6 +385,23 @@ async function createApp(throttle: boolean): Promise<INestApplication<App>> {
   const app = moduleFixture.createNestApplication();
   configureApp(app);
   return app;
+}
+
+async function deleteKeys(redis: Redis, pattern: string): Promise<void> {
+  let cursor = '0';
+  do {
+    const [next, keys] = await redis.scan(
+      cursor,
+      'MATCH',
+      pattern,
+      'COUNT',
+      100,
+    );
+    if (keys.length > 0) {
+      await redis.del(...keys);
+    }
+    cursor = next;
+  } while (cursor !== '0');
 }
 
 function uniqueEmail(label: string): string {
