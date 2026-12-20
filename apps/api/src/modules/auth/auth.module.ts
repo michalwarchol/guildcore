@@ -15,7 +15,6 @@ import { SessionGateway } from './session.gateway';
 import { Session } from './session.entity';
 import { SessionService } from './session.service';
 import { SessionSockets } from './session-sockets';
-import { SteamProfile } from './steam-profile.entity';
 
 const TEST_AUTH_LIMIT = 5;
 const DEFAULT_AUTH_LIMIT = 10;
@@ -27,7 +26,6 @@ const DEFAULT_AUTH_LIMIT = 10;
       AuthCredential,
       Session,
       AuthIdentity,
-      SteamProfile,
       AuthAuditEvent,
     ]),
     ThrottlerModule.forRootAsync({

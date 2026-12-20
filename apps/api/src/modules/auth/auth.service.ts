@@ -6,12 +6,18 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, QueryFailedError, Repository } from 'typeorm';
+import {
+  DataSource,
+  EntityManager,
+  QueryFailedError,
+  Repository,
+} from 'typeorm';
 import { StoredImages } from '../../storage/stored-images.service';
 import { toUserResponse, UserResponseDto } from '../users/user.dto';
 import { UsersService } from '../users/users.service';
 import { AuthAuditAction, AuthAuditEvent } from './auth-audit-event.entity';
 import { AuthCredential } from './auth-credential.entity';
+import { AuthIdentity } from './auth-identity.entity';
 import {
   ChangePasswordRequestDto,
   LoginRequestDto,
@@ -47,6 +53,8 @@ export class AuthService {
     @InjectRepository(AuthAuditEvent)
     private readonly audits: Repository<AuthAuditEvent>,
     private readonly images: StoredImages,
+    @InjectRepository(AuthIdentity)
+    private readonly identities: Repository<AuthIdentity>,
   ) {
     this.dummyHash = hashPassword('not-a-real-password');
   }
@@ -108,6 +116,68 @@ export class AuthService {
     if (revoked) {
       await this.record('logout', revoked.userId, ip);
     }
+  }
+
+  /** The user an external identity is linked to, if any. */
+  async findUserIdByIdentity(
+    provider: string,
+    providerUserId: string,
+  ): Promise<string | null> {
+    const identity = await this.identities.findOne({
+      select: { userId: true },
+      where: { provider, providerUserId },
+    });
+    return identity?.userId ?? null;
+  }
+
+  /**
+   * Links an external identity inside the caller's transaction. Throws a
+   * conflict when the identity belongs to someone, or the user already has
+   * one from this provider.
+   */
+  async insertIdentity(
+    manager: EntityManager,
+    userId: string,
+    provider: string,
+    providerUserId: string,
+  ): Promise<void> {
+    try {
+      await manager
+        .getRepository(AuthIdentity)
+        .insert({ userId, provider, providerUserId });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException('Identity is already linked');
+      }
+      throw error;
+    }
+  }
+
+  /** Removes the user's identity from `provider`; false if there was none. */
+  async deleteIdentity(
+    manager: EntityManager,
+    userId: string,
+    provider: string,
+  ): Promise<boolean> {
+    const result = await manager
+      .getRepository(AuthIdentity)
+      .delete({ userId, provider });
+    return (result.affected ?? 0) > 0;
+  }
+
+  /** Starts a session for a user proven by a linked external identity. */
+  async signInWithIdentity(
+    userId: string,
+    action: AuthAuditAction,
+    client: ClientInfo,
+  ): Promise<AuthenticatedUser> {
+    const user = await this.users.findById(userId);
+    if (!user) {
+      throw new UnauthorizedException();
+    }
+    await this.record(action, user.id, client.ip);
+    const session = await this.sessions.issue(user.id, client);
+    return { profile: await toUserResponse(user, this.images), session };
   }
 
   /** Throws a field error unless `password` is the user's current one. */

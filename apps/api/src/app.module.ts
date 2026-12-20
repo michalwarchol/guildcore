@@ -10,6 +10,7 @@ import { ChannelsModule } from './modules/channels/channels.module';
 import { EventsModule } from './modules/events/events.module';
 import { GameTagsModule } from './modules/game-tags/game-tags.module';
 import { GuildsModule } from './modules/guilds/guilds.module';
+import { SteamModule } from './modules/integrations/steam/steam.module';
 import { MentionsModule } from './modules/mentions/mentions.module';
 import { MessagesModule } from './modules/messages/messages.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
@@ -52,6 +53,7 @@ import { createStorageOptions } from './storage/storage.config';
     ReadStateModule,
     MessagesModule,
     EventsModule,
+    SteamModule,
   ],
   controllers: [HealthController],
 })

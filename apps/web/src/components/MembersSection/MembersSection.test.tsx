@@ -1,7 +1,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GuildMemberList } from '../../api/guilds';
+import type { GuildSteamActivity, MemberSteamProfile } from '../../api/steam';
+import { publicSteamProfile } from '../MemberSteamProfile/member-steam-fixtures';
 import { currentUserQueryKey } from '../../api/auth';
 import { MembersSection } from './MembersSection';
 
@@ -30,6 +38,9 @@ const list: GuildMemberList = {
     },
   ],
 };
+
+let steamActivity: GuildSteamActivity = { members: [] };
+let steamProfile: MemberSteamProfile | null = null;
 
 function requestUrl(input: RequestInfo): string {
   if (typeof input === 'string') {
@@ -66,6 +77,14 @@ function renderSidebar(
               { status: tierStatus },
             );
       }
+      if (url.endsWith('/steam-activity')) {
+        return Response.json(steamActivity);
+      }
+      if (url.endsWith('/steam')) {
+        return steamProfile
+          ? Response.json(steamProfile)
+          : Response.json({ message: 'Not found' }, { status: 404 });
+      }
       if (url.endsWith('/members')) {
         return Response.json(members);
       }
@@ -86,6 +105,61 @@ function renderSidebar(
 describe('MembersSection', () => {
   beforeEach(() => {
     vi.unstubAllGlobals();
+    steamActivity = { members: [] };
+    steamProfile = null;
+  });
+
+  it('shows what members are playing on Steam', async () => {
+    steamActivity = {
+      members: [
+        {
+          userId: 'user-ada',
+          personaName: 'ada_steam',
+          profileUrl: null,
+          playing: { gameId: '730', name: 'Counter-Strike 2' },
+        },
+      ],
+    };
+    renderSidebar();
+
+    expect(
+      await screen.findByTitle('Playing Counter-Strike 2'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('zara')).toBeInTheDocument();
+  });
+
+  it("opens a member's profile with their Steam games", async () => {
+    steamProfile = publicSteamProfile;
+    renderSidebar();
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Ada Member/ }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Ada Member' });
+    expect(
+      await within(dialog).findByRole('list', { name: 'Recently played' }),
+    ).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringContaining('/api/v1/users/user-ada/steam'),
+      expect.anything(),
+    );
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('opens a profile without a Steam section when none is visible', async () => {
+    renderSidebar();
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Zara Owner/ }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Zara Owner' });
+    await waitFor(() => {
+      expect(
+        within(dialog).queryByText('Loading Steam profile'),
+      ).not.toBeInTheDocument();
+    });
+    expect(
+      within(dialog).queryByRole('heading', { name: 'Steam' }),
+    ).not.toBeInTheDocument();
   });
 
   it('hides the menu when the viewer cannot manage members', async () => {

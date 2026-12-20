@@ -37,6 +37,7 @@ function AppDestination(): React.JSX.Element {
 
 describe('auth forms', () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
     vi.stubGlobal('fetch', vi.fn());
   });
 
@@ -129,5 +130,46 @@ describe('auth forms', () => {
         name: 'App home ?inviteToken=invite-token',
       }),
     ).toBeInTheDocument();
+  });
+
+  it('starts signing in with Steam and keeps the invite token', async () => {
+    const assign = vi.fn();
+    vi.spyOn(window, 'location', 'get').mockReturnValue({
+      assign,
+    } as unknown as Location);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({
+          redirectUrl: 'https://steamcommunity.com/openid/login',
+        }),
+      ),
+    );
+    renderAuth('/login?inviteToken=invite-token');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Sign in through Steam' }),
+    );
+
+    await waitFor(() => {
+      expect(assign).toHaveBeenCalledWith(
+        'https://steamcommunity.com/openid/login',
+      );
+    });
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/api\/v1\/auth\/steam\/login$/),
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ inviteToken: 'invite-token' }),
+      }),
+    );
+  });
+
+  it('explains that a Steam account is not connected to any account', () => {
+    renderAuth('/login?steam=not_linked');
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'No Guildcore account is connected to this Steam account.',
+    );
   });
 });

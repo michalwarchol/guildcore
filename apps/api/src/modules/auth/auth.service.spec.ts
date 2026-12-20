@@ -9,6 +9,7 @@ import { StoredImages } from '../../storage/stored-images.service';
 import { UsersService } from '../users/users.service';
 import { AuthAuditEvent } from './auth-audit-event.entity';
 import { AuthCredential } from './auth-credential.entity';
+import { AuthIdentity } from './auth-identity.entity';
 import { AuthService } from './auth.service';
 import { hashPassword, verifyPassword } from './password';
 import { SessionService } from './session.service';
@@ -61,6 +62,7 @@ describe('AuthService', () => {
       credentials as unknown as Repository<AuthCredential>,
       audits as unknown as Repository<AuthAuditEvent>,
       images as unknown as StoredImages,
+      {} as Repository<AuthIdentity>,
     );
   });
 
