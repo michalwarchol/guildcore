@@ -55,7 +55,8 @@ pnpm --filter @guildcore/web storybook   # :6006
 
 - **Monorepo**: pnpm workspaces — `apps/api` (NestJS), `apps/web` (React/Vite)
 - **API prefix**: all routes under `/api/v1`; Swagger at `/api/docs` in dev
-- **Auth**: cookie-based sessions (`guildcore.session`), Argon2id passwords
+- **Auth**: cookie-based sessions (`guildcore.session`), Argon2id passwords. Sessions are stored in Redis (`SessionStore`), not PostgreSQL
+- **Redis**: one shared `ioredis` client (`REDIS_CLIENT` from `src/redis/`) for sessions, throttler counters (`RedisThrottlerStorage`) and future presence. Redis must be running for the dev server and e2e tests
 - **Real-time**: Socket.IO for chat events; LiveKit for voice (future)
 - **DB**: PostgreSQL + TypeORM, explicit migrations only (`synchronize: false`), data-source config at `apps/api/src/database/data-source.ts`
 - **Storage**: `@nestjs/storage` with S3-compatible backend for avatars/icons

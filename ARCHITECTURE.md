@@ -53,7 +53,7 @@ The backend is shared by the browser and future Electron clients: **there is no 
 | Voice transport | LiveKit + WebRTC (SFU) | Low-latency audio fan-out; MVP |
 | Database | PostgreSQL | Transactions, relational constraints, robust querying; MVP |
 | ORM | TypeORM | Fits the preferred stack; explicit migrations; MVP |
-| Session store / ephemeral state | Redis | Shared session/presence state, rate limits as needed; MVP infrastructure |
+| Session store / ephemeral state | Redis (`ioredis`) | Sessions and rate-limit counters today; presence next; MVP infrastructure |
 | Background work | BullMQ with Redis | Steam synchronization, retries, maintenance; add in Steam milestone |
 | Steam authentication | Steam OpenID 2.0 | Obtains and verifies SteamID64; Steam milestone |
 | Steam profile | Steam Web API | Public/authorized data only, subject to privacy and API rules |
@@ -112,10 +112,10 @@ This is a **logical** diagram, not a literal network topology. LiveKit's media r
 | Component | Owns | Must not own |
 | --- | --- | --- |
 | NestJS | Business rules, authentication, permissions, message persistence, Steam linking, LiveKit grants | Raw audio forwarding |
-| PostgreSQL | Users, memberships, channels, roles, messages, sessions, integration records | Online/presence heartbeat timestamps as a high-frequency event stream |
+| PostgreSQL | Users, memberships, channels, roles, messages, integration records | Sessions, or online/presence heartbeat timestamps as a high-frequency event stream |
 | Socket.IO | Notification fan-out, typing, transient presence and UI updates | Permanent message storage or guaranteed durable delivery |
 | LiveKit | Voice room media, connected participants, audio permissions | Community membership or business entitlements |
-| Redis | Transient presence, optional shared session storage, queues and inter-instance communication | Primary message history |
+| Redis | Sessions, rate-limit counters, transient presence, and later queues and inter-instance communication | Primary message history |
 | Worker | Retryable, idempotent noninteractive tasks | Access-control decisions based only on job input |
 | Steam | External identity and eligible profile/game data | Internal user authorization |
 
@@ -230,10 +230,16 @@ All primary keys are UUIDs unless explicitly stated. Use `timestamptz` for times
 | `users` | `id`, `username`, `display_name`, `avatar_key`, `created_at`, `updated_at` | Unique normalized username; no provider-dependent primary key. `avatar_key` is a private object key; responses sign it as `avatarUrl` |
 | `auth_credentials` | `user_id`, `password_hash`, `updated_at` | Only for local password authentication; Argon2id hash |
 | `auth_identities` | `id`, `user_id`, `provider`, `provider_user_id`, `created_at` | Unique `(provider, provider_user_id)`; links external identities |
-| `sessions` | `id`/`session_hash`, `user_id`, `created_at`, `expires_at`, `revoked_at`, `last_seen_at` | Persist opaque-session state; no raw session tokens stored |
 | `steam_profiles` | `user_id`, `steam_id`, `persona_name`, `avatar_url`, `profile_url`, `visibility_state`, `last_synced_at` | Optional sync cache; a SteamID64 is a **string** |
 
-**Session design:** generate a cryptographically random, opaque session secret; send it in a secure cookie; store only a derived hash server-side. Rotate on login/privilege change and invalidate on logout. Keep session storage and renewal policy configurable; a shared Redis-backed session implementation is an alternative to database sessions after its persistence and revocation behavior are reviewed.
+**Session design:** generate a cryptographically random, opaque session secret; send it in a secure cookie; store only its SHA-256 server-side. Sessions live in **Redis**, not PostgreSQL (`SessionStore` in `modules/auth`):
+
+| Key | Value | Expiry |
+| --- | --- | --- |
+| `sessions:token:{sha256(token)}` | JSON `{ id, userId, createdAt, expiresAt, lastSeenAt, ip, userAgent }` | `PX` until `expiresAt` (14 days) |
+| `sessions:user:{userId}` | Hash `sessionId → tokenHash`, to list and revoke a user's sessions | Renewed to 14 days on every new session; entries whose session expired are pruned when listed |
+
+Revoking deletes both entries; there is no revoked state. A session is rotated after 24 hours of use (the old one is deleted, a new one issued, and its sockets move over) and `lastSeenAt` is written at most every 5 minutes. Logout, revoking a session, changing the password (other sessions, after the password is saved) and deleting the account (all sessions, after the user row is gone) delete sessions and disconnect their sockets. Redis runs with `appendonly yes`, so sessions survive a Redis restart; losing Redis data signs everyone out but loses nothing durable. Steam link intents keep the session id as a plain value and compare it on the callback.
 
 ### 5.2 Guilds, roles, channels
 
@@ -584,7 +590,7 @@ Providers such as Riot, Epic, or Twitch are **future possibilities**, not promis
 2. Passwords hashed with Argon2id; session rotation/revocation, CSRF protection, secure cookies, explicit CORS allowlist.
 3. Object-level authorization on **every** REST endpoint, socket subscription, LiveKit token issue, and upload/download.
 4. Payload validation, size limits, safe rich-text/Markdown rendering, output encoding and content-security policy. Never trust HTML from other users.
-5. Login and messaging rate limits; invite/abuse controls; audit logging for privileged moderation and account-link changes.
+5. Login and messaging rate limits (`@nestjs/throttler` with counters in Redis under `rate-limit:{throttler}:{key}`, fixed windows shared by every API instance); invite/abuse controls; audit logging for privileged moderation and account-link changes.
 6. Private guild/channel membership must not leak through presence, error messages, resource identifiers, or unread counts.
 7. Validate and authenticate LiveKit webhooks; protect Steam OpenID callback/intent and Steam API credentials.
 8. Signed object-storage uploads/downloads, file type/size limits, safe filenames, and malware scanning when attachment support launches.
@@ -672,11 +678,12 @@ A product decision may move Steam immediately after M2, since it is a differenti
 - **ADR-005:** Steam OpenID 2.0 for account linking; Steam Web API only for permitted data.
 - **ADR-006:** One versioned backend supports both web and desktop clients.
 - **ADR-007:** TypeORM schema evolution uses explicit migrations (`synchronize: false`).
+- **ADR-008:** Sessions and rate-limit counters live in Redis. One shared `ioredis` client (`REDIS_CLIENT`, `src/redis/`) serves them and future presence; keys are namespaced `sessions:*`, `rate-limit:*`, `presence:*`.
 
 ### Decisions to settle during implementation
 
 - Whether the application should support **anonymous/guest accounts**, or only registered users.
-- Exact session storage, expiry and device-management policy.
+- Exact session expiry and device-management policy (storage is settled by ADR-008).
 - Guild channel permission overrides are deferred. The current slice uses guild roles only.
 - Direct and group messages are deferred. The current slice has guild text and voice channels only.
 - Message deletion/retention policy and reporting/moderation requirements.
