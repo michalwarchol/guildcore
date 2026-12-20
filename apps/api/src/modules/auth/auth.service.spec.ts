@@ -38,6 +38,7 @@ describe('AuthService', () => {
   };
   const credentials = {
     findOne: jest.fn(),
+    update: jest.fn(),
   };
   const audits = {
     create: jest.fn((value: unknown) => value),
@@ -120,20 +121,11 @@ describe('AuthService', () => {
   });
 
   describe('changePassword', () => {
-    const credentialUpdate = jest.fn();
-    const manager = {
-      getRepository: jest.fn(() => ({ update: credentialUpdate })),
-    };
-
     beforeEach(async () => {
       credentials.findOne.mockResolvedValue({
         userId: 'user-id',
         passwordHash: await passwordHashForTest(),
       });
-      dataSource.transaction.mockImplementation(
-        async (callback: (value: typeof manager) => Promise<unknown>) =>
-          callback(manager),
-      );
     });
 
     it('rejects a wrong current password without changing anything', async () => {
@@ -147,7 +139,7 @@ describe('AuthService', () => {
       ).rejects.toEqual(
         new BadRequestException(['currentPassword is incorrect']),
       );
-      expect(dataSource.transaction).not.toHaveBeenCalled();
+      expect(credentials.update).not.toHaveBeenCalled();
       expect(sessions.revokeAllExcept).not.toHaveBeenCalled();
       expect(audits.save).not.toHaveBeenCalled();
     });
@@ -164,7 +156,7 @@ describe('AuthService', () => {
           null,
         ),
       ).rejects.toBeInstanceOf(BadRequestException);
-      expect(dataSource.transaction).not.toHaveBeenCalled();
+      expect(credentials.update).not.toHaveBeenCalled();
     });
 
     it('stores a new hash, revokes other sessions and records an audit event', async () => {
@@ -179,7 +171,7 @@ describe('AuthService', () => {
         '127.0.0.1',
       );
 
-      const [where, patch] = credentialUpdate.mock.calls[0] as [
+      const [where, patch] = credentials.update.mock.calls[0] as [
         unknown,
         { passwordHash: string },
       ];
@@ -190,7 +182,9 @@ describe('AuthService', () => {
       expect(sessions.revokeAllExcept).toHaveBeenCalledWith(
         'user-id',
         'session-id',
-        manager,
+      );
+      expect(credentials.update.mock.invocationCallOrder[0]).toBeLessThan(
+        sessions.revokeAllExcept.mock.invocationCallOrder[0],
       );
       expect(sessions.disconnectSockets).toHaveBeenCalledWith(['other-id']);
       expect(audits.save).toHaveBeenCalledWith(

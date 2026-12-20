@@ -221,12 +221,12 @@ export class AuthService {
       ]);
     }
     const passwordHash = await hashPassword(input.newPassword);
-    const revokedIds = await this.dataSource.transaction(async (manager) => {
-      await manager
-        .getRepository(AuthCredential)
-        .update({ userId }, { passwordHash });
-      return this.sessions.revokeAllExcept(userId, currentSessionId, manager);
-    });
+    await this.credentials.update({ userId }, { passwordHash });
+    // Sessions live in Redis, so they are revoked once the password is saved.
+    const revokedIds = await this.sessions.revokeAllExcept(
+      userId,
+      currentSessionId,
+    );
     this.sessions.disconnectSockets(revokedIds);
     await this.record('password_change', userId, ip);
   }

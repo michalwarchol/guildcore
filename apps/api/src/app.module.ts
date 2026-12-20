@@ -16,6 +16,7 @@ import { MessagesModule } from './modules/messages/messages.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { ReadStateModule } from './modules/read-state/read-state.module';
 import { UsersModule } from './modules/users/users.module';
+import { RedisModule } from './redis/redis.module';
 import { ImagesModule } from './storage/images.module';
 import { createStorageOptions } from './storage/storage.config';
 
@@ -41,6 +42,7 @@ import { createStorageOptions } from './storage/storage.config';
       inject: [ConfigService],
       useFactory: createStorageOptions,
     }),
+    RedisModule,
     ImagesModule,
     AuthModule,
     AccountModule,

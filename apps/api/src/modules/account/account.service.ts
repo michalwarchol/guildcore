@@ -51,9 +51,6 @@ export class AccountService {
     ip: string | null,
   ): Promise<void> {
     await this.auth.assertPassword(userId, currentPassword);
-    const sessionIds = (await this.sessions.listActive(userId)).map(
-      (session) => session.id,
-    );
     await this.users.deleteUser(userId, async (manager) => {
       const owned = await this.guilds.namesOwnedBy(userId, manager);
       if (owned.length > 0) {
@@ -62,7 +59,7 @@ export class AccountService {
         );
       }
     });
-    this.sessions.disconnectSockets(sessionIds);
+    this.sessions.disconnectSockets(await this.sessions.revokeAll(userId));
     // The user is gone, so the event is kept without a user id.
     await this.auth.recordEvent('account_delete', null, ip);
   }

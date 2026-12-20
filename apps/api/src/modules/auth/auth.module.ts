@@ -2,6 +2,9 @@ import { forwardRef, Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import type { Redis } from 'ioredis';
+import { REDIS_CLIENT } from '../../redis/redis.constants';
+import { RedisThrottlerStorage } from '../../redis/redis-throttler.storage';
 import { UsersModule } from '../users/users.module';
 import { AuthAuditEvent } from './auth-audit-event.entity';
 import { AuthController } from './auth.controller';
@@ -12,9 +15,9 @@ import { AuthService } from './auth.service';
 import { CsrfGuard } from './csrf.guard';
 import { SessionAuthGuard } from './session-auth.guard';
 import { SessionGateway } from './session.gateway';
-import { Session } from './session.entity';
 import { SessionService } from './session.service';
 import { SessionSockets } from './session-sockets';
+import { SessionStore } from './session-store';
 
 const TEST_AUTH_LIMIT = 5;
 const DEFAULT_AUTH_LIMIT = 10;
@@ -22,16 +25,12 @@ const DEFAULT_AUTH_LIMIT = 10;
 @Module({
   imports: [
     forwardRef(() => UsersModule),
-    TypeOrmModule.forFeature([
-      AuthCredential,
-      Session,
-      AuthIdentity,
-      AuthAuditEvent,
-    ]),
+    TypeOrmModule.forFeature([AuthCredential, AuthIdentity, AuthAuditEvent]),
     ThrottlerModule.forRootAsync({
       imports: [ConfigModule],
-      inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
+      inject: [ConfigService, REDIS_CLIENT],
+      useFactory: (config: ConfigService, redis: Redis) => ({
+        storage: new RedisThrottlerStorage(redis),
         throttlers: [
           {
             ttl: 60_000,
@@ -48,6 +47,7 @@ const DEFAULT_AUTH_LIMIT = 10;
   providers: [
     AuthService,
     SessionService,
+    SessionStore,
     SessionSockets,
     SessionAuthGuard,
     CsrfGuard,

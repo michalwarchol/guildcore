@@ -1,17 +1,36 @@
-import { In, IsNull, Not, Repository } from 'typeorm';
 import { UsersService } from '../users/users.service';
-import { Session } from './session.entity';
 import { SessionService } from './session.service';
 import { SessionSockets } from './session-sockets';
-import { hashSessionToken } from './session-token';
+import { SessionStore, StoredSession } from './session-store';
+import {
+  hashSessionToken,
+  LAST_SEEN_WRITE_INTERVAL_MS,
+  SESSION_ROTATE_AFTER_MS,
+  SESSION_TTL_MS,
+} from './session-token';
+
+function storedSession(overrides: Partial<StoredSession> = {}): StoredSession {
+  const now = Date.now();
+  return {
+    id: 'session-id',
+    userId: 'user-id',
+    createdAt: new Date(now),
+    expiresAt: new Date(now + 60_000),
+    lastSeenAt: new Date(now),
+    ip: null,
+    userAgent: null,
+    ...overrides,
+  };
+}
 
 describe('SessionService', () => {
-  const sessions = {
-    findOne: jest.fn(),
-    save: jest.fn(async (value: Session) => value),
-    create: jest.fn((value: Partial<Session>) => value),
-    update: jest.fn(async () => ({ affected: 2 })),
-    find: jest.fn(),
+  const store = {
+    create: jest.fn(),
+    findByTokenHash: jest.fn(),
+    touch: jest.fn(),
+    findTokenHash: jest.fn(),
+    delete: jest.fn(),
+    listForUser: jest.fn(),
   };
   const sockets = {
     move: jest.fn(),
@@ -21,136 +40,223 @@ describe('SessionService', () => {
     findById: jest.fn(),
   };
   const service = new SessionService(
-    sessions as unknown as Repository<Session>,
+    store as unknown as SessionStore,
     users as unknown as UsersService,
     sockets as unknown as SessionSockets,
   );
 
   beforeEach(() => {
     jest.clearAllMocks();
+    store.delete.mockImplementation(
+      async (_userId: string, entries: { sessionId: string }[]) =>
+        entries.map((entry) => entry.sessionId),
+    );
   });
 
-  it('rejects an expired or revoked session', async () => {
-    sessions.findOne.mockResolvedValueOnce({
-      sessionHash: hashSessionToken('expired'),
-      expiresAt: new Date(Date.now() - 1000),
-      revokedAt: null,
-      userId: 'user-id',
-    });
-    sessions.findOne.mockResolvedValueOnce({
-      sessionHash: hashSessionToken('revoked'),
-      expiresAt: new Date(Date.now() + 60_000),
-      revokedAt: new Date(),
-      userId: 'user-id',
-    });
-
-    await expect(
-      service.resolve('expired', { rotate: false }),
-    ).resolves.toBeNull();
-    await expect(
-      service.resolve('revoked', { rotate: false }),
-    ).resolves.toBeNull();
-    expect(users.findById).not.toHaveBeenCalled();
-  });
-
-  it('revokes only the other active sessions of the user', async () => {
-    sessions.find.mockResolvedValue([{ id: 'a' }, { id: 'b' }]);
-
-    await expect(
-      service.revokeAllExcept('user-id', 'keep-id'),
-    ).resolves.toEqual(['a', 'b']);
-
-    const [{ where }] = sessions.find.mock.calls[0] as unknown as [
-      { where: Record<string, unknown> },
-    ];
-    expect(where.userId).toBe('user-id');
-    expect(where.id).toEqual(Not('keep-id'));
-    expect(where.revokedAt).toEqual(IsNull());
-    const [updateWhere, patch] = sessions.update.mock.calls[0] as unknown as [
-      Record<string, unknown>,
-      { revokedAt: Date },
-    ];
-    expect(updateWhere.id).toEqual(In(['a', 'b']));
-    expect(patch.revokedAt).toBeInstanceOf(Date);
-    expect(sockets.disconnect).not.toHaveBeenCalled();
-  });
-
-  it('skips the update when no other session is active', async () => {
-    sessions.find.mockResolvedValue([]);
-
-    await expect(
-      service.revokeAllExcept('user-id', 'keep-id'),
-    ).resolves.toEqual([]);
-    expect(sessions.update).not.toHaveBeenCalled();
-  });
-
-  it('stores trimmed client details on a new session', async () => {
-    await service.issue('user-id', {
+  it('issues a session keyed by the token hash, never the raw token', async () => {
+    const issued = await service.issue('user-id', {
       ip: '203.0.113.7',
       userAgent: 'x'.repeat(300),
     });
 
-    expect(sessions.create).toHaveBeenCalledWith(
+    const [tokenHash, session] = store.create.mock.calls[0] as [
+      string,
+      StoredSession,
+    ];
+    expect(tokenHash).toBe(hashSessionToken(issued.token));
+    expect(session).toEqual(
       expect.objectContaining({
+        id: issued.id,
+        userId: 'user-id',
         ip: '203.0.113.7',
         userAgent: 'x'.repeat(256),
       }),
     );
+    expect(session.expiresAt.getTime() - session.createdAt.getTime()).toBe(
+      SESSION_TTL_MS,
+    );
+  });
+
+  it('rejects a missing, expired, or orphaned session', async () => {
+    store.findByTokenHash.mockResolvedValueOnce(null);
+    await expect(
+      service.resolve('missing', { rotate: false }),
+    ).resolves.toBeNull();
+
+    store.findByTokenHash.mockResolvedValueOnce(
+      storedSession({ expiresAt: new Date(Date.now() - 1000) }),
+    );
+    await expect(
+      service.resolve('expired', { rotate: false }),
+    ).resolves.toBeNull();
+    expect(users.findById).not.toHaveBeenCalled();
+
+    store.findByTokenHash.mockResolvedValueOnce(storedSession());
+    users.findById.mockResolvedValueOnce(null);
+    await expect(
+      service.resolve('deleted-user', { rotate: false }),
+    ).resolves.toBeNull();
+  });
+
+  it('writes last seen only after the interval has passed', async () => {
+    users.findById.mockResolvedValue({ id: 'user-id' });
+    store.findByTokenHash.mockResolvedValueOnce(storedSession());
+    await service.resolve('fresh', { rotate: true });
+    expect(store.touch).not.toHaveBeenCalled();
+
+    const stale = storedSession({
+      lastSeenAt: new Date(Date.now() - LAST_SEEN_WRITE_INTERVAL_MS),
+    });
+    store.findByTokenHash.mockResolvedValueOnce(stale);
+    await expect(service.resolve('stale', { rotate: true })).resolves.toEqual({
+      user: { id: 'user-id' },
+      sessionId: 'session-id',
+    });
+    const [tokenHash, touched] = store.touch.mock.calls[0] as [
+      string,
+      StoredSession,
+    ];
+    expect(tokenHash).toBe(hashSessionToken('stale'));
+    expect(touched.lastSeenAt.getTime()).toBeGreaterThan(
+      stale.lastSeenAt.getTime(),
+    );
   });
 
   it('keeps client details and sockets when rotating a session', async () => {
-    sessions.findOne.mockResolvedValue({
-      id: 'old-id',
-      sessionHash: hashSessionToken('old'),
-      userId: 'user-id',
-      createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
-      lastSeenAt: new Date(),
-      expiresAt: new Date(Date.now() + 60_000),
-      revokedAt: null,
-      ip: '203.0.113.7',
-      userAgent: 'Firefox',
-    });
+    store.findByTokenHash.mockResolvedValue(
+      storedSession({
+        id: 'old-id',
+        createdAt: new Date(Date.now() - SESSION_ROTATE_AFTER_MS),
+        ip: '203.0.113.7',
+        userAgent: 'Firefox',
+      }),
+    );
     users.findById.mockResolvedValue({ id: 'user-id' });
-    sessions.save.mockImplementation(async (value: Session) => {
-      value.id ??= 'new-id';
-      return value;
-    });
 
     const resolved = await service.resolve('old', { rotate: true });
 
-    expect(resolved?.sessionId).toBe('new-id');
-    expect(sessions.create).toHaveBeenCalledWith(
+    expect(store.delete).toHaveBeenCalledWith('user-id', [
+      { sessionId: 'old-id', tokenHash: hashSessionToken('old') },
+    ]);
+    const [, created] = store.create.mock.calls[0] as [string, StoredSession];
+    expect(created).toEqual(
       expect.objectContaining({ ip: '203.0.113.7', userAgent: 'Firefox' }),
     );
-    expect(sockets.move).toHaveBeenCalledWith('old-id', 'new-id');
+    expect(resolved?.sessionId).toBe(created.id);
+    expect(resolved?.rotatedToken).toEqual(expect.any(String));
+    expect(sockets.move).toHaveBeenCalledWith('old-id', created.id);
   });
 
-  it('disconnects sockets when a session is revoked', async () => {
-    sessions.findOne.mockResolvedValue({
-      id: 'session-id',
-      userId: 'user-id',
-      revokedAt: null,
-    });
+  it('does not rotate a session another request already rotated', async () => {
+    store.findByTokenHash.mockResolvedValue(
+      storedSession({
+        createdAt: new Date(Date.now() - SESSION_ROTATE_AFTER_MS),
+      }),
+    );
+    users.findById.mockResolvedValue({ id: 'user-id' });
+    store.delete.mockResolvedValueOnce([]);
+
+    await expect(
+      service.resolve('raced', { rotate: true }),
+    ).resolves.toBeNull();
+    expect(store.create).not.toHaveBeenCalled();
+  });
+
+  it('does not rotate during a socket handshake', async () => {
+    store.findByTokenHash.mockResolvedValue(
+      storedSession({
+        createdAt: new Date(Date.now() - SESSION_ROTATE_AFTER_MS),
+      }),
+    );
+    users.findById.mockResolvedValue({ id: 'user-id' });
+
+    await expect(service.resolve('socket', { rotate: false })).resolves.toEqual(
+      { user: { id: 'user-id' }, sessionId: 'session-id' },
+    );
+    expect(store.delete).not.toHaveBeenCalled();
+  });
+
+  it('revokes by token and disconnects its sockets', async () => {
+    store.findByTokenHash.mockResolvedValueOnce(storedSession());
 
     await expect(service.revokeByToken('raw')).resolves.toEqual({
       userId: 'user-id',
       sessionId: 'session-id',
     });
+    expect(store.delete).toHaveBeenCalledWith('user-id', [
+      { sessionId: 'session-id', tokenHash: hashSessionToken('raw') },
+    ]);
     expect(sockets.disconnect).toHaveBeenCalledWith(['session-id']);
 
-    sessions.update.mockResolvedValueOnce({ affected: 1 });
-    await expect(service.revokeOwn('user-id', 'other-id')).resolves.toBe(true);
-    expect(sessions.update).toHaveBeenLastCalledWith(
-      { id: 'other-id', userId: 'user-id', revokedAt: IsNull() },
-      { revokedAt: expect.any(Date) },
-    );
-    expect(sockets.disconnect).toHaveBeenLastCalledWith(['other-id']);
+    store.findByTokenHash.mockResolvedValueOnce(null);
+    await expect(service.revokeByToken('gone')).resolves.toBeNull();
   });
 
-  it('does not touch sockets when nothing was revoked', async () => {
-    sessions.update.mockResolvedValueOnce({ affected: 0 });
+  it("revokes only the user's own session by id", async () => {
+    store.findTokenHash.mockResolvedValueOnce('hash-b');
+    await expect(service.revokeOwn('user-id', 'other-id')).resolves.toBe(true);
+    expect(store.findTokenHash).toHaveBeenCalledWith('user-id', 'other-id');
+    expect(store.delete).toHaveBeenCalledWith('user-id', [
+      { sessionId: 'other-id', tokenHash: 'hash-b' },
+    ]);
+    expect(sockets.disconnect).toHaveBeenLastCalledWith(['other-id']);
 
-    await expect(service.revokeOwn('user-id', 'missing')).resolves.toBe(false);
+    store.findTokenHash.mockResolvedValueOnce(null);
+    sockets.disconnect.mockClear();
+    await expect(service.revokeOwn('user-id', 'someone-elses')).resolves.toBe(
+      false,
+    );
     expect(sockets.disconnect).not.toHaveBeenCalled();
+  });
+
+  it('revokes only the other sessions of the user', async () => {
+    store.listForUser.mockResolvedValue([
+      { tokenHash: 'hash-keep', session: storedSession({ id: 'keep-id' }) },
+      { tokenHash: 'hash-a', session: storedSession({ id: 'a' }) },
+      { tokenHash: 'hash-b', session: storedSession({ id: 'b' }) },
+    ]);
+
+    await expect(
+      service.revokeAllExcept('user-id', 'keep-id'),
+    ).resolves.toEqual(['a', 'b']);
+    expect(store.delete).toHaveBeenCalledWith('user-id', [
+      { sessionId: 'a', tokenHash: 'hash-a' },
+      { sessionId: 'b', tokenHash: 'hash-b' },
+    ]);
+    expect(sockets.disconnect).not.toHaveBeenCalled();
+
+    await expect(service.revokeAll('user-id')).resolves.toEqual([
+      'keep-id',
+      'a',
+      'b',
+    ]);
+  });
+
+  it('lists active sessions, most recently used first', async () => {
+    const now = Date.now();
+    store.listForUser.mockResolvedValue([
+      {
+        tokenHash: 'h1',
+        session: storedSession({
+          id: 'older',
+          lastSeenAt: new Date(now - 5000),
+        }),
+      },
+      {
+        tokenHash: 'h2',
+        session: storedSession({ id: 'newer', lastSeenAt: new Date(now) }),
+      },
+      {
+        tokenHash: 'h3',
+        session: storedSession({
+          id: 'expired',
+          expiresAt: new Date(now - 1),
+        }),
+      },
+    ]);
+
+    const sessions = await service.listActive('user-id');
+
+    expect(sessions.map((session) => session.id)).toEqual(['newer', 'older']);
   });
 });
