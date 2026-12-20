@@ -63,4 +63,20 @@ describe('MemberRow', () => {
 
     expect(onRemove).toHaveBeenCalledWith('remove');
   });
+
+  it('shows the Steam game in place of the username', () => {
+    render(<MemberRow member={member} playing="Counter-Strike 2" />);
+
+    expect(screen.getByTitle('Playing Counter-Strike 2')).toBeInTheDocument();
+    expect(screen.queryByText('rowan')).not.toBeInTheDocument();
+  });
+
+  it('opens the profile from the name', () => {
+    const onOpenProfile = vi.fn();
+    render(<MemberRow member={member} onOpenProfile={onOpenProfile} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Rowan Ash/ }));
+
+    expect(onOpenProfile).toHaveBeenCalledTimes(1);
+  });
 });

@@ -39,6 +39,34 @@ export const WithRemoveAction: Story = {
   },
 };
 
+export const Playing: Story = {
+  args: { playing: 'Counter-Strike 2' },
+  decorators: [
+    (Story) => (
+      <div style={{ width: 240 }}>
+        <Story />
+      </div>
+    ),
+  ],
+};
+
+export const PlayingLongName: Story = {
+  args: {
+    playing: 'Warhammer 40,000: Space Marine 2 - Ultra Edition',
+  },
+  decorators: [
+    (Story) => (
+      <div style={{ width: 240 }}>
+        <Story />
+      </div>
+    ),
+  ],
+};
+
+export const OpensProfile: Story = {
+  args: { onOpenProfile: fn(), playing: 'Dota 2' },
+};
+
 export const Tiers: Story = {
   render: (args) => (
     <div style={{ display: 'grid', gap: 4, width: 240 }}>

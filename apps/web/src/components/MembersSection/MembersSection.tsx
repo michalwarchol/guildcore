@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useCurrentUser } from '../../api/auth';
 import {
   MEMBER_TIER_LABELS,
@@ -10,9 +10,11 @@ import {
   type GuildMemberList,
   type MemberTier,
 } from '../../api/guilds';
+import { useGuildSteamActivity } from '../../api/steam';
 import { Alert, type AlertVariant } from '../Alert/Alert';
 import { Button } from '../Button/Button';
 import { Dialog } from '../Dialog/Dialog';
+import { MemberProfileDialog } from '../MemberProfileDialog/MemberProfileDialog';
 import { MemberRow } from '../MemberRow/MemberRow';
 import type { MenuOption } from '../MenuButton/MenuButton';
 import styles from './MembersSection.module.scss';
@@ -28,7 +30,9 @@ export function MembersSection({
   const removeMember = useRemoveGuildMember(guildId);
   const setMemberTier = useSetMemberTier(guildId);
   const currentUser = useCurrentUser();
+  const steamActivity = useGuildSteamActivity(guildId);
   const [pending, setPending] = useState<GuildMember | null>(null);
+  const [profileMember, setProfileMember] = useState<GuildMember | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{
     message: string;
@@ -37,9 +41,20 @@ export function MembersSection({
   const dismissNotice = useCallback(() => setNotice(null), []);
   const removeTitleId = useId();
   const list = membersQuery.data;
+  const playingByUser = useMemo(
+    () =>
+      new Map(
+        (steamActivity.data?.members ?? []).map((entry) => [
+          entry.userId,
+          entry.playing?.name ?? null,
+        ]),
+      ),
+    [steamActivity.data],
+  );
 
   useEffect(() => {
     setPending(null);
+    setProfileMember(null);
     setActionError(null);
     setNotice(null);
   }, [guildId]);
@@ -86,6 +101,8 @@ export function MembersSection({
               <li key={member.id}>
                 <MemberRow
                   member={member}
+                  playing={playingByUser.get(member.id)}
+                  onOpenProfile={() => setProfileMember(member)}
                   options={memberOptions(list, member, currentUser.data?.id, {
                     onRemove: setPending,
                     onChangeTier: changeTier,
@@ -104,6 +121,11 @@ export function MembersSection({
           onDismiss={dismissNotice}
         />
       ) : null}
+      <MemberProfileDialog
+        member={profileMember}
+        currentUserId={currentUser.data?.id}
+        onClose={() => setProfileMember(null)}
+      />
       <Dialog
         open={pending !== null}
         onClose={() => setPending(null)}
