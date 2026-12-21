@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { routes } from '../routes';
+import { leaveVoice } from '../voice/voice-session';
 import { ApiError, FORM_MESSAGES, parseNestError } from './errors';
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
@@ -107,6 +108,7 @@ export function useLogout() {
       }
     },
     onSuccess: async () => {
+      leaveVoice();
       await navigate(routes.login, { replace: true });
       queryClient.clear();
     },
