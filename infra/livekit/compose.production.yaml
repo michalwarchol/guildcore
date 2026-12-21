@@ -1,0 +1,22 @@
+# Runs on the voice VPS, not next to the API. See README.md.
+# Host networking lets LiveKit see real client addresses; it needs Linux.
+services:
+  caddy:
+    # Caddy with the layer 4 module: one port 443 for both signaling and TURN.
+    image: livekit/caddyl4
+    command: run --config /etc/caddy.yaml --adapter yaml
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./caddy.yaml:/etc/caddy.yaml:ro
+      - ./caddy_data:/data
+
+  livekit:
+    image: livekit/livekit-server:v1.14.1
+    command: --config /etc/livekit.yaml
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      LIVEKIT_KEYS: 'guildcore: ${LIVEKIT_API_SECRET:?Set it in .env, see README.md}'
+    volumes:
+      - ./livekit.yaml:/etc/livekit.yaml:ro
