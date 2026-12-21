@@ -185,7 +185,7 @@ guildcore/
 | `MessagesModule` | Message commands, history, edits, deletes, ordering, deduplication | Channels, authorization |
 | `EventsModule` | Scheduled channel events, their announcement messages, participant slots, guild-room fan-out | Channels, guilds, messages |
 | `VoiceModule` | Room admission, short-lived grants, moderation and LiveKit webhook reconciliation | Channels, LiveKit |
-| `PresenceModule` | Online/idle/offline, last activity, multi-device sessions, typing TTL | Redis, Socket.IO |
+| `PresenceModule` | Online/offline per user across every socket and device, in Redis (`presence:user:{id}`, `presence:online`), with a heartbeat and sweep. A leaf: `PresenceGateway` in `GuildsModule` records connections and fans `user.presence_changed` out to `guild:{id}` | Redis |
 | `IntegrationsModule` | Common integration orchestration and external account model | Auth, Users |
 | `SteamModule` | OpenID verification, public Steam profile sync, provider-specific errors | Steam API, queue |
 | `MentionsModule` | Member mentions in messages, unread mention counts per channel, `mention.count` fan-out to `user:{id}` | Guilds, auth |
@@ -264,7 +264,7 @@ type ChannelType = 'text' | 'voice';
 
 DM and group DM types are deferred. Until then every channel has a `guild_id`. A channel may belong to one section in the same guild, or to none. Deleting a section leaves its channels at the guild root.
 
-Guild authorization uses membership and the OR of role bitsets. `ADMINISTRATOR` allows every check. `GET /api/v1/guilds/:guildId/members` lists every member for any member of the guild, highest role position first. Each listed member carries a display `tier` worked out from the OR of their role bitsets: `administrator` when it holds `ADMINISTRATOR`, else `moderator` when it holds `MANAGE_GUILD`, else `member`. The web client colors avatar rings and names by tier in the member list and in channels; there is no separate owner tier. Removing a member requires `ADMINISTRATOR` or `MANAGE_GUILD`. The guild owner cannot be removed. Only the owner can delete the guild; memberships, roles, channels, messages, and invitations are removed with it. Inviting requires membership only, so every member can invite; there is no invite permission bit. A link is valid for 24 hours, can be accepted by any number of authenticated non-members until it expires or is revoked, and joins them with the default Everyone role. Preview and accept of an unknown, expired, or revoked token return `404` and do not reveal the guild. Channel overrides are not evaluated yet. The role bitset can gain an allow/deny layer later. DM authorization will use `channel_members` when those channels exist.
+Guild authorization uses membership and the OR of role bitsets. `ADMINISTRATOR` allows every check. `GET /api/v1/guilds/:guildId/members` lists every member for any member of the guild in two arrays, `online` and `offline`, each highest role position first. The caller is always online. Each listed member carries a display `tier` worked out from the OR of their role bitsets: `administrator` when it holds `ADMINISTRATOR`, else `moderator` when it holds `MANAGE_GUILD`, else `member`. The web client colors avatar rings and names by tier in the member list and in channels; there is no separate owner tier. Removing a member requires `ADMINISTRATOR` or `MANAGE_GUILD`. The guild owner cannot be removed. Only the owner can delete the guild; memberships, roles, channels, messages, and invitations are removed with it. Inviting requires membership only, so every member can invite; there is no invite permission bit. A link is valid for 24 hours, can be accepted by any number of authenticated non-members until it expires or is revoked, and joins them with the default Everyone role. Preview and accept of an unknown, expired, or revoked token return `404` and do not reveal the guild. Channel overrides are not evaluated yet. The role bitset can gain an allow/deny layer later. DM authorization will use `channel_members` when those channels exist.
 
 ### 5.3 Messages and attachments
 
@@ -400,14 +400,16 @@ interface ServerToClientEvents {
   'event.created': (event: EventResource) => void;
   'event.updated': (event: EventResource) => void;
   'event.deleted': (event: { id: string; guildId: string; channelId: string }) => void;
-  'user.presence_changed': (event: PresenceEvent) => void;
+  'user.presence_changed': (event: { guildId: string; userId: string; status: 'online' | 'offline' }) => void;
   'voice.participants_changed': (event: VoiceParticipantsEvent) => void;
 }
 ```
 
 Treat the event payloads as versioned public contracts. Prefer consistent names (`resource.action`) and ISO UTC dates. `message.created`, `message.updated`, and `message.deleted` carry the same message resource as HTTP: author, `kind`, `parts`, and timestamps. A deleted event is the tombstone, with `parts` empty. Do not expose private provider data in broadcasts.
 
-Clients join `guild:{guildId}` with `guild.subscribe` (membership and `VIEW_CHANNEL` are checked) and leave with `guild.unsubscribe`. That room carries `event.created`, `event.updated` (edits, joins and leaves), `event.deleted` and `channel.activity`, all emitted after commit. Removing a member takes their sockets out of the room. Several web hooks share the room; only the last to let go sends `guild.unsubscribe`. The event resource has no viewer-specific fields, so one payload serves every member. After a reconnect the client reloads the guild's events from HTTP.
+Clients join `guild:{guildId}` with `guild.subscribe` (membership and `VIEW_CHANNEL` are checked) and leave with `guild.unsubscribe`. That room carries `event.created`, `event.updated` (edits, joins and leaves), `event.deleted`, `channel.activity` and `user.presence_changed`, all emitted after commit. Removing a member takes their sockets out of the room. Several web hooks share the room; only the last to let go sends `guild.unsubscribe`. The event resource has no viewer-specific fields, so one payload serves every member. After a reconnect the client reloads the guild's events from HTTP.
+
+**Presence.** A user is online while at least one of their sockets is connected; there is no idle state and no last-seen time. When their first socket connects or their last one disconnects, the server sends one `user.presence_changed` per guild they belong to, to that guild's room, carrying the `guildId`. Only members who share the guild and have it open hear it. The members list keeps the order within each group; a client that hears about a member it does not know reloads the list, and after a reconnect it reloads the list once the room is joined.
 
 **Mentions.** A text part mentions a member with the token `<@userId>`; the web composer shows and accepts `@username` and converts it before sending, and readers see `@DisplayName`. On create, edit and delete the server parses the tokens (at most 20 per message, the author excluded) and records only members who can view the channel. A mention starts unread and is marked read with `POST /api/v1/mentions/read` once the client has seen the message: the row stayed in view for about 800 ms while the tab was visible and focused. Opening the channel alone does not read it. An edit keeps the read state of mentions it keeps. Every socket joins `user:{userId}` on connect; after each change the server pushes `mention.count` there with the channel's **whole** unread count and its oldest unread message, never a delta, so repeats are harmless. Clients reload counts from `GET /api/v1/guilds/:id/mentions/unread` after a reconnect.
 
@@ -435,6 +437,7 @@ Clients join `guild:{guildId}` with `guild.subscribe` (membership and `VIEW_CHAN
 | `GET` | `/api/v1/guilds/:id` | Guild details |
 | `PATCH` | `/api/v1/guilds/:id` | Update a guild the caller can manage |
 | `DELETE` | `/api/v1/guilds/:id` | Delete a guild. Only the owner may delete it |
+| `GET` | `/api/v1/guilds/:id/members` | Members split into `online` and `offline`, each highest role first; `404` for non-members |
 | `GET` | `/api/v1/game-tags` | List games that can be attached to a channel |
 | `POST` | `/api/v1/guilds/:id/channels` | Create guild channel |
 | `GET` | `/api/v1/channels/:id/messages?cursor=...&limit=...` | Message history, newest first. `after=` pages newer and `around=<messageId>` opens a page centred on one message; use one of `cursor`, `after`, `around` |
@@ -574,7 +577,7 @@ Providers such as Riot, Epic, or Twitch are **future possibilities**, not promis
 
 ## 10. Presence, notifications, and async work
 
-- **Presence:** presence keys in Redis with TTL and connection heartbeats, aggregated per user across all sockets/devices. Distinguish explicit invisible/away preference from observed connectivity. Treat presence as approximate, not durable truth.
+- **Presence:** `presence:user:{userId}` is a sorted set of the user's socket ids scored by the time they were last seen, and `presence:online` lists users with at least one entry. Connecting, disconnecting and expiring are Lua scripts, so concurrent tabs report one change. Every API instance refreshes its own sockets every 30 s; a socket not refreshed for 90 s (its instance crashed) no longer counts, and the sweep that runs with the heartbeat announces those users as offline. Online is approximate, not durable truth. Invisible/away preferences and last-seen times are not implemented.
 - **Typing:** short TTL events scoped to authorized channels; never persist a typing history.
 - **Notifications:** in-app notifications are rows in `notifications` (names snapshotted in `data` jsonb), listed newest first by cursor via `GET /notifications`, and marked read through a given id via `POST /notifications/read`. New ones and read changes are pushed to `user:{id}`; clients reload the list on reconnect. External (email/push) notifications remain a separate, future concern.
 - **Background jobs:** BullMQ for Steam refresh, attachment cleanup, thumbnails/scans, and maintenance when those features ship. Jobs must be idempotent and recheck authorization/privacy where relevant.
