@@ -22,6 +22,7 @@ import { CreateGuildModal } from '../../components/CreateGuildModal/CreateGuildM
 import { Header } from '../../components/Header/Header';
 import { GuildSidebar } from '../../components/GuildSidebar/GuildSidebar';
 import { InviteModal } from '../../components/InviteModal/InviteModal';
+import { LiveVoiceBar } from '../../components/VoiceBar/LiveVoiceBar';
 import { LiveNotificationsMenu } from '../../components/NotificationsMenu/LiveNotificationsMenu';
 import { useMentionsSocket } from '../../realtime/use-mentions-socket';
 import { useReadStateSocket } from '../../realtime/use-read-state-socket';
@@ -322,13 +323,16 @@ export function AppHomePage(): React.JSX.Element {
         />
       ) : null}
       <div className={styles.body}>
-        {selectedGuildId ? (
-          <ChannelSidebar
-            guildId={selectedGuildId}
-            selectedChannelId={selectedChannelId}
-            onSelectChannel={selectChannel}
-          />
-        ) : null}
+        <div className={styles.channelColumn}>
+          {selectedGuildId ? (
+            <ChannelSidebar
+              guildId={selectedGuildId}
+              selectedChannelId={selectedChannelId}
+              onSelectChannel={selectChannel}
+            />
+          ) : null}
+          <LiveVoiceBar />
+        </div>
         <main
           className={[
             styles.content,
@@ -348,8 +352,6 @@ export function AppHomePage(): React.JSX.Element {
                 target?.channelId === selectedChannel.id ? target.jump : null
               }
             />
-          ) : selectedChannel?.type === 'voice' ? (
-            <p>Voice channels have no chat.</p>
           ) : (
             <h1>{data ? `Signed in as ${data.displayName}` : 'Signing in'}</h1>
           )}

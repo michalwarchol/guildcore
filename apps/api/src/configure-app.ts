@@ -1,5 +1,6 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 
@@ -12,6 +13,11 @@ export function configureApp(app: INestApplication): void {
     credentials: true,
   });
   app.use(cookieParser());
+  // LiveKit signs the exact bytes it sends, so its webhooks stay unparsed.
+  (app as NestExpressApplication).useBodyParser('text', {
+    type: 'application/webhook+json',
+    limit: '256kb',
+  });
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

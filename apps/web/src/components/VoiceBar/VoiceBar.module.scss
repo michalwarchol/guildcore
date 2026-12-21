@@ -1,0 +1,56 @@
+.bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  width: 100%;
+  padding: var(--space-12);
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-border);
+  border-right: 1px solid var(--color-border);
+}
+
+.call {
+  min-width: 0;
+}
+
+.status,
+.channel,
+.hint {
+  margin: 0;
+}
+
+.status {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-12);
+  font-weight: 700;
+}
+
+.status[data-status='connected'] {
+  color: var(--color-online);
+}
+
+.channel {
+  overflow: hidden;
+  font-size: var(--font-size-14);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hint {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-12);
+}
+
+.controls {
+  display: flex;
+  gap: var(--space-8);
+}
+
+.controls > button {
+  flex: 1;
+}
+
+.controls > .off {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}

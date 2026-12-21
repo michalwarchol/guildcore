@@ -76,8 +76,14 @@ interface RankedMember extends ListedGuildMember {
   rank: number | null;
 }
 
+export type MemberRemovedListener = (guildId: string, userId: string) => void;
+export type GuildDeletedListener = (guildId: string) => void;
+
 @Injectable()
 export class GuildsService {
+  private readonly memberRemovedListeners: MemberRemovedListener[] = [];
+  private readonly deletedListeners: GuildDeletedListener[] = [];
+
   constructor(
     @InjectDataSource()
     private readonly dataSource: DataSource,
@@ -92,6 +98,16 @@ export class GuildsService {
     private readonly sessions: SessionService,
     private readonly presence: PresenceService,
   ) {}
+
+  /** Called once a member has been removed, for modules that hold access. */
+  onMemberRemoved(listener: MemberRemovedListener): void {
+    this.memberRemovedListeners.push(listener);
+  }
+
+  /** Called once a guild and everything in it has been deleted. */
+  onDeleted(listener: GuildDeletedListener): void {
+    this.deletedListeners.push(listener);
+  }
 
   /** Names of the guilds the user owns, read with `manager` when given. */
   async namesOwnedBy(
@@ -336,6 +352,9 @@ export class GuildsService {
     });
     // Their open sidebar must stop hearing about the guild's channels.
     this.sessions.removeSocketsFromRoom(targetUserId, guildRoom(guildId));
+    for (const listener of this.memberRemovedListeners) {
+      listener(guildId, targetUserId);
+    }
   }
 
   /**
@@ -500,6 +519,9 @@ export class GuildsService {
       throw new ForbiddenException('Missing permission');
     }
     await this.guilds.delete({ id: guild.id });
+    for (const listener of this.deletedListeners) {
+      listener(guild.id);
+    }
     if (!guild.iconKey) {
       return;
     }

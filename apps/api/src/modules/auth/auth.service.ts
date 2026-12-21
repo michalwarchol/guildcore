@@ -227,7 +227,7 @@ export class AuthService {
       userId,
       currentSessionId,
     );
-    this.sessions.disconnectSockets(revokedIds);
+    this.sessions.disconnectSockets(userId, revokedIds);
     await this.record('password_change', userId, ip);
   }
 
@@ -267,7 +267,7 @@ export class AuthService {
       userId,
       currentSessionId,
     );
-    this.sessions.disconnectSockets(revokedIds);
+    this.sessions.disconnectSockets(userId, revokedIds);
     if (revokedIds.length > 0) {
       await this.record('session_revoke', userId, ip);
     }

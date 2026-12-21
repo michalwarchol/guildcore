@@ -18,6 +18,6 @@ import { ChannelsService } from './channels.service';
   ],
   controllers: [ChannelsController, SectionsController],
   providers: [ChannelsService, ChannelAccessService],
-  exports: [ChannelAccessService],
+  exports: [ChannelAccessService, ChannelsService],
 })
 export class ChannelsModule {}

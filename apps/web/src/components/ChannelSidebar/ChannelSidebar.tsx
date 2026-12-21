@@ -1,9 +1,10 @@
-import { useState, type KeyboardEvent } from 'react';
+import { Fragment, useState, type KeyboardEvent } from 'react';
 import {
   useChannelTree,
   type Channel,
   type ChannelSection,
 } from '../../api/channels';
+import { joinVoiceChannel } from '../../api/voice';
 import { Alert } from '../Alert/Alert';
 import { Button } from '../Button/Button';
 import { ChannelRow } from '../ChannelRow/ChannelRow';
@@ -11,6 +12,7 @@ import { CreateChannelModal } from '../CreateChannelModal/CreateChannelModal';
 import { RemoveChannelDialog } from '../RemoveChannelDialog/RemoveChannelDialog';
 import { RemoveSectionDialog } from '../RemoveSectionDialog/RemoveSectionDialog';
 import { SectionHeading } from '../SectionHeading/SectionHeading';
+import { VoiceParticipantList } from '../VoiceParticipantList/VoiceParticipantList';
 import {
   countChannels,
   onSectionKey,
@@ -21,6 +23,7 @@ import { CreateSectionDialog } from './CreateSectionDialog';
 import { useChannelBadges } from './use-channel-badges';
 import { useSidebarActions } from './use-sidebar-actions';
 import { useSidebarDrag } from './use-sidebar-drag';
+import { useVoiceChannels } from './use-voice-channels';
 import styles from './ChannelSidebar.module.scss';
 
 type ChannelSidebarProps = {
@@ -50,6 +53,7 @@ function GuildChannelSidebar({
   const tree = treeQuery.data;
   const actions = useSidebarActions(guildId);
   const badges = useChannelBadges(guildId, selectedChannelId);
+  const voice = useVoiceChannels(guildId);
   const canManage = tree?.canManage ?? false;
   const channelTotal = tree ? countChannels(tree) : 0;
   const sectionIds = tree?.sections.map((section) => section.id) ?? [];
@@ -86,25 +90,47 @@ function GuildChannelSidebar({
   }
 
   function renderChannel(channel: Channel): React.JSX.Element {
+    const isVoice = channel.type === 'voice';
+    const participants = isVoice ? voice.participantsOf(channel.id) : [];
     return (
-      <ChannelRow
-        key={channel.id}
-        channel={channel}
-        canManage={canManage}
-        selected={selectedChannelId === channel.id}
-        mentionCount={badges.mentionCount(channel.id)}
-        unread={badges.isUnread(channel.id)}
-        onSelect={() => onSelectChannel(channel.id)}
-        onRename={(name) => actions.rename(channel.id, name)}
-        onRemove={() => setPendingRemove(channel)}
-        onDragStart={(event) =>
-          drag.beginDrag(event, {
-            kind: 'channel',
-            id: channel.id,
-            sectionId: channel.sectionId,
-          })
-        }
-      />
+      <Fragment key={channel.id}>
+        <ChannelRow
+          channel={channel}
+          canManage={canManage}
+          selected={
+            channel.id ===
+            (isVoice ? voice.currentChannelId : selectedChannelId)
+          }
+          mentionCount={badges.mentionCount(channel.id)}
+          unread={badges.isUnread(channel.id)}
+          onSelect={() => {
+            // Joining a call leaves the open text channel where it is.
+            if (isVoice) {
+              void joinVoiceChannel(channel);
+              return;
+            }
+            onSelectChannel(channel.id);
+          }}
+          onRename={(name) => actions.rename(channel.id, name)}
+          onRemove={() => setPendingRemove(channel)}
+          onDragStart={(event) =>
+            drag.beginDrag(event, {
+              kind: 'channel',
+              id: channel.id,
+              sectionId: channel.sectionId,
+            })
+          }
+        />
+        {participants.length > 0 ? (
+          <li>
+            <VoiceParticipantList
+              channelName={channel.name}
+              participants={participants}
+              onDisconnect={(userId) => voice.disconnect(channel.id, userId)}
+            />
+          </li>
+        ) : null}
+      </Fragment>
     );
   }
 
@@ -200,6 +226,13 @@ function GuildChannelSidebar({
           message={actions.notice}
           variant="info"
           onDismiss={actions.dismissNotice}
+        />
+      ) : null}
+      {voice.error ? (
+        <Alert
+          message={voice.error}
+          variant="danger"
+          onDismiss={voice.dismissError}
         />
       ) : null}
       <CreateSectionDialog

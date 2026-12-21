@@ -184,7 +184,7 @@ guildcore/
 | `ChannelsModule` | Text/voice/DM channel lifecycle, channel membership, overrides | Guilds |
 | `MessagesModule` | Message commands, history, edits, deletes, ordering, deduplication | Channels, authorization |
 | `EventsModule` | Scheduled channel events, their announcement messages, participant slots, guild-room fan-out | Channels, guilds, messages |
-| `VoiceModule` | Room admission, short-lived grants, moderation and LiveKit webhook reconciliation | Channels, LiveKit |
+| `VoiceModule` | Room admission, short-lived grants, moderation and LiveKit webhook reconciliation | Auth, Channels, Guilds, Redis, LiveKit |
 | `PresenceModule` | Online/offline per user across every socket and device, in Redis (`presence:user:{id}`, `presence:online`), with a heartbeat and sweep. A leaf: `PresenceGateway` in `GuildsModule` records connections and fans `user.presence_changed` out to `guild:{id}` | Redis |
 | `IntegrationsModule` | Common integration orchestration and external account model | Auth, Users |
 | `SteamModule` | OpenID verification, public Steam profile sync, provider-specific errors | Steam API, queue |
@@ -262,7 +262,7 @@ Suggested channel types:
 type ChannelType = 'text' | 'voice';
 ```
 
-DM and group DM types are deferred. Until then every channel has a `guild_id`. A channel may belong to one section in the same guild, or to none. Deleting a section leaves its channels at the guild root.
+DM and group DM types are deferred. Until then every channel has a `guild_id`. Who is in a voice channel is not stored in PostgreSQL (section 8). A channel may belong to one section in the same guild, or to none. Deleting a section leaves its channels at the guild root.
 
 Guild authorization uses membership and the OR of role bitsets. `ADMINISTRATOR` allows every check. `GET /api/v1/guilds/:guildId/members` lists every member for any member of the guild in two arrays, `online` and `offline`, each highest role position first. The caller is always online. Each listed member carries a display `tier` worked out from the OR of their role bitsets: `administrator` when it holds `ADMINISTRATOR`, else `moderator` when it holds `MANAGE_GUILD`, else `member`. The web client colors avatar rings and names by tier in the member list and in channels; there is no separate owner tier. Removing a member requires `ADMINISTRATOR` or `MANAGE_GUILD`. The guild owner cannot be removed. Only the owner can delete the guild; memberships, roles, channels, messages, and invitations are removed with it. Inviting requires membership only, so every member can invite; there is no invite permission bit. A link is valid for 24 hours, can be accepted by any number of authenticated non-members until it expires or is revoked, and joins them with the default Everyone role. Preview and accept of an unknown, expired, or revoked token return `404` and do not reveal the guild. Channel overrides are not evaluated yet. The role bitset can gain an allow/deny layer later. DM authorization will use `channel_members` when those channels exist.
 
@@ -401,13 +401,13 @@ interface ServerToClientEvents {
   'event.updated': (event: EventResource) => void;
   'event.deleted': (event: { id: string; guildId: string; channelId: string }) => void;
   'user.presence_changed': (event: { guildId: string; userId: string; status: 'online' | 'offline' }) => void;
-  'voice.participants_changed': (event: VoiceParticipantsEvent) => void;
+  'voice.participants_changed': (event: { guildId: string; channelId: string; participants: { userId: string; joinedAt: string }[] }) => void;
 }
 ```
 
 Treat the event payloads as versioned public contracts. Prefer consistent names (`resource.action`) and ISO UTC dates. `message.created`, `message.updated`, and `message.deleted` carry the same message resource as HTTP: author, `kind`, `parts`, and timestamps. A deleted event is the tombstone, with `parts` empty. Do not expose private provider data in broadcasts.
 
-Clients join `guild:{guildId}` with `guild.subscribe` (membership and `VIEW_CHANNEL` are checked) and leave with `guild.unsubscribe`. That room carries `event.created`, `event.updated` (edits, joins and leaves), `event.deleted`, `channel.activity` and `user.presence_changed`, all emitted after commit. Removing a member takes their sockets out of the room. Several web hooks share the room; only the last to let go sends `guild.unsubscribe`. The event resource has no viewer-specific fields, so one payload serves every member. After a reconnect the client reloads the guild's events from HTTP.
+Clients join `guild:{guildId}` with `guild.subscribe` (membership and `VIEW_CHANNEL` are checked) and leave with `guild.unsubscribe`. That room carries `event.created`, `event.updated` (edits, joins and leaves), `event.deleted`, `channel.activity`, `user.presence_changed` and `voice.participants_changed`, all emitted after commit. Removing a member takes their sockets out of the room. Several web hooks share the room; only the last to let go sends `guild.unsubscribe`. The event resource has no viewer-specific fields, so one payload serves every member. After a reconnect the client reloads the guild's events from HTTP.
 
 **Presence.** A user is online while at least one of their sockets is connected; there is no idle state and no last-seen time. When their first socket connects or their last one disconnects, the server sends one `user.presence_changed` per guild they belong to, to that guild's room, carrying the `guildId`. Only members who share the guild and have it open hear it. The members list keeps the order within each group; a client that hears about a member it does not know reloads the list, and after a reconnect it reloads the list once the room is joined.
 
@@ -458,7 +458,10 @@ Clients join `guild:{guildId}` with `guild.subscribe` (membership and `VIEW_CHAN
 | `PUT` | `/api/v1/events/:id/participants/me` | Join an event; `409` when full or ended |
 | `DELETE` | `/api/v1/events/:id/participants/me` | Leave an event |
 | `DELETE` | `/api/v1/events/:id` | Remove an event: its creator, or Administrator / Manage Guild |
-| `POST` | `/api/v1/voice/channels/:id/join` | Issue scoped LiveKit token |
+| `POST` | `/api/v1/voice/channels/:id/join` | Admit the caller and return `{ url, token, canSpeak }` for LiveKit; `403` without Connect Voice, `404` for non-members and text channels, `503` when voice is not configured |
+| `DELETE` | `/api/v1/voice/channels/:id/participants/:userId` | Disconnect a member from voice: Administrator / Manage Guild, never the owner; they may join again |
+| `GET` | `/api/v1/guilds/:id/voice` | Who is in each voice channel; channels without anyone are left out |
+| `POST` | `/api/v1/voice/livekit/webhook` | LiveKit only; `401` without a valid signature |
 | `POST` | `/api/v1/integrations/steam/link` | Start linking Steam for the signed-in user (CSRF token); returns the Steam URL |
 | `POST` | `/api/v1/auth/steam/login` | Start signing in with a linked Steam account; returns the Steam URL |
 | `GET` | `/api/v1/integrations/steam/callback` | Verify the Steam OpenID response and redirect to the web app with a `steam` outcome |
@@ -484,25 +487,35 @@ sequenceDiagram
 
   C->>API: POST /api/v1/voice/channels/{id}/join
   API->>API: Check session, channel type, guild membership, CONNECT_VOICE
-  API-->>C: { url, token } scoped to room
+  API->>API: Store admission in Redis
+  API-->>C: { url, token, canSpeak } scoped to room
   C->>LK: Connect with LiveKit token
   LK-->>C: Subscribe/publish WebRTC audio
   LK-->>API: Signed participant/room webhooks
-  API->>API: Verify webhook and reconcile voice state
+  API->>LK: List participants, remove those without access
+  API-->>C: voice.participants_changed to the guild
 ```
 
-A voice channel maps to a LiveKit room such as `voice:{channelId}`. The server issues a short-lived access token with `identity = userId` (or a stable per-user/per-session identifier if multi-device simultaneous entry must be supported), `roomJoin: true`, the exact room name, `canPublish` and `canSubscribe` as dictated by permissions. Explicitly deny data publication if not used.
+A voice channel maps to the LiveKit room `voice:{channelId}`. The token lasts 5 minutes and has `identity = userId`, `roomJoin: true`, the exact room, the microphone as the only source, `canPublish` from `SPEAK_VOICE`, and no data messages. LiveKit keeps one connection per identity, so a user has one voice connection: joining from another tab or device ends the earlier one.
 
-**Voice lifecycle:**
+**One rule decides who may be in a room.** Joining stores the user's **admission** in Redis: guild, channel and session. A user may stay in a room only while their latest admission is for that channel **and** they still have `VIEW_CHANNEL` and `CONNECT_VOICE`. `VoiceService.reconcile(channelId)` compares LiveKit's own participant list with that rule, removes everyone else, saves the roster, and tells the guild if it changed. It runs once at a time per channel. Everything ends there:
 
-- Client requests token; NestJS checks current authorization.
-- Client joins; LiveKit manages the actual participant connection and WebRTC media.
-- Verified LiveKit webhooks and/or participant queries reconcile server-visible occupancy; Socket.IO may push UI updates.
-- Local mute/deafen may be client-side; server moderation changes LiveKit participant permissions or disconnects participants.
-- When guild/channel access is revoked, disconnect affected participants and prevent new token issuance. A short TTL reduces rejoin risk from previously issued tokens; do not assume TTL alone instantly disconnects an active participant.
-- TURN, TLS, UDP/TCP reachability, and bandwidth/capacity testing are mandatory for self-hosted production voice.
+- signed LiveKit webhooks for joins and leaves;
+- lost access: member removed, guild or channel deleted, session revoked (only a call started from that session ends);
+- a moderator disconnecting someone, with the same rule as removing a member; they may join again;
+- a sweep at startup and every 60 seconds, which corrects lost webhooks, reused tokens and LiveKit outages.
 
-MVP: join/leave, microphone mute, deafen, participant listing, permission checks, moderation. Later: volume controls, push-to-talk, video, screen sharing, and recording (only with a specific consent/retention design).
+Other modules do not know about voice: `VoiceModule` registers listeners on the guild, channel and session services. When LiveKit is down, removing a member or signing out still succeeds, and the sweep finishes the job.
+
+**State** is ephemeral and lives in Redis, not PostgreSQL: `voice:admission:{userId}` (24 hours, renewed during the call) and `voice:rosters` (a hash of channel to participants).
+
+**What others see.** `voice.participants_changed` goes to `guild:{id}` with the channel's **whole** roster (`userId`, `joinedAt`), never a delta, so repeats are harmless. Clients take names from the member list and reload `GET /api/v1/guilds/:id/voice` each time the guild room is joined. Muting and speaking are known only to people in the same call, from LiveKit directly.
+
+**Web client.** `src/voice/voice-session.ts` owns the one LiveKit room outside React, so the call continues while the user moves between pages and guilds. The LiveKit SDK is loaded on the first join. Mute and deafen are client-side. Deafening also mutes the microphone and asks LiveKit to stop sending audio. Without microphone access the user stays as a listener.
+
+**Hosting.** LiveKit runs on its own VPS (ADR-009). The files and the runbook are in `infra/livekit/`. TURN, TLS, firewall and load checks there are mandatory before release.
+
+Implemented: join/leave, mute, deafen, participant list, permission checks, disconnecting a member. Later: server-side mute, device picker, per-user volume, push-to-talk, video, screen sharing, and recording (only with a specific consent/retention design).
 
 ---
 
@@ -610,7 +623,7 @@ This design provides encryption in transit but **does not claim end-to-end encry
 
 - Run NestJS directly on the host with watch mode.
 - Docker Compose runs PostgreSQL and Redis bound to localhost.
-- Run LiveKit locally in `--dev` mode (or an explicitly configured Compose service).
+- Docker Compose also runs LiveKit in `--dev` mode (`infra/livekit/livekit.dev.yaml`).
 - Keep credentials in ignored `.env` files; commit `.env.example` only.
 - Run schema changes with migrations; never rely on `synchronize: true`.
 
@@ -619,7 +632,7 @@ This design provides encryption in transit but **does not claim end-to-end encry
 - Reverse proxy handles public HTTPS termination and routes to NestJS.
 - PostgreSQL in a managed service if possible; restricted networking, monitored connections, automated backups.
 - Redis shared securely if sessions/presence/queues require it.
-- Use LiveKit Cloud **or** a carefully configured self-hosted LiveKit node; choose based on operational experience and expected bandwidth.
+- LiveKit runs on its own VPS close to most users (ADR-009, `infra/livekit/README.md`). Its webhooks need the API at a public HTTPS address.
 - An object store is needed once file uploads become available.
 - CI runs lint, types, unit tests, DB integration tests, migration checks, and a build; CD applies reviewed migrations and deploys the API with health checks.
 
@@ -681,7 +694,8 @@ A product decision may move Steam immediately after M2, since it is a differenti
 - **ADR-005:** Steam OpenID 2.0 for account linking; Steam Web API only for permitted data.
 - **ADR-006:** One versioned backend supports both web and desktop clients.
 - **ADR-007:** TypeORM schema evolution uses explicit migrations (`synchronize: false`).
-- **ADR-008:** Sessions and rate-limit counters live in Redis. One shared `ioredis` client (`REDIS_CLIENT`, `src/redis/`) serves them and future presence; keys are namespaced `sessions:*`, `rate-limit:*`, `presence:*`.
+- **ADR-008:** Sessions and rate-limit counters live in Redis. One shared `ioredis` client (`REDIS_CLIENT`, `src/redis/`) serves them and future presence; keys are namespaced `sessions:*`, `rate-limit:*`, `presence:*`, `voice:*`.
+- **ADR-009:** We host the open-source LiveKit server ourselves instead of using LiveKit Cloud. The Cloud free plan's monthly participant minutes are too few for regular group calls, while about 20 people with audio only fit on one small VPS. It is separate from the API so that calls and API load do not affect each other. The cost is running TLS, TURN, a firewall and updates ourselves. Both use the same SDK, so moving to Cloud later is a change of settings.
 
 ### Decisions to settle during implementation
 
@@ -690,7 +704,7 @@ A product decision may move Steam immediately after M2, since it is a differenti
 - Guild channel permission overrides are deferred. The current slice uses guild roles only.
 - Direct and group messages are deferred. The current slice has guild text and voice channels only.
 - Message deletion/retention policy and reporting/moderation requirements.
-- Hosting region and LiveKit Cloud vs self-hosting.
+- Hosting provider and region for the API and the voice VPS.
 - Public data disclosure and Steam privacy UX.
 - The product's core differentiator: chat-first vs guildcore-first (LFG/library/events).
 

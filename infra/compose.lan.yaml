@@ -1,0 +1,19 @@
+# Lets other devices on the local network join voice calls. For testing only,
+# see infra/livekit/TESTING.md. LAN_IP is this computer's address.
+services:
+  livekit:
+    command:
+      [
+        '--dev',
+        '--bind',
+        '0.0.0.0',
+        '--node-ip',
+        '${LAN_IP:?Set it to the address of this computer}',
+        '--config',
+        '/etc/livekit.yaml',
+      ]
+    # Added to the localhost ports in compose.yaml.
+    ports:
+      - '${LAN_IP}:7880:7880'
+      - '${LAN_IP}:7881:7881'
+      - '${LAN_IP}:7882:7882/udp'

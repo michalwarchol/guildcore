@@ -21,6 +21,19 @@ export class ChannelAccessService {
     return channel;
   }
 
+  async findVoiceChannel(channelId: string): Promise<Channel | null> {
+    const channel = await this.channels.findOne({ where: { id: channelId } });
+    return channel?.type === 'voice' ? channel : null;
+  }
+
+  async requireVoiceChannel(channelId: string): Promise<Channel> {
+    const channel = await this.findVoiceChannel(channelId);
+    if (!channel) {
+      throw new NotFoundException('Channel not found');
+    }
+    return channel;
+  }
+
   canViewChannel(userId: string, channelId: string): Promise<boolean> {
     return this.allows(userId, channelId, Permission.VIEW_CHANNEL);
   }
@@ -30,8 +43,8 @@ export class ChannelAccessService {
   }
 
   async canJoinVoice(userId: string, channelId: string): Promise<boolean> {
-    const channel = await this.channels.findOne({ where: { id: channelId } });
-    if (!channel || channel.type !== 'voice') {
+    const channel = await this.findVoiceChannel(channelId);
+    if (!channel) {
       return false;
     }
     return this.memberHas(userId, channel.guildId, Permission.CONNECT_VOICE);

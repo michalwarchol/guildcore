@@ -56,7 +56,7 @@ Recommended for a fresh setup:
 | Docker Engine/Desktop | Recent release with Compose v2 | `docker --version` |
 | Docker Compose | Compose plugin | `docker compose version` |
 | Git | Recent | `git --version` |
-| LiveKit server | Install later for voice milestone | `livekit-server --version` |
+| LiveKit server | Runs in Docker (`infra/compose.yaml`) | `curl localhost:7880` |
 | PostgreSQL client (optional) | `psql` for inspection | `psql --version` |
 
 The exact NestJS, Node.js, TypeScript, and package-manager versions should be **pinned in your repository and CI** once the first successful install is complete. Avoid copying unbounded `latest` dependencies into production by accident.
@@ -741,94 +741,35 @@ Use event names such as `message.created`, `message.updated`, and `message.delet
 
 ## 10. Add voice with LiveKit
 
+`ARCHITECTURE.md` section 8 explains the design. We host LiveKit ourselves (ADR-009).
+
 ### 10.1 Run LiveKit locally
 
-Install `livekit-server` following the official instructions for your operating system, then run:
+It starts with PostgreSQL and Redis:
 
 ```bash
-livekit-server --dev
+docker compose -f infra/compose.yaml up -d
 ```
 
-Local default credentials:
+The `LIVEKIT_*` values in `apps/api/.env.example` match it. They are **only** safe for local development. `LIVEKIT_URL` is the address given to the **browser**; the API derives the HTTP address from it.
 
-```text
-LIVEKIT_URL=ws://localhost:7880
-LIVEKIT_API_KEY=devkey
-LIVEKIT_API_SECRET=secret
-```
+Use Chrome locally, because Firefox can refuse loopback media. If people appear in the sidebar only after up to a minute, webhooks do not reach the API; see `infra/livekit/README.md`.
 
-These are **only** safe for local development. Running a public service with development credentials is insecure. `LIVEKIT_URL` is the URL given to the **client**; some SDK/server administration operations may use an HTTP(S) endpoint derived from the deployment's address.
+### 10.2 API: `VoiceModule`
 
-### 10.2 Implement token issuing in `VoiceModule`
+- `voice-media.client.ts` is the only file that uses `livekit-server-sdk`. Tests replace it with a fake.
+- `voice.service.ts` decides who may be in a room. A new reason to end a call should withdraw the admission and call `reconcile`, never remove a participant directly.
+- **Never** send `LIVEKIT_API_SECRET` to a client.
 
-Install the server SDK if not already installed:
+### 10.3 Web client
 
-```bash
-pnpm --filter @guildcore/api add livekit-server-sdk
-```
-
-Illustrative NestJS service method:
-
-```ts
-import { AccessToken } from 'livekit-server-sdk';
-
-async function createVoiceToken(input: {
-  apiKey: string;
-  apiSecret: string;
-  userId: string;
-  channelId: string;
-  canSpeak: boolean;
-}): Promise<string> {
-  // The caller MUST first verify the user's current guild and voice permissions.
-  const token = new AccessToken(input.apiKey, input.apiSecret, {
-    identity: input.userId,
-    ttl: '10m',
-  });
-
-  token.addGrant({
-    roomJoin: true,
-    room: `voice:${input.channelId}`,
-    canPublish: input.canSpeak,
-    canSubscribe: true,
-    canPublishData: false,
-  });
-
-  return await token.toJwt();
-}
-```
-
-**Security warning:** this helper demonstrates token construction; it does **not** authorize anyone by itself. Call it only after checking authenticated session, guild membership, channel type, `CONNECT_VOICE`, and whether speaking is permitted. Set `canPublish` based on `SPEAK_VOICE` and consider restricting the publishable media to audio. Resolve how simultaneous devices should map to LiveKit participant identities before supporting more than one connection per user per voice room.
-
-Expose:
-
-```http
-POST /api/v1/voice/channels/:id/join
-```
-
-Example response:
-
-```json
-{
-  "url": "ws://localhost:7880",
-  "token": "<short-lived-LiveKit-JWT>"
-}
-```
-
-### 10.3 Client integration and state
-
-The React client uses `livekit-client` / React components later; it receives only a short-lived token and public room URL, **never** `LIVEKIT_API_SECRET`.
-
-The server should:
-
-- Verify LiveKit webhook authenticity; reconcile participants on join/leave, rather than guessing occupancy from application WebSocket state.
-- Support moderator removal and permission changes through server-side LiveKit APIs.
-- Disconnect a participant when guild/channel access is revoked; block reissue of tokens.
-- Handle dropped audio devices, page refreshes, reconnects, and user-initiated disconnects.
-- Avoid conflating *local mute* with server-enforced *permission to speak*.
+- `src/voice/voice-session.ts` owns the call and is the only file that uses `livekit-client`.
+- `src/api/voice.ts` and `src/realtime/use-guild-voice.ts` keep the list of who is in each channel.
+- *Local mute* is the user's choice in the browser. *Permission to speak* is `SPEAK_VOICE`, enforced by LiveKit through the token.
 
 ### 10.4 Test on more than one machine before release
 
-Local loopback tests prove little about NAT, firewalls, TURN, Wi-Fi packet loss, or real bandwidth. Test with two users, two browsers, different networks, microphone permission denial, room switching, revoked access, and failed reconnection. Use LiveKit's recommended production networking/TLS/TURN configuration for self-hosting.
+Local loopback tests prove little about NAT, firewalls, TURN, Wi-Fi packet loss, or real bandwidth. Test with two users, two browsers, different networks, microphone permission denial, room switching, revoked access, and failed reconnection. `infra/livekit/TESTING.md` explains testing by hand, also with two devices. The production files, runbook and load test are in `infra/livekit/README.md`.
 
 Do not add call recording until you have explicit consent, access, retention, and deletion requirements.
 
@@ -1126,10 +1067,11 @@ Think like an attacker at each boundary:
 
 **Tasks**
 
-- [ ] Local LiveKit.
-- [ ] Authorized token endpoint.
-- [ ] Join/leave, mute/deafen, participant status.
-- [ ] Revoke access and moderator controls.
+- [x] Local LiveKit.
+- [x] Authorized token endpoint.
+- [x] Join/leave, mute/deafen, participant status.
+- [x] Revoke access and moderator controls.
+- [ ] Voice VPS set up from `infra/livekit/README.md`.
 - [ ] Multi-network voice testing.
 
 **Acceptance:** two users can talk; an unauthorized/revoked user cannot join or remain in a restricted room.

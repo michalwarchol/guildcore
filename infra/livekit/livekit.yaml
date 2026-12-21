@@ -1,0 +1,29 @@
+# Production settings for the voice VPS. Replace the example.com names.
+# The API secret comes from .env, never from this file.
+port: 7880
+
+rtc:
+  tcp_port: 7881
+  # One UDP port for all media keeps the firewall simple.
+  udp_port: 7882
+  use_external_ip: true
+
+# Relays audio for people whose network blocks direct connections.
+turn:
+  enabled: true
+  domain: turn.example.com
+  udp_port: 3478
+  tls_port: 5349
+  # Caddy holds the certificate and passes TURN on from port 443.
+  external_tls: true
+
+room:
+  # Close a room soon after the last participant leaves.
+  empty_timeout: 60
+  departure_timeout: 20
+
+webhook:
+  # The name of the key in compose.production.yaml.
+  api_key: guildcore
+  urls:
+    - https://api.example.com/api/v1/voice/livekit/webhook

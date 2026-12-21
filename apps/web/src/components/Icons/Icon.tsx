@@ -29,6 +29,31 @@ const paths: Record<Icons, React.ReactNode> = {
       <path d="M6 11a6 6 0 0 0 12 0M12 17v4M8 21h8" />
     </>
   ),
+  [Icons.MicrophoneOff]: (
+    <>
+      <path d="M9 9v2a3 3 0 0 0 4.6 2.5M15 11V6a3 3 0 0 0-5.7-1.3" />
+      <path d="M6 11a6 6 0 0 0 9.6 4.8M18 11a6 6 0 0 1-.6 2.6M12 17v4M8 21h8" />
+      <path d="m4 4 16 16" />
+    </>
+  ),
+  [Icons.Headphones]: (
+    <>
+      <path d="M4 16v-4a8 8 0 0 1 16 0v4" />
+      <rect x="3" y="14" width="4" height="6" rx="1.5" />
+      <rect x="17" y="14" width="4" height="6" rx="1.5" />
+    </>
+  ),
+  [Icons.HeadphonesOff]: (
+    <>
+      <path d="M4 16v-4a8 8 0 0 1 1.6-4.8M8.5 4.8A8 8 0 0 1 20 12v4" />
+      <rect x="3" y="14" width="4" height="6" rx="1.5" />
+      <path d="M21 17v-1.5a1.5 1.5 0 0 0-1.5-1.5H18M17 17v1.5a1.5 1.5 0 0 0 1.5 1.5" />
+      <path d="m4 4 16 16" />
+    </>
+  ),
+  [Icons.HangUp]: (
+    <path d="M3 14.5v-2C3 10 7 8 12 8s9 2 9 4.5v2a1 1 0 0 1-1.2 1l-3-.6a1 1 0 0 1-.8-1V12a13 13 0 0 0-8 0v1.9a1 1 0 0 1-.8 1l-3 .6a1 1 0 0 1-1.2-1z" />
+  ),
   [Icons.More]: (
     <>
       <circle cx="12" cy="5" r="1.25" fill="currentColor" stroke="none" />

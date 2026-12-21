@@ -132,6 +132,8 @@ describe('SessionService', () => {
       }),
     );
     users.findById.mockResolvedValue({ id: 'user-id' });
+    const rotated = jest.fn();
+    service.onRotated(rotated);
 
     const resolved = await service.resolve('old', { rotate: true });
 
@@ -145,6 +147,7 @@ describe('SessionService', () => {
     expect(resolved?.sessionId).toBe(created.id);
     expect(resolved?.rotatedToken).toEqual(expect.any(String));
     expect(sockets.move).toHaveBeenCalledWith('old-id', created.id);
+    expect(rotated).toHaveBeenCalledWith('user-id', 'old-id', created.id);
   });
 
   it('does not rotate a session another request already rotated', async () => {
