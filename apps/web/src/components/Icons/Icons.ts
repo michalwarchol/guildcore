@@ -28,4 +28,5 @@ export enum Icons {
   Pushpin = 'pushpin',
   ArrowDown = 'arrow-down',
   Bell = 'bell',
+  Send = 'send',
 }
