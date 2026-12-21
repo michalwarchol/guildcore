@@ -108,7 +108,10 @@ describe('AccountService', () => {
       expect.any(Function),
     );
     expect(sessions.revokeAll).toHaveBeenCalledWith('user-id');
-    expect(sessions.disconnectSockets).toHaveBeenCalledWith(['a', 'b']);
+    expect(sessions.disconnectSockets).toHaveBeenCalledWith('user-id', [
+      'a',
+      'b',
+    ]);
     expect(auth.recordEvent).toHaveBeenCalledWith(
       'account_delete',
       null,

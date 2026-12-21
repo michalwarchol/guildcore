@@ -186,7 +186,9 @@ describe('AuthService', () => {
       expect(credentials.update.mock.invocationCallOrder[0]).toBeLessThan(
         sessions.revokeAllExcept.mock.invocationCallOrder[0],
       );
-      expect(sessions.disconnectSockets).toHaveBeenCalledWith(['other-id']);
+      expect(sessions.disconnectSockets).toHaveBeenCalledWith('user-id', [
+        'other-id',
+      ]);
       expect(audits.save).toHaveBeenCalledWith(
         expect.objectContaining({
           action: 'password_change',
@@ -283,7 +285,10 @@ describe('AuthService', () => {
 
       sessions.revokeAllExcept.mockResolvedValueOnce(['a', 'b']);
       await service.revokeOtherSessions('user-id', 'current-id', null);
-      expect(sessions.disconnectSockets).toHaveBeenLastCalledWith(['a', 'b']);
+      expect(sessions.disconnectSockets).toHaveBeenLastCalledWith('user-id', [
+        'a',
+        'b',
+      ]);
       expect(audits.save).toHaveBeenCalledTimes(1);
     });
 

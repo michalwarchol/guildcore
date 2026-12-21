@@ -26,8 +26,12 @@ export interface ChannelPatch {
   sectionId?: string | null;
 }
 
+export type ChannelDeletedListener = (channelId: string) => void;
+
 @Injectable()
 export class ChannelsService {
+  private readonly deletedListeners: ChannelDeletedListener[] = [];
+
   constructor(
     @InjectDataSource()
     private readonly dataSource: DataSource,
@@ -38,6 +42,11 @@ export class ChannelsService {
     private readonly guilds: GuildsService,
     private readonly gameTags: GameTagsService,
   ) {}
+
+  /** Called after a channel is deleted on its own, not with its guild. */
+  onDeleted(listener: ChannelDeletedListener): void {
+    this.deletedListeners.push(listener);
+  }
 
   async createChannel(
     userId: string,
@@ -142,6 +151,9 @@ export class ChannelsService {
       Permission.MANAGE_CHANNELS,
     );
     await this.channels.delete({ id: channel.id });
+    for (const listener of this.deletedListeners) {
+      listener(channel.id);
+    }
   }
 
   async createSection(

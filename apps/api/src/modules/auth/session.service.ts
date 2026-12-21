@@ -37,13 +37,36 @@ export interface IssuedSession {
   expiresAt: Date;
 }
 
+export type SessionsRevokedListener = (
+  userId: string,
+  sessionIds: readonly string[],
+) => void;
+export type SessionRotatedListener = (
+  userId: string,
+  fromSessionId: string,
+  toSessionId: string,
+) => void;
+
 @Injectable()
 export class SessionService {
+  private readonly revokedListeners: SessionsRevokedListener[] = [];
+  private readonly rotatedListeners: SessionRotatedListener[] = [];
+
   constructor(
     private readonly store: SessionStore,
     private readonly users: UsersService,
     private readonly sockets: SessionSockets,
   ) {}
+
+  /** Called with the sessions whose live connections must end. */
+  onRevoked(listener: SessionsRevokedListener): void {
+    this.revokedListeners.push(listener);
+  }
+
+  /** Called when a session continues under a new id. */
+  onRotated(listener: SessionRotatedListener): void {
+    this.rotatedListeners.push(listener);
+  }
 
   async issue(
     userId: string,
@@ -98,6 +121,9 @@ export class SessionService {
         userAgent: session.userAgent,
       });
       this.sockets.move(session.id, issued.id);
+      for (const listener of this.rotatedListeners) {
+        listener(user.id, session.id, issued.id);
+      }
       return { user, sessionId: issued.id, rotatedToken: issued.token };
     }
     if (
@@ -123,7 +149,7 @@ export class SessionService {
     const deleted = await this.store.delete(session.userId, [
       { sessionId: session.id, tokenHash },
     ]);
-    this.sockets.disconnect(deleted);
+    this.disconnectSockets(session.userId, deleted);
     return { userId: session.userId, sessionId: session.id };
   }
 
@@ -148,7 +174,7 @@ export class SessionService {
       return false;
     }
     const deleted = await this.store.delete(userId, [{ sessionId, tokenHash }]);
-    this.sockets.disconnect(deleted);
+    this.disconnectSockets(userId, deleted);
     return deleted.length > 0;
   }
 
@@ -157,9 +183,15 @@ export class SessionService {
     this.sockets.leaveRoom(userId, room);
   }
 
-  /** Drops the sockets of revoked sessions. */
-  disconnectSockets(sessionIds: readonly string[]): void {
+  /** Drops the sockets, and any call, of the user's revoked sessions. */
+  disconnectSockets(userId: string, sessionIds: readonly string[]): void {
+    if (sessionIds.length === 0) {
+      return;
+    }
     this.sockets.disconnect(sessionIds);
+    for (const listener of this.revokedListeners) {
+      listener(userId, sessionIds);
+    }
   }
 
   /**

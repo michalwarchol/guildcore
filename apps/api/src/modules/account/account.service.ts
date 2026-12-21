@@ -59,7 +59,10 @@ export class AccountService {
         );
       }
     });
-    this.sessions.disconnectSockets(await this.sessions.revokeAll(userId));
+    this.sessions.disconnectSockets(
+      userId,
+      await this.sessions.revokeAll(userId),
+    );
     // The user is gone, so the event is kept without a user id.
     await this.auth.recordEvent('account_delete', null, ip);
   }
