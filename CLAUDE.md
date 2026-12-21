@@ -10,7 +10,7 @@ Read `AGENTS.md` before making changes — it has the full rules. Read `ARCHITEC
 
 ```bash
 # Infrastructure
-docker compose -f infra/compose.yaml up -d   # PostgreSQL 17, Redis 7
+docker compose -f infra/compose.yaml up -d   # PostgreSQL 17, Redis 7, LiveKit
 
 # Install
 pnpm install
@@ -57,18 +57,18 @@ pnpm --filter @guildcore/web storybook   # :6006
 - **API prefix**: all routes under `/api/v1`; Swagger at `/api/docs` in dev
 - **Auth**: cookie-based sessions (`guildcore.session`), Argon2id passwords. Sessions are stored in Redis (`SessionStore`), not PostgreSQL
 - **Redis**: one shared `ioredis` client (`REDIS_CLIENT` from `src/redis/`) for sessions, throttler counters (`RedisThrottlerStorage`) and future presence. Redis must be running for the dev server and e2e tests
-- **Real-time**: Socket.IO for chat events; LiveKit for voice (future)
+- **Real-time**: Socket.IO for chat events; self-hosted LiveKit for voice audio (`infra/livekit/`)
 - **DB**: PostgreSQL + TypeORM, explicit migrations only (`synchronize: false`), data-source config at `apps/api/src/database/data-source.ts`
 - **Storage**: `@nestjs/storage` with S3-compatible backend for avatars/icons
 - **Env**: copy `apps/api/.env.example` to `apps/api/.env`; validated at startup via `src/config/validate-env.ts`
 
 ## API modules (`apps/api/src/modules/`)
 
-`auth`, `users`, `guilds`, `channels`, `messages`, `events`, `game-tags` — each has its own controller, service, entities, and DTOs. Keep modules encapsulated; don't import another module's repository directly.
+`auth`, `users`, `guilds`, `channels`, `messages`, `events`, `game-tags`, `voice` — each has its own controller, service, entities, and DTOs. Keep modules encapsulated; don't import another module's repository directly.
 
 ## Web app (`apps/web/src/`)
 
-React 19 + React Router 8 + TanStack Query + react-hook-form + Zod validation. SCSS for styles. Routes defined in `src/routes.ts`. API client functions in `src/api/`. Socket.IO integration in `src/realtime/`.
+React 19 + React Router 8 + TanStack Query + react-hook-form + Zod validation. SCSS for styles. Routes defined in `src/routes.ts`. API client functions in `src/api/`. Socket.IO integration in `src/realtime/`. The voice call lives in `src/voice/`.
 
 ## Key conventions
 
