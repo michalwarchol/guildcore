@@ -1,0 +1,20 @@
+# Local development only. `--dev` in infra/compose.yaml supplies the
+# devkey/secret credentials that apps/api/.env.example uses.
+port: 7880
+
+rtc:
+  tcp_port: 7881
+  # One UDP port for all media, so Docker publishes a single port.
+  udp_port: 7882
+  use_external_ip: false
+
+room:
+  # Close a room soon after the last participant leaves.
+  empty_timeout: 60
+  departure_timeout: 20
+
+webhook:
+  api_key: devkey
+  urls:
+    # The API runs on the host, outside Docker.
+    - http://host.docker.internal:3000/api/v1/voice/livekit/webhook
