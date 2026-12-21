@@ -364,10 +364,9 @@ describe('Guilds and channels (e2e)', () => {
       .set('Cookie', member.cookies)
       .expect(200);
     const tiers = new Map(
-      list.body.members.map((person: { id: string; tier: string }) => [
-        person.id,
-        person.tier,
-      ]),
+      [...list.body.online, ...list.body.offline].map(
+        (person: { id: string; tier: string }) => [person.id, person.tier],
+      ),
     );
     expect(tiers).toEqual(
       new Map([
@@ -425,10 +424,9 @@ describe('Guilds and channels (e2e)', () => {
         .set('Cookie', owner.cookies)
         .expect(200);
       return new Map(
-        list.body.members.map((person: { id: string; tier: string }) => [
-          person.id,
-          person.tier,
-        ]),
+        [...list.body.online, ...list.body.offline].map(
+          (person: { id: string; tier: string }) => [person.id, person.tier],
+        ),
       );
     };
 
@@ -540,7 +538,10 @@ describe('Guilds and channels (e2e)', () => {
     expect(ownerList.body.ownerId).toBe(owner.id);
     expect(ownerList.body.canManageMembers).toBe(true);
     expect(
-      ownerList.body.members.map(
+      ownerList.body.online.map((person: { id: string }) => person.id),
+    ).toEqual([owner.id]);
+    expect(
+      [...ownerList.body.online, ...ownerList.body.offline].map(
         (person: {
           id: string;
           displayName: string;
@@ -562,7 +563,10 @@ describe('Guilds and channels (e2e)', () => {
       .set('Cookie', member.cookies)
       .expect(200);
     expect(memberList.body.canManageMembers).toBe(false);
-    expect(memberList.body.members).toHaveLength(3);
+    expect([
+      ...memberList.body.online,
+      ...memberList.body.offline,
+    ]).toHaveLength(3);
 
     await request(server)
       .delete(`/api/v1/guilds/${guildId}/members/${extra.id}`)
@@ -616,8 +620,11 @@ describe('Guilds and channels (e2e)', () => {
       .expect(200);
     expect(afterRemoval.body.canManageMembers).toBe(true);
     expect(
-      afterRemoval.body.members.map((person: { id: string }) => person.id),
-    ).toEqual([owner.id, member.id]);
+      afterRemoval.body.online.map((person: { id: string }) => person.id),
+    ).toEqual([member.id]);
+    expect(
+      afterRemoval.body.offline.map((person: { id: string }) => person.id),
+    ).toEqual([owner.id]);
   });
 
   it('rejects unauthenticated and invalid guild writes', async () => {

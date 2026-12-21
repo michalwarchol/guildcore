@@ -145,22 +145,37 @@ export class GuildMemberListResponseDto {
   @ApiProperty({ enum: MEMBER_TIERS, description: "The caller's own tier" })
   viewerTier: MemberTier;
 
-  @ApiProperty({ type: GuildMemberResponseDto, isArray: true })
-  members: GuildMemberResponseDto[];
+  @ApiProperty({
+    type: GuildMemberResponseDto,
+    isArray: true,
+    description:
+      'Members with an open connection, the caller included, highest role first',
+  })
+  online: GuildMemberResponseDto[];
+
+  @ApiProperty({
+    type: GuildMemberResponseDto,
+    isArray: true,
+    description: 'Every other member, highest role first',
+  })
+  offline: GuildMemberResponseDto[];
 }
+
+type ListedMemberSource = {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarKey: string | null;
+  joinedAt: Date;
+  tier: MemberTier;
+};
 
 export interface GuildMemberListSource {
   ownerId: string;
   canManageMembers: boolean;
   viewerTier: MemberTier;
-  members: Array<{
-    id: string;
-    username: string;
-    displayName: string;
-    avatarKey: string | null;
-    joinedAt: Date;
-    tier: MemberTier;
-  }>;
+  online: ListedMemberSource[];
+  offline: ListedMemberSource[];
 }
 
 export async function toGuildMemberList(
@@ -171,17 +186,25 @@ export async function toGuildMemberList(
     ownerId: list.ownerId,
     canManageMembers: list.canManageMembers,
     viewerTier: list.viewerTier,
-    members: await Promise.all(
-      list.members.map(async (member) => ({
-        id: member.id,
-        username: member.username,
-        displayName: member.displayName,
-        avatarUrl: await images.sign(member.avatarKey),
-        joinedAt: member.joinedAt.toISOString(),
-        tier: member.tier,
-      })),
-    ),
+    online: await toGuildMembers(list.online, images),
+    offline: await toGuildMembers(list.offline, images),
   };
+}
+
+function toGuildMembers(
+  members: ListedMemberSource[],
+  images: StoredImages,
+): Promise<GuildMemberResponseDto[]> {
+  return Promise.all(
+    members.map(async (member) => ({
+      id: member.id,
+      username: member.username,
+      displayName: member.displayName,
+      avatarUrl: await images.sign(member.avatarKey),
+      joinedAt: member.joinedAt.toISOString(),
+      tier: member.tier,
+    })),
+  );
 }
 
 export async function toGuildDetail(

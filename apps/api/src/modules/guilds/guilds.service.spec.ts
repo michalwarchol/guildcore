@@ -10,6 +10,7 @@ import { Role } from './role.entity';
 import { User } from '../users/user.entity';
 
 const sessions = { removeSocketsFromRoom: jest.fn() };
+const presence = { onlineAmong: jest.fn() };
 
 describe('GuildsService image keys', () => {
   const guilds = {
@@ -37,6 +38,7 @@ describe('GuildsService image keys', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    presence.onlineAmong.mockResolvedValue(new Set<string>());
     service = new GuildsService(
       dataSource as unknown as DataSource,
       guilds as unknown as Repository<Guild>,
@@ -45,6 +47,7 @@ describe('GuildsService image keys', () => {
       images as unknown as StoredImages,
       notifications as never,
       sessions as never,
+      presence as never,
     );
     jest.spyOn(service, 'assertPermission').mockResolvedValue(undefined);
   });
@@ -144,6 +147,7 @@ describe('GuildsService members', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    presence.onlineAmong.mockResolvedValue(new Set<string>());
     service = new GuildsService(
       dataSource as unknown as DataSource,
       guilds as unknown as Repository<Guild>,
@@ -152,6 +156,7 @@ describe('GuildsService members', () => {
       {} as StoredImages,
       notifications as never,
       sessions as never,
+      presence as never,
     );
   });
 
@@ -172,11 +177,44 @@ describe('GuildsService members', () => {
     expect(list.canManageMembers).toBe(true);
     expect(list.viewerTier).toBe('administrator');
     expect(list.ownerId).toBe('user-id');
-    expect(list.members.map((member) => member.id)).toEqual([
-      'owner',
+    expect(list.online.map((member) => member.id)).toEqual(['owner']);
+    expect(list.offline.map((member) => member.id)).toEqual([
       'member-a',
       'member-b',
     ]);
+  });
+
+  it('splits members by presence and keeps the order in each list', async () => {
+    members.findOne.mockResolvedValue({
+      guildId: 'guild-id',
+      userId: 'member-b',
+    });
+    guilds.findOne.mockResolvedValue(guildRecord(null));
+    jest
+      .spyOn(service, 'permissionsFor')
+      .mockResolvedValue(EVERYONE_PERMISSIONS);
+    presence.onlineAmong.mockResolvedValue(new Set(['owner', 'member-c']));
+    dataSource.query.mockResolvedValue([
+      memberRow('member-c', 'cat', 'Cat Stone', 0),
+      memberRow('member-b', 'bea', 'Bea Stone', 0),
+      memberRow('member-a', 'ada', 'Ada Stone', 0),
+      memberRow('owner', 'owner', 'Zara Owner', 1),
+    ]);
+
+    const list = await service.listMembers('member-b', 'guild-id');
+
+    expect(presence.onlineAmong).toHaveBeenCalledWith([
+      'owner',
+      'member-a',
+      'member-b',
+      'member-c',
+    ]);
+    expect(list.online.map((member) => member.id)).toEqual([
+      'owner',
+      'member-b',
+      'member-c',
+    ]);
+    expect(list.offline.map((member) => member.id)).toEqual(['member-a']);
   });
 
   it('gives each member the tier of their combined role permissions', async () => {
@@ -203,10 +241,13 @@ describe('GuildsService members', () => {
       memberRow('member-a', 'ada', 'Ada Stone', 0, EVERYONE_PERMISSIONS),
       memberRow('roleless', 'rob', 'Rob Roleless', null, null),
     ]);
+    presence.onlineAmong.mockResolvedValue(
+      new Set(['owner', 'moderator', 'member-a', 'roleless']),
+    );
 
     const list = await service.listMembers('owner', 'guild-id');
 
-    expect(list.members.map((member) => [member.id, member.tier])).toEqual([
+    expect(list.online.map((member) => [member.id, member.tier])).toEqual([
       ['moderator', 'moderator'],
       ['owner', 'administrator'],
       ['member-a', 'member'],
@@ -248,7 +289,8 @@ describe('GuildsService members', () => {
 
     expect(list.canManageMembers).toBe(true);
     expect(list.viewerTier).toBe('moderator');
-    expect(list.members).toEqual([]);
+    expect(list.online).toEqual([]);
+    expect(list.offline).toEqual([]);
   });
 
   it('hides the guild from someone who is not a member', async () => {
@@ -376,6 +418,7 @@ describe('GuildsService notifications', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    presence.onlineAmong.mockResolvedValue(new Set<string>());
     service = new GuildsService(
       dataSource as unknown as DataSource,
       {} as Repository<Guild>,
@@ -384,6 +427,7 @@ describe('GuildsService notifications', () => {
       {} as StoredImages,
       notifications as never,
       sessions as never,
+      presence as never,
     );
     repositories.guild.findOne.mockResolvedValue(guildRecord(null));
   });
