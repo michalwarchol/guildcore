@@ -14,6 +14,14 @@
   min-height: 0;
 }
 
+// The channel list takes the height the voice bar leaves.
+.channelColumn {
+  display: grid;
+  flex: none;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+}
+
 .content {
   flex: 1;
   min-width: 0;

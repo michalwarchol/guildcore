@@ -96,6 +96,12 @@ describe('AppHomePage', () => {
       'fetch',
       vi.fn(async (input: RequestInfo, init?: RequestInit) => {
         const url = requestUrl(input);
+        if (url.endsWith('/join')) {
+          return new Promise<Response>(() => undefined);
+        }
+        if (url.endsWith('/voice')) {
+          return json({ channels: [] });
+        }
         if (url.endsWith('/read-state')) {
           return json({ channels: [] });
         }
@@ -267,18 +273,24 @@ describe('AppHomePage', () => {
     expect(screen.getByLabelText('Message #general')).toBeInTheDocument();
   });
 
-  it('tells the member when a voice channel has no chat', async () => {
+  it('joins a voice channel beside the open chat and leaves it', async () => {
     renderPage();
-
     fireEvent.click(
-      await screen.findByRole('button', { name: 'raid-voice, voice channel' }),
+      await screen.findByRole('button', { name: 'general, text channel' }),
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'raid-voice, voice channel' }),
     );
 
+    const call = await screen.findByRole('region', { name: 'Voice call' });
+    expect(within(call).getByText('raid-voice')).toBeInTheDocument();
     expect(
-      await screen.findByText('Voice channels have no chat.'),
+      screen.getByRole('region', { name: 'general chat' }),
     ).toBeInTheDocument();
+
+    fireEvent.click(within(call).getByRole('button', { name: 'Leave voice' }));
     expect(
-      screen.queryByLabelText('Message #raid-voice'),
+      screen.queryByRole('region', { name: 'Voice call' }),
     ).not.toBeInTheDocument();
   });
 

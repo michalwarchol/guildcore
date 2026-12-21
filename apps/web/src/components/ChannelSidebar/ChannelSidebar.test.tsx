@@ -10,9 +10,27 @@ import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Channel, ChannelTree } from '../../api/channels';
 import type { UnreadMentions } from '../../api/mentions';
+import type { GuildMemberList } from '../../api/guilds';
 import type { GuildReadState } from '../../api/read-state';
+import type { GuildVoice } from '../../api/voice';
+import { joinVoice } from '../../voice/voice-session';
 import { ChannelSidebar } from './ChannelSidebar';
 import styles from './ChannelSidebar.module.scss';
+
+vi.mock('../../realtime/messages-socket', () => ({
+  retainMessagesSocket: () => ({
+    connected: false,
+    emit: vi.fn(),
+    on: vi.fn(),
+    off: vi.fn(),
+  }),
+  releaseMessagesSocket: vi.fn(),
+}));
+
+vi.mock('../../voice/voice-session', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../voice/voice-session')>()),
+  joinVoice: vi.fn(async () => undefined),
+}));
 
 const guildId = 'guild-1';
 const raidsId = '11111111-1111-4111-8111-111111111111';
@@ -62,6 +80,29 @@ const managedTree: ChannelTree = {
   channels: [channel('channel-lobby', 'lobby', 'text', null)],
 };
 
+function member(id: string, displayName: string) {
+  return {
+    id,
+    username: id,
+    displayName,
+    avatarUrl: null,
+    joinedAt: '2026-01-01T00:00:00.000Z',
+    tier: 'member' as const,
+  };
+}
+
+const members: GuildMemberList = {
+  ownerId: 'user-owner',
+  canManageMembers: true,
+  viewerTier: 'administrator',
+  online: [
+    member('user-owner', 'Olga'),
+    member('user-ada', 'Ada'),
+    member('user-bea', 'Bea'),
+  ],
+  offline: [],
+};
+
 const calls: Array<{ url: string; method: string; body: string | null }> = [];
 
 function SidebarHarness(): React.JSX.Element {
@@ -102,6 +143,7 @@ function stubTree(
   tree: ChannelTree,
   mentions: UnreadMentions = { channels: [] },
   readState: GuildReadState = { channels: [] },
+  voice: GuildVoice = { channels: [] },
 ): void {
   calls.length = 0;
   document.cookie = 'guildcore.csrf=token-1';
@@ -113,6 +155,15 @@ function stubTree(
       calls.push({ url: requestUrl(input), method, body });
       if (requestUrl(input).endsWith('/read-state')) {
         return Response.json(readState);
+      }
+      if (requestUrl(input).endsWith('/voice')) {
+        return Response.json(voice);
+      }
+      if (requestUrl(input).endsWith('/users/me')) {
+        return Response.json({ id: 'user-ada', displayName: 'Ada' });
+      }
+      if (requestUrl(input).endsWith('/members')) {
+        return Response.json(members);
       }
       if (/\/channels\/[^/]+\/read$/.test(requestUrl(input))) {
         return new Response(null, { status: 204 });
@@ -162,6 +213,63 @@ function dataTransfer(): DataTransfer {
 describe('ChannelSidebar', () => {
   beforeEach(() => {
     stubTree(managedTree);
+  });
+
+  it('joins a voice channel and keeps the open text channel', async () => {
+    stubTree(managedTree);
+    renderSidebar();
+    const lobby = await screen.findByRole('button', {
+      name: 'lobby, text channel',
+    });
+    fireEvent.click(lobby);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'raid-voice, voice channel' }),
+    );
+
+    expect(joinVoice).toHaveBeenCalledWith(
+      { guildId, channelId: 'channel-voice', channelName: 'raid-voice' },
+      expect.any(Function),
+      expect.any(Function),
+    );
+    expect(lobby).toHaveAttribute('aria-current', 'true');
+  });
+
+  it('lists people in a voice channel and lets moderators disconnect them', async () => {
+    stubTree(managedTree, undefined, undefined, {
+      channels: [
+        {
+          channelId: 'channel-voice',
+          participants: ['user-owner', 'user-ada', 'user-bea'].map(
+            (userId) => ({ userId, joinedAt: '2026-01-01T00:00:00.000Z' }),
+          ),
+        },
+      ],
+    });
+    renderSidebar();
+
+    const list = await screen.findByRole('list', { name: 'In raid-voice' });
+    expect(await within(list).findByText('Bea')).toBeInTheDocument();
+    expect(within(list).getAllByRole('listitem')).toHaveLength(3);
+    // Neither the owner nor the reader can be disconnected.
+    const action = await within(list).findByRole('button', {
+      name: /^Voice actions for/,
+    });
+    expect(action).toHaveAccessibleName('Voice actions for Bea');
+
+    fireEvent.click(action);
+    fireEvent.click(
+      screen.getByRole('menuitem', { name: 'Disconnect from voice' }),
+    );
+    await waitFor(() =>
+      expect(calls).toContainEqual(
+        expect.objectContaining({
+          method: 'DELETE',
+          url: expect.stringMatching(
+            /\/voice\/channels\/channel-voice\/participants\/user-bea$/,
+          ),
+        }),
+      ),
+    );
   });
 
   it('marks the chosen channel as current', async () => {
