@@ -15,6 +15,7 @@ import { StoredImages } from '../../storage/stored-images.service';
 import { SessionService } from '../auth/session.service';
 import type { Notification } from '../notifications/notification.entity';
 import { NotificationsService } from '../notifications/notifications.service';
+import { PresenceService } from '../presence/presence.service';
 import { User } from '../users/user.entity';
 import { GuildMember } from './guild-member.entity';
 import { Guild } from './guild.entity';
@@ -57,7 +58,8 @@ export interface GuildMemberList {
   ownerId: string;
   canManageMembers: boolean;
   viewerTier: MemberTier;
-  members: ListedGuildMember[];
+  online: ListedGuildMember[];
+  offline: ListedGuildMember[];
 }
 
 interface MemberQueryRow {
@@ -88,6 +90,7 @@ export class GuildsService {
     private readonly images: StoredImages,
     private readonly notifications: NotificationsService,
     private readonly sessions: SessionService,
+    private readonly presence: PresenceService,
   ) {}
 
   /** Names of the guilds the user owns, read with `manager` when given. */
@@ -191,6 +194,15 @@ export class GuildsService {
       .getMany();
   }
 
+  /** Ids of every guild the user belongs to, in no particular order. */
+  async guildIdsForUser(userId: string): Promise<string[]> {
+    const rows = await this.members.find({
+      select: { guildId: true },
+      where: { userId },
+    });
+    return rows.map((row) => row.guildId);
+  }
+
   /** Whether the two users are members of at least one guild together. */
   async sharesGuild(userId: string, otherUserId: string): Promise<boolean> {
     if (userId === otherUserId) {
@@ -273,11 +285,17 @@ export class GuildsService {
       throw new NotFoundException('Guild not found');
     }
     const members = await this.memberRows(guildId);
+    const connected = await this.presence.onlineAmong(
+      members.map((member) => member.id),
+    );
+    // The caller is here, even if their socket has not registered yet.
+    connected.add(userId);
     return {
       ownerId: guild.ownerId,
       canManageMembers: canManageMembers(granted),
       viewerTier: memberTier(granted),
-      members,
+      online: members.filter((member) => connected.has(member.id)),
+      offline: members.filter((member) => !connected.has(member.id)),
     };
   }
 

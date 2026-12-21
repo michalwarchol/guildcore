@@ -11,9 +11,11 @@ import {
   type MemberTier,
 } from '../../api/guilds';
 import { useGuildSteamActivity } from '../../api/steam';
+import { useGuildPresence } from '../../realtime/use-guild-presence';
 import { Alert, type AlertVariant } from '../Alert/Alert';
 import { Button } from '../Button/Button';
 import { Dialog } from '../Dialog/Dialog';
+import { MemberGroup } from '../MemberGroup/MemberGroup';
 import { MemberProfileDialog } from '../MemberProfileDialog/MemberProfileDialog';
 import { MemberRow } from '../MemberRow/MemberRow';
 import type { MenuOption } from '../MenuButton/MenuButton';
@@ -31,6 +33,7 @@ export function MembersSection({
   const setMemberTier = useSetMemberTier(guildId);
   const currentUser = useCurrentUser();
   const steamActivity = useGuildSteamActivity(guildId);
+  useGuildPresence(guildId);
   const [pending, setPending] = useState<GuildMember | null>(null);
   const [profileMember, setProfileMember] = useState<GuildMember | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -93,25 +96,30 @@ export function MembersSection({
           </p>
         ) : !list ? (
           <p className={styles.status}>Loading members</p>
-        ) : list.members.length === 0 ? (
-          <p className={styles.status}>No members</p>
         ) : (
-          <ul className={styles.members}>
-            {list.members.map((member) => (
-              <li key={member.id}>
-                <MemberRow
-                  member={member}
-                  playing={playingByUser.get(member.id)}
-                  onOpenProfile={() => setProfileMember(member)}
-                  options={memberOptions(list, member, currentUser.data?.id, {
-                    onRemove: setPending,
-                    onChangeTier: changeTier,
-                    tierPending: setMemberTier.isPending,
-                  })}
-                />
-              </li>
-            ))}
-          </ul>
+          (['online', 'offline'] as const).map((presence) => (
+            <MemberGroup
+              key={presence}
+              title={presence === 'online' ? 'Online' : 'Offline'}
+              count={list[presence].length}
+            >
+              {list[presence].map((member) => (
+                <li key={member.id}>
+                  <MemberRow
+                    member={member}
+                    offline={presence === 'offline'}
+                    playing={playingByUser.get(member.id)}
+                    onOpenProfile={() => setProfileMember(member)}
+                    options={memberOptions(list, member, currentUser.data?.id, {
+                      onRemove: setPending,
+                      onChangeTier: changeTier,
+                      tierPending: setMemberTier.isPending,
+                    })}
+                  />
+                </li>
+              ))}
+            </MemberGroup>
+          ))
         )}
       </nav>
       {notice ? (

@@ -618,7 +618,7 @@ CONNECT_VOICE
 SPEAK_VOICE
 ```
 
-The current slice uses guild roles only. Channel permission overrides and DM `channel_members` are deferred; role bitsets stay compatible with a later allow/deny layer. `GET /api/v1/guilds/:guildId/members` lists every member for any guild member, highest role position first, and reports `canManageMembers` when the caller has `ADMINISTRATOR` or `MANAGE_GUILD`. `DELETE /api/v1/guilds/:guildId/members/:userId` removes a member for those same permissions. The owner cannot be removed. A non-member receives `404`. Only the owner can delete a guild. `DELETE /api/v1/guilds/:id` removes it, and memberships, roles, channels, messages, and invitations cascade with the row. Any other member receives `403`. Every guild member can invite; inviting is membership, not a permission bit. Invitation links last 24 hours, are multi-use until revoked or expired, and are addressed by these routes:
+The current slice uses guild roles only. Channel permission overrides and DM `channel_members` are deferred; role bitsets stay compatible with a later allow/deny layer. `GET /api/v1/guilds/:guildId/members` lists every member for any guild member as `online` and `offline` arrays, each highest role position first (the caller is always online), and reports `canManageMembers` when the caller has `ADMINISTRATOR` or `MANAGE_GUILD`. `DELETE /api/v1/guilds/:guildId/members/:userId` removes a member for those same permissions. The owner cannot be removed. A non-member receives `404`. Only the owner can delete a guild. `DELETE /api/v1/guilds/:id` removes it, and memberships, roles, channels, messages, and invitations cascade with the row. Any other member receives `403`. Every guild member can invite; inviting is membership, not a permission bit. Invitation links last 24 hours, are multi-use until revoked or expired, and are addressed by these routes:
 
 ```http
 POST   /api/v1/guilds/:guildId/invitations
@@ -919,8 +919,8 @@ Use `last_synced_at`, bounded refresh, failure backoff and graceful private-prof
 Example key conventions:
 
 ```text
-presence:user:{userId}        # calculated online state / heartbeat TTL
-presence:socket:{socketId}    # active connection marker
+presence:user:{userId}        # sorted set: socket id -> last seen (ms); stale after 90 s
+presence:online               # users with at least one entry, for the sweep
 rate-limit:{action}:{id}      # abuse controls
 steam:refresh:{steamId}       # deduplication/locking where appropriate
 ```

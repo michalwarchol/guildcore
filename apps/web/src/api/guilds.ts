@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { routes } from '../routes';
 import { currentUserQueryKey, request, type UserProfile } from './auth';
@@ -62,7 +67,22 @@ export interface GuildMemberList {
   canManageMembers: boolean;
   /** The caller's own tier. */
   viewerTier: MemberTier;
-  members: GuildMember[];
+  /** Members with Guildcore open somewhere, the caller included. */
+  online: GuildMember[];
+  offline: GuildMember[];
+}
+
+/** Every member, online first, for views that do not care about presence. */
+export function allMembers(list: GuildMemberList | undefined): GuildMember[] {
+  return list ? [...list.online, ...list.offline] : [];
+}
+
+export const PRESENCE_CHANGED_EVENT = 'user.presence_changed';
+
+export interface PresenceChangedEvent {
+  guildId: string;
+  userId: string;
+  status: 'online' | 'offline';
 }
 
 const TIER_RANK: Record<MemberTier, number> = {
@@ -90,6 +110,62 @@ export function canAssignTier(
 
 export function guildMembersQueryKey(guildId: string) {
   return ['guilds', guildId, 'members'] as const;
+}
+
+function compareListed(left: GuildMember, right: GuildMember): number {
+  const byTier = TIER_RANK[right.tier] - TIER_RANK[left.tier];
+  if (byTier !== 0) {
+    return byTier;
+  }
+  const byName = left.displayName.localeCompare(right.displayName);
+  return byName !== 0 ? byName : left.username.localeCompare(right.username);
+}
+
+function insertSorted(
+  members: GuildMember[],
+  member: GuildMember,
+): GuildMember[] {
+  const index = members.findIndex((other) => compareListed(member, other) < 0);
+  return index === -1
+    ? [...members, member]
+    : [...members.slice(0, index), member, ...members.slice(index)];
+}
+
+/**
+ * Moves a member between the cached online and offline lists. Returns false
+ * when the member is not in the cached list (or nothing is cached), so the
+ * caller can reload it.
+ */
+export function applyPresence(
+  queryClient: QueryClient,
+  guildId: string,
+  event: PresenceChangedEvent,
+): boolean {
+  const list = queryClient.getQueryData<GuildMemberList>(
+    guildMembersQueryKey(guildId),
+  );
+  if (!list) {
+    return false;
+  }
+  const goingOnline = event.status === 'online';
+  const [from, to] = goingOnline
+    ? [list.offline, list.online]
+    : [list.online, list.offline];
+  if (to.some((member) => member.id === event.userId)) {
+    return true;
+  }
+  const member = from.find((candidate) => candidate.id === event.userId);
+  if (!member) {
+    return false;
+  }
+  const remaining = from.filter((candidate) => candidate.id !== event.userId);
+  const moved = insertSorted(to, member);
+  queryClient.setQueryData<GuildMemberList>(guildMembersQueryKey(guildId), {
+    ...list,
+    online: goingOnline ? moved : remaining,
+    offline: goingOnline ? remaining : moved,
+  });
+  return true;
 }
 
 export function useGuilds(enabled = true) {

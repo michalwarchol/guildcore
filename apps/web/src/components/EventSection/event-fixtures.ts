@@ -60,7 +60,8 @@ export function memberList(canManageMembers: boolean): GuildMemberList {
     ownerId: 'host',
     canManageMembers,
     viewerTier: canManageMembers ? 'moderator' : 'member',
-    members: [
+    offline: [],
+    online: [
       {
         id: 'host',
         username: 'zara',

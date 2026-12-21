@@ -26,6 +26,10 @@ type Story = StoryObj<typeof meta>;
 
 export const NameOnly: Story = {};
 
+export const Offline: Story = {
+  args: { offline: true },
+};
+
 export const WithRemoveAction: Story = {
   args: {
     options: [

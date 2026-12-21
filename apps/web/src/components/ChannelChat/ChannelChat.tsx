@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useCurrentUser } from '../../api/auth';
-import { useGuildMembers, type MemberTier } from '../../api/guilds';
+import { allMembers, useGuildMembers, type MemberTier } from '../../api/guilds';
 import {
   usePinMessage,
   usePinnedMessages,
@@ -67,12 +67,13 @@ function ChannelChatView({
   const memberTiers = useMemo(
     () =>
       new Map<string, MemberTier>(
-        members.data?.members.map((member) => [member.id, member.tier]) ?? [],
+        allMembers(members.data).map((member) => [member.id, member.tier]) ??
+          [],
       ),
     [members.data],
   );
   const membersById = useMemo(
-    () => mentionMembers(members.data?.members),
+    () => mentionMembers(allMembers(members.data)),
     [members.data],
   );
   const subscribeError = useChannelMessages(channel.id);
@@ -263,7 +264,7 @@ function ChannelChatView({
         channelName={channel.name}
         {...composer.composerProps}
         onCreateEvent={events.beginCreate}
-        members={members.data?.members}
+        members={members.data ? allMembers(members.data) : undefined}
       />
       <EventModal {...events.modalProps} />
       <RemoveEventDialog {...events.removeDialogProps} />
