@@ -106,7 +106,8 @@ function membersResponse(): Response {
     ownerId: 'user-2',
     canManageMembers: false,
     viewerTier: 'member',
-    members: [
+    offline: [],
+    online: [
       {
         id: 'user-2',
         username: 'mina',
@@ -672,7 +673,8 @@ describe('ChannelChat', () => {
               ownerId: 'user-2',
               canManageMembers: false,
               viewerTier: 'member',
-              members: [],
+              online: [],
+              offline: [],
             });
           }
           if (method === 'POST' && url.endsWith('/events')) {
@@ -1159,7 +1161,8 @@ describe('ChannelChat', () => {
               ownerId: MINA,
               canManageMembers: false,
               viewerTier: 'member',
-              members: [
+              offline: [],
+              online: [
                 {
                   ...mina,
                   joinedAt: '2026-12-01T00:00:00.000Z',

@@ -196,7 +196,8 @@ describe('AppHomePage', () => {
             ownerId: ashenKeep.ownerId,
             canManageMembers: false,
             viewerTier: 'member',
-            members: [
+            offline: [],
+            online: [
               {
                 id: user.id,
                 username: user.username,
@@ -427,7 +428,8 @@ describe('AppHomePage', () => {
             ownerId: northwatch.ownerId,
             canManageMembers: false,
             viewerTier: 'member',
-            members: [
+            offline: [],
+            online: [
               {
                 id: user.id,
                 username: user.username,
@@ -573,7 +575,8 @@ describe('AppHomePage', () => {
               ownerId: user.id,
               canManageMembers: false,
               viewerTier: 'member',
-              members: [],
+              online: [],
+              offline: [],
             });
           }
           return json(user);

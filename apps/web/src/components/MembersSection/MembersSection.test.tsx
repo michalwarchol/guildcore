@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -13,13 +14,43 @@ import { publicSteamProfile } from '../MemberSteamProfile/member-steam-fixtures'
 import { currentUserQueryKey } from '../../api/auth';
 import { MembersSection } from './MembersSection';
 
+const handlers = vi.hoisted(
+  () => new Map<string, Set<(payload: unknown) => void>>(),
+);
+
+const socket = vi.hoisted(() => ({
+  connected: true,
+  emit: vi.fn(),
+  on: vi.fn((event: string, handler: (payload: unknown) => void) => {
+    const set = handlers.get(event) ?? new Set();
+    set.add(handler);
+    handlers.set(event, set);
+  }),
+  off: vi.fn((event: string, handler: (payload: unknown) => void) => {
+    handlers.get(event)?.delete(handler);
+  }),
+}));
+
+vi.mock('../../realtime/messages-socket', () => ({
+  retainMessagesSocket: () => socket,
+  releaseMessagesSocket: vi.fn(),
+}));
+
+function fire(event: string, payload: unknown): void {
+  act(() => {
+    for (const handler of handlers.get(event) ?? []) {
+      handler(payload);
+    }
+  });
+}
+
 const guildId = 'guild-1';
 
 const list: GuildMemberList = {
   ownerId: 'user-owner',
   canManageMembers: true,
   viewerTier: 'administrator',
-  members: [
+  online: [
     {
       id: 'user-owner',
       username: 'zara',
@@ -28,6 +59,8 @@ const list: GuildMemberList = {
       joinedAt: '2026-01-01T00:00:00.000Z',
       tier: 'administrator',
     },
+  ],
+  offline: [
     {
       id: 'user-ada',
       username: 'ada',
@@ -220,8 +253,9 @@ describe('MembersSection', () => {
       {
         ...list,
         ownerId: 'user-owner',
-        members: [
-          list.members[0],
+        offline: [],
+        online: [
+          list.online[0],
           {
             id: 'user-self',
             username: 'self',
@@ -371,14 +405,77 @@ describe('MembersSection', () => {
   });
 });
 
+describe('MembersSection presence', () => {
+  beforeEach(() => {
+    vi.unstubAllGlobals();
+    steamActivity = { members: [] };
+    steamProfile = null;
+  });
+
+  it('lists online members above offline ones and dims the offline', async () => {
+    renderSidebar();
+
+    const online = await screen.findByRole('region', { name: 'Online' });
+    const offline = screen.getByRole('region', { name: 'Offline' });
+    expect(
+      within(online).getByRole('button', { name: 'Online — 1' }),
+    ).toHaveAttribute('aria-expanded', 'true');
+    expect(
+      within(offline).getByRole('button', { name: 'Offline — 1' }),
+    ).toHaveAttribute('aria-expanded', 'true');
+    expect(within(online).getByText('Zara Owner')).toBeInTheDocument();
+    expect(within(offline).getByText('Ada Member')).toBeInTheDocument();
+    expect(
+      online.compareDocumentPosition(offline) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      within(offline).getByText('Ada Member').closest('[data-presence]'),
+    ).toHaveAttribute('data-presence', 'offline');
+  });
+
+  it('collapses a group', async () => {
+    renderSidebar();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Offline — 1' }));
+    expect(screen.getByText('Ada Member')).not.toBeVisible();
+    expect(screen.getByText('Zara Owner')).toBeVisible();
+  });
+
+  it('moves a member when their presence changes', async () => {
+    renderSidebar();
+    await screen.findByText('Ada Member');
+
+    fire('user.presence_changed', {
+      guildId,
+      userId: 'user-ada',
+      status: 'online',
+    });
+    const online = screen.getByRole('region', { name: 'Online' });
+    expect(await within(online).findByText('Ada Member')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Offline — 0' }),
+    ).toBeInTheDocument();
+
+    fire('user.presence_changed', {
+      guildId,
+      userId: 'user-owner',
+      status: 'offline',
+    });
+    const offline = screen.getByRole('region', { name: 'Offline' });
+    expect(await within(offline).findByText('Zara Owner')).toBeInTheDocument();
+  });
+});
+
 function rankedList(
   viewerTier: GuildMemberList['viewerTier'],
 ): GuildMemberList {
   return {
     ...list,
     viewerTier,
-    members: [
-      list.members[0],
+    offline: [],
+    online: [
+      list.online[0],
       {
         id: 'user-abe',
         username: 'abe',
@@ -395,7 +492,7 @@ function rankedList(
         joinedAt: '2026-01-01T12:00:00.000Z',
         tier: 'moderator',
       },
-      list.members[1],
+      list.offline[0],
     ],
   };
 }

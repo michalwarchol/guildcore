@@ -73,7 +73,8 @@ function SeededChat({
       ownerId: MINA,
       canManageMembers: false,
       viewerTier: 'member',
-      members: [
+      offline: [],
+      online: [
         {
           id: MINA,
           username: 'mina',

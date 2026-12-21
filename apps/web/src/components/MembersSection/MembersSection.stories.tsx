@@ -10,7 +10,7 @@ const members: GuildMemberList = {
   ownerId: 'user-owner',
   canManageMembers: true,
   viewerTier: 'administrator',
-  members: [
+  online: [
     {
       id: 'user-owner',
       username: 'zara',
@@ -27,6 +27,8 @@ const members: GuildMemberList = {
       joinedAt: '2026-01-01T12:00:00.000Z',
       tier: 'moderator',
     },
+  ],
+  offline: [
     {
       id: 'user-ada',
       username: 'ada',
@@ -120,7 +122,8 @@ export const Empty: Story = {
         ownerId: members.ownerId,
         canManageMembers: false,
         viewerTier: 'member',
-        members: [],
+        online: [],
+        offline: [],
       }}
     />
   ),
