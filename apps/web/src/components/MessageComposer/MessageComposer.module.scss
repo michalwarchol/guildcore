@@ -20,11 +20,12 @@
   border: 0;
 }
 
+// The gaps in this row leave room for the 8px focus outline of each control.
 .field {
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--space-8);
+  gap: var(--space-12);
 }
 
 // Opens above the field, so it never pushes the composer down.
@@ -74,7 +75,7 @@
 .tools {
   display: flex;
   flex: none;
-  gap: var(--space-4);
+  gap: var(--space-12);
 }
 
 .fileInput {
@@ -141,8 +142,8 @@
 
 .actions {
   display: flex;
-  justify-content: flex-end;
-  gap: var(--space-8);
+  flex: none;
+  gap: var(--space-12);
 }
 
 .error {

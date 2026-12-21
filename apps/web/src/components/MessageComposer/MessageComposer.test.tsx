@@ -124,6 +124,34 @@ describe('MessageComposer', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('shows icon-only actions on the same row as the field', () => {
+    const { rerender } = render(
+      <MessageComposer channelName="general" onSend={vi.fn()} />,
+    );
+    const row = screen.getByLabelText('Message #general').parentElement;
+    const send = screen.getByRole('button', { name: 'Send' });
+    expect(row).toContainElement(send);
+    expect(send).toHaveAttribute('type', 'submit');
+    expect(send.textContent).toBe('');
+    expect(
+      screen.queryByRole('button', { name: 'Cancel' }),
+    ).not.toBeInTheDocument();
+
+    rerender(
+      <MessageComposer
+        channelName="general"
+        editing
+        onSend={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    for (const name of ['Cancel', 'Save']) {
+      const button = screen.getByRole('button', { name });
+      expect(row).toContainElement(button);
+      expect(button.textContent).toBe('');
+    }
+  });
+
   it('offers event creation only when it is wired up and not editing', () => {
     const onCreateEvent = vi.fn();
     const { rerender } = render(

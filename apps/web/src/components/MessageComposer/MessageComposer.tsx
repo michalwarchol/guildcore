@@ -14,7 +14,6 @@ import {
   type MessageFiles,
 } from '../../api/messages';
 import { useObjectUrl } from '../../use-object-url';
-import { Button } from '../Button/Button';
 import { FileCard } from '../FileCard/FileCard';
 import { IconButton } from '../IconButton/IconButton';
 import { Icons } from '../Icons/Icons';
@@ -368,21 +367,23 @@ export function MessageComposer({
           onBlur={() => setCaret(null)}
           onKeyDown={onKeyDown}
         />
-      </div>
-      <div className={styles.actions}>
-        {editing && onCancel ? (
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onCancel}
-            disabled={sending}
-          >
-            Cancel
-          </Button>
-        ) : null}
-        <Button type="submit" disabled={!canSend}>
-          {editing ? 'Save' : 'Send'}
-        </Button>
+        <div className={styles.actions}>
+          {editing && onCancel ? (
+            <IconButton
+              icon={Icons.Close}
+              variant="outline"
+              aria-label="Cancel"
+              disabled={sending}
+              onClick={onCancel}
+            />
+          ) : null}
+          <IconButton
+            type="submit"
+            icon={Icons.Send}
+            aria-label={editing ? 'Save' : 'Send'}
+            disabled={!canSend}
+          />
+        </div>
       </div>
       {tooLong ? (
         <p className={styles.error} role="alert">
