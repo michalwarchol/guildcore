@@ -11,6 +11,8 @@ export type MemberRowProps = {
   /** The Steam game the member is playing, if they show it. */
   playing?: string | null;
   onOpenProfile?: () => void;
+  /** Dims the member, who has no open connection. */
+  offline?: boolean;
 };
 
 export function MemberRow({
@@ -18,6 +20,7 @@ export function MemberRow({
   options,
   playing,
   onOpenProfile,
+  offline = false,
 }: MemberRowProps): React.JSX.Element {
   const identity = (
     <>
@@ -42,7 +45,12 @@ export function MemberRow({
   );
 
   return (
-    <div className={styles.row}>
+    <div
+      className={[styles.row, offline ? styles.offline : '']
+        .filter(Boolean)
+        .join(' ')}
+      data-presence={offline ? 'offline' : 'online'}
+    >
       {onOpenProfile ? (
         <button
           type="button"

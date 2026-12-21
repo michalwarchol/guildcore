@@ -58,6 +58,15 @@
   font-size: var(--font-size-12);
 }
 
+.offline .identity {
+  opacity: 0.45;
+}
+
+.offline:hover .identity,
+.offline:focus-within .identity {
+  opacity: 0.7;
+}
+
 .actions {
   flex: none;
   opacity: 0;

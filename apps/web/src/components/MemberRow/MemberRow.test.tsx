@@ -79,4 +79,18 @@ describe('MemberRow', () => {
 
     expect(onOpenProfile).toHaveBeenCalledTimes(1);
   });
+
+  it('marks an offline member so they can be dimmed', () => {
+    const { container, rerender } = render(<MemberRow member={member} />);
+    expect(container.firstElementChild).toHaveAttribute(
+      'data-presence',
+      'online',
+    );
+
+    rerender(<MemberRow member={member} offline />);
+    expect(container.firstElementChild).toHaveAttribute(
+      'data-presence',
+      'offline',
+    );
+  });
 });
