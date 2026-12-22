@@ -104,6 +104,7 @@ const linkedSteam = {
 };
 
 let steamIntegration: unknown = { linked: false };
+let voiceSettings = { inputMode: 'voice_activity', voiceKey: null };
 
 function requestUrl(input: RequestInfo | URL): string {
   if (typeof input === 'string') {
@@ -136,6 +137,9 @@ function stubFetch(
     if (url.endsWith('/api/v1/integrations/steam')) {
       return json(steamIntegration);
     }
+    if (url.endsWith('/api/v1/voice/settings')) {
+      return json(voiceSettings);
+    }
     return json(user);
   });
   vi.stubGlobal('fetch', mock);
@@ -147,6 +151,7 @@ describe('UserSettingsPage', () => {
     vi.restoreAllMocks();
     document.cookie = 'guildcore.csrf=token-1';
     steamIntegration = { linked: false };
+    voiceSettings = { inputMode: 'voice_activity', voiceKey: null };
   });
 
   it('shows the profile', async () => {
@@ -613,6 +618,77 @@ describe('UserSettingsPage', () => {
       expect(JSON.parse(init?.body as string)).toEqual({
         currentPassword: 'password123',
       });
+    });
+  });
+
+  describe('voice', () => {
+    /** A server that stores what it is sent. */
+    function save(init?: RequestInit): Response {
+      voiceSettings = JSON.parse(init?.body as string);
+      return json(voiceSettings);
+    }
+
+    it('comes before Appearance', () => {
+      stubFetch();
+      renderPage();
+      const nav = screen.getByRole('navigation', { name: 'Settings sections' });
+      expect(
+        within(nav)
+          .getAllByRole('button')
+          .map((button) => button.textContent),
+      ).toEqual(['Profile', 'Security', 'Account', 'Voice', 'Appearance']);
+    });
+
+    it('saves push-to-talk and its key, and keeps the key when switching back', async () => {
+      stubFetch(save);
+      renderPage('/app/settings?tab=voice');
+
+      const pushToTalk = await screen.findByRole('radio', {
+        name: 'Push-to-talk',
+      });
+      expect(
+        screen.getByRole('radio', { name: 'Voice activity' }),
+      ).toBeChecked();
+      expect(screen.queryByText('Push-to-talk key')).not.toBeInTheDocument();
+
+      fireEvent.click(pushToTalk);
+      const key = await screen.findByRole('button', {
+        name: 'Push-to-talk key: Set a key',
+      });
+      fireEvent.click(key);
+      fireEvent.keyDown(key, { code: 'KeyV' });
+      expect(
+        await screen.findByRole('button', { name: 'Push-to-talk key: V' }),
+      ).toBeInTheDocument();
+      await waitFor(() =>
+        expect(voiceSettings).toEqual({
+          inputMode: 'push_to_talk',
+          voiceKey: 'KeyV',
+        }),
+      );
+
+      fireEvent.click(screen.getByRole('radio', { name: 'Voice activity' }));
+      await waitFor(() =>
+        expect(voiceSettings).toEqual({
+          inputMode: 'voice_activity',
+          voiceKey: 'KeyV',
+        }),
+      );
+      expect(screen.queryByText('Push-to-talk key')).not.toBeInTheDocument();
+    });
+
+    it('goes back to the stored settings when saving fails', async () => {
+      stubFetch(() => json({ message: 'no' }, 500));
+      renderPage('/app/settings?tab=voice');
+      fireEvent.click(
+        await screen.findByRole('radio', { name: 'Push-to-talk' }),
+      );
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Voice settings could not be saved. Try again.',
+      );
+      expect(
+        screen.getByRole('radio', { name: 'Voice activity' }),
+      ).toBeChecked();
     });
   });
 
