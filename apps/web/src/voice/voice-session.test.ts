@@ -1,5 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Session from './voice-session';
+import { defaultVoiceSettings as openMic } from './voice-settings';
 
 type Handler = (...args: never[]) => void;
 
@@ -8,12 +10,19 @@ const sdk = vi.hoisted(() => {
     isSpeaking = false;
     isMicrophoneEnabled = false;
     trackPublications = new Map<string, unknown>();
+    createTracks = vi.fn(() => FakeRoom.openMicrophone());
+    publishTrack = vi.fn(async (track: unknown) => {
+      this.trackPublications.set('mic', { source: 'microphone', track });
+    });
     identity: string;
     joinedAt: Date;
     constructor(identity: string, second: number) {
       this.identity = identity;
       this.joinedAt = new Date(second * 1000);
     }
+    unpublishTrack = vi.fn(async (_track: unknown, _stop?: boolean) => {
+      this.trackPublications.delete('mic');
+    });
     setMicrophoneEnabled = vi.fn(async (enabled: boolean) => {
       this.isMicrophoneEnabled = enabled;
     });
@@ -22,6 +31,13 @@ const sdk = vi.hoisted(() => {
   class FakeRoom {
     static all: FakeRoom[] = [];
     static microphoneError: Error | null = null;
+    static openMicrophone = async () => [
+      {
+        mute: vi.fn(async () => undefined),
+        stop: vi.fn(),
+        mediaStreamTrack: { readyState: 'live' },
+      },
+    ];
     handlers = new Map<string, ((...args: unknown[]) => void)[]>();
     localParticipant = new FakeParticipant('me', 2);
     remoteParticipants = new Map<string, FakeParticipant>();
@@ -32,7 +48,7 @@ const sdk = vi.hoisted(() => {
     constructor() {
       FakeRoom.all.push(this);
       if (FakeRoom.microphoneError) {
-        this.localParticipant.setMicrophoneEnabled.mockRejectedValue(
+        this.localParticipant.createTracks.mockRejectedValue(
           FakeRoom.microphoneError,
         );
       }
@@ -53,7 +69,10 @@ const sdk = vi.hoisted(() => {
       Room: FakeRoom,
       RoomEvent: new Proxy({}, { get: (_target, name) => name }),
       AudioPresets: { speech: {} },
-      Track: { Kind: { Audio: 'audio' } },
+      Track: {
+        Kind: { Audio: 'audio' },
+        Source: { Microphone: 'microphone' },
+      },
       DisconnectReason: {
         DUPLICATE_IDENTITY: 2,
         PARTICIPANT_REMOVED: 4,
@@ -68,8 +87,18 @@ vi.mock('livekit-client', () => sdk.module);
 const raid = { guildId: 'g', channelId: 'raid', channelName: 'Raid' };
 const lobby = { guildId: 'g', channelId: 'lobby', channelName: 'Lobby' };
 
-function access(canSpeak = true) {
-  return vi.fn(async () => ({ url: 'ws://voice', token: 'token', canSpeak }));
+const pushToTalk = { inputMode: 'push_to_talk', voiceKey: 'KeyV' } as const;
+
+function access(
+  canSpeak = true,
+  settings: Session.VoiceAccess['settings'] = openMic,
+) {
+  return vi.fn(async () => ({
+    url: 'ws://voice',
+    token: 'token',
+    canSpeak,
+    settings,
+  }));
 }
 
 function fire(
@@ -84,7 +113,7 @@ function fire(
 
 function audioTrack() {
   const element = document.createElement('audio');
-  return { kind: 'audio', attach: () => element, detach: () => [element] };
+  return { kind: 'audio', attach: () => element, detach: () => [] };
 }
 
 describe('voice session', () => {
@@ -98,6 +127,9 @@ describe('voice session', () => {
     vi.resetModules();
     voice = await import('./voice-session');
   });
+
+  // Otherwise the key listener of a call outlives its test.
+  afterEach(() => voice.leaveVoice());
 
   function lastRoom() {
     const room = sdk.FakeRoom.all.at(-1);
@@ -146,7 +178,12 @@ describe('voice session', () => {
       () => new Promise((resolve) => (release = resolve)),
     );
     await voice.joinVoice(lobby, access());
-    release({ url: 'ws://voice', token: 'late', canSpeak: true });
+    release({
+      url: 'ws://voice',
+      token: 'late',
+      canSpeak: true,
+      settings: openMic,
+    });
     await slow;
 
     expect(sdk.FakeRoom.all).toHaveLength(1);
@@ -163,7 +200,12 @@ describe('voice session', () => {
       () => new Promise((resolve) => (release = resolve)),
     );
     voice.leaveVoice();
-    release({ url: 'ws://voice', token: 'late', canSpeak: true });
+    release({
+      url: 'ws://voice',
+      token: 'late',
+      canSpeak: true,
+      settings: openMic,
+    });
     await joining;
     expect(sdk.FakeRoom.all).toHaveLength(0);
     expect(voice.getVoiceSession().status).toBe('idle');
@@ -226,6 +268,46 @@ describe('voice session', () => {
     expect(room.localParticipant.isMicrophoneEnabled).toBe(true);
   });
 
+  it('withdraws the microphone while muted and brings the same one back', async () => {
+    await voice.joinVoice(raid, access());
+    const { localParticipant } = lastRoom();
+    const [track] = await localParticipant.createTracks.mock.results[0].value;
+
+    await voice.toggleMute();
+    expect(localParticipant.unpublishTrack).toHaveBeenCalledWith(track, false);
+    expect(track.stop).not.toHaveBeenCalled();
+    expect(voice.getVoiceSession().people[0].muted).toBe(true);
+
+    await voice.toggleMute();
+    expect(localParticipant.createTracks).toHaveBeenCalledTimes(1);
+    expect(localParticipant.publishTrack).toHaveBeenCalledTimes(2);
+    expect(localParticipant.isMicrophoneEnabled).toBe(true);
+  });
+
+  it('releases the microphone when leaving while muted', async () => {
+    await voice.joinVoice(raid, access());
+    const [track] =
+      await lastRoom().localParticipant.createTracks.mock.results[0].value;
+    await voice.toggleMute();
+    voice.leaveVoice();
+    expect(track.stop).toHaveBeenCalled();
+  });
+
+  it('tells others who are muted from those who are only silent', async () => {
+    await voice.joinVoice(raid, access());
+    const room = lastRoom();
+    const silent = new sdk.FakeParticipant('silent', 3);
+    silent.trackPublications.set('t', { source: 'microphone' });
+    room.remoteParticipants.set('silent', silent);
+    room.remoteParticipants.set('muted', new sdk.FakeParticipant('muted', 4));
+    fire(room, 'TrackMuted');
+    expect(voice.getVoiceSession().people).toMatchObject([
+      { userId: 'me', muted: false },
+      { userId: 'silent', muted: false },
+      { userId: 'muted', muted: true },
+    ]);
+  });
+
   it('stays muted after undeafening when the user had muted', async () => {
     await voice.joinVoice(raid, access());
     await voice.toggleMute();
@@ -282,6 +364,15 @@ describe('voice session', () => {
     });
   });
 
+  it('stops playing a track that was withdrawn', async () => {
+    await voice.joinVoice(raid, access());
+    const track = audioTrack();
+    fire(lastRoom(), 'TrackSubscribed', track);
+    expect(document.querySelectorAll('audio')).toHaveLength(1);
+    fire(lastRoom(), 'TrackUnsubscribed', track);
+    expect(document.querySelectorAll('audio')).toHaveLength(0);
+  });
+
   it.each([
     [2, 'elsewhere'],
     [4, 'removed'],
@@ -309,5 +400,132 @@ describe('voice session', () => {
     expect(voice.getVoiceSession().soundBlocked).toBe(true);
     await voice.enableSound();
     expect(room.startAudio).toHaveBeenCalled();
+  });
+
+  describe('push-to-talk', () => {
+    const press = () => fireEvent.keyDown(document.body, { code: 'KeyV' });
+    const release = () => fireEvent.keyUp(document.body, { code: 'KeyV' });
+
+    function isLive() {
+      return lastRoom().localParticipant.isMicrophoneEnabled;
+    }
+
+    it('joins silently with the microphone ready', async () => {
+      await voice.joinVoice(raid, access(true, pushToTalk));
+      const { localParticipant } = lastRoom();
+      const [track] = await localParticipant.createTracks.mock.results[0].value;
+      expect(localParticipant.publishTrack).toHaveBeenCalledWith(track);
+      expect(track.mute.mock.invocationCallOrder[0]).toBeLessThan(
+        localParticipant.publishTrack.mock.invocationCallOrder[0],
+      );
+      expect(localParticipant.setMicrophoneEnabled).not.toHaveBeenCalledWith(
+        true,
+      );
+      expect(voice.getVoiceSession().muted).toBe(false);
+    });
+
+    it('is live only while the key is held', async () => {
+      await voice.joinVoice(raid, access(true, pushToTalk));
+      press();
+      await vi.waitFor(() => expect(isLive()).toBe(true));
+      release();
+      await vi.waitFor(() => expect(isLive()).toBe(false));
+    });
+
+    it('ends silent when the key is released before the microphone opened', async () => {
+      await voice.joinVoice(raid, access(true, pushToTalk));
+      const { localParticipant } = lastRoom();
+      let open: () => void = () => undefined;
+      localParticipant.setMicrophoneEnabled.mockImplementationOnce(
+        async (enabled) => {
+          await new Promise<void>((resolve) => (open = resolve));
+          localParticipant.isMicrophoneEnabled = enabled;
+        },
+      );
+      localParticipant.setMicrophoneEnabled.mockClear();
+      press();
+      release();
+      open();
+      await vi.waitFor(() =>
+        expect(localParticipant.setMicrophoneEnabled.mock.calls).toEqual([
+          [true],
+          [false],
+        ]),
+      );
+      expect(isLive()).toBe(false);
+    });
+
+    it('stays silent while muted', async () => {
+      await voice.joinVoice(raid, access(true, pushToTalk));
+      await voice.toggleMute();
+      await voice.setTalking(true);
+      expect(isLive()).toBe(false);
+    });
+
+    it('is not shown as muted between presses, only when muted', async () => {
+      await voice.joinVoice(raid, access(true, pushToTalk));
+      const me = () => voice.getVoiceSession().people[0];
+      expect(isLive()).toBe(false);
+      expect(me().muted).toBe(false);
+      await voice.toggleMute();
+      expect(me().muted).toBe(true);
+      await voice.toggleMute();
+      expect(isLive()).toBe(false);
+      expect(me().muted).toBe(false);
+    });
+
+    it('follows settings changed during a call', async () => {
+      await voice.joinVoice(raid, access());
+      expect(isLive()).toBe(true);
+      await voice.applyVoiceSettings({ ...pushToTalk, voiceKey: null });
+      expect(isLive()).toBe(false);
+      await voice.applyVoiceSettings(pushToTalk);
+      press();
+      await vi.waitFor(() => expect(isLive()).toBe(true));
+      await voice.applyVoiceSettings({ ...pushToTalk, voiceKey: 'KeyB' });
+      expect(isLive()).toBe(false);
+      await voice.applyVoiceSettings(openMic);
+      expect(isLive()).toBe(true);
+    });
+
+    it('prefers settings saved while connecting', async () => {
+      let admit: (value: Session.VoiceAccess) => void = () => undefined;
+      const joining = voice.joinVoice(
+        raid,
+        () => new Promise((resolve) => (admit = resolve)),
+      );
+      await voice.applyVoiceSettings(pushToTalk);
+      admit({
+        url: 'ws://voice',
+        token: 'token',
+        canSpeak: true,
+        settings: openMic,
+      });
+      await joining;
+      expect(voice.getVoiceSession().settings).toEqual(pushToTalk);
+      expect(isLive()).toBe(false);
+    });
+
+    it('releases a microphone that arrives after the call ended', async () => {
+      const track = {
+        mute: vi.fn(async () => undefined),
+        stop: vi.fn(),
+        mediaStreamTrack: { readyState: 'live' },
+      };
+      let grant: (tracks: (typeof track)[]) => void = () => undefined;
+      vi.spyOn(sdk.FakeRoom, 'openMicrophone').mockImplementationOnce(
+        () => new Promise((resolve) => (grant = resolve)),
+      );
+      const joining = voice.joinVoice(raid, access(true, pushToTalk));
+      await vi.waitFor(() =>
+        expect(sdk.FakeRoom.openMicrophone).toHaveBeenCalled(),
+      );
+      const { localParticipant } = lastRoom();
+      voice.leaveVoice();
+      grant([track]);
+      await joining;
+      expect(track.stop).toHaveBeenCalled();
+      expect(localParticipant.publishTrack).not.toHaveBeenCalled();
+    });
   });
 });

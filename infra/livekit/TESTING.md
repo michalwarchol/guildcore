@@ -17,6 +17,16 @@ Use two different accounts that are members of the same guild. The same account 
 
 Firefox can hang on "Connecting" here, because it can ignore loopback addresses. Use Chrome, or set `media.peerconnection.ice.loopback` to `true` in `about:config`.
 
+## Push-to-talk
+
+In one account, open user settings, **Voice**, choose **Push-to-talk** and set a key. Then join a call and check that the other account hears you only while the key is held:
+
+- also while you type in the message box;
+- not after you switch to another window with the key down;
+- not while you are muted.
+
+The crossed-out microphone next to your name appears, for both accounts, only while you are muted or deafened, not between presses.
+
 ## On two devices
 
 Everything is set to `localhost` by default, which on another device means that device. These steps use the network address of the computer that runs Guildcore instead. Both devices must be on the same network.

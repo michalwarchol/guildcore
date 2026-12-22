@@ -231,6 +231,7 @@ All primary keys are UUIDs unless explicitly stated. Use `timestamptz` for times
 | `auth_credentials` | `user_id`, `password_hash`, `updated_at` | Only for local password authentication; Argon2id hash |
 | `auth_identities` | `id`, `user_id`, `provider`, `provider_user_id`, `created_at` | Unique `(provider, provider_user_id)`; links external identities |
 | `steam_profiles` | `user_id`, `steam_id`, `persona_name`, `avatar_url`, `profile_url`, `visibility_state`, `last_synced_at` | Optional sync cache; a SteamID64 is a **string** |
+| `voice_settings` | `user_id`, `input_mode`, `voice_key NULL`, `updated_at` | PK `user_id`. `input_mode` is `voice_activity` (default) or `push_to_talk`; `voice_key` is a `KeyboardEvent.code`. Written on the first save; without a row the defaults apply. Owned by `VoiceModule` |
 
 **Session design:** generate a cryptographically random, opaque session secret; send it in a secure cookie; store only its SHA-256 server-side. Sessions live in **Redis**, not PostgreSQL (`SessionStore` in `modules/auth`):
 
@@ -458,9 +459,11 @@ Clients join `guild:{guildId}` with `guild.subscribe` (membership and `VIEW_CHAN
 | `PUT` | `/api/v1/events/:id/participants/me` | Join an event; `409` when full or ended |
 | `DELETE` | `/api/v1/events/:id/participants/me` | Leave an event |
 | `DELETE` | `/api/v1/events/:id` | Remove an event: its creator, or Administrator / Manage Guild |
-| `POST` | `/api/v1/voice/channels/:id/join` | Admit the caller and return `{ url, token, canSpeak }` for LiveKit; `403` without Connect Voice, `404` for non-members and text channels, `503` when voice is not configured |
+| `POST` | `/api/v1/voice/channels/:id/join` | Admit the caller and return `{ url, token, canSpeak, settings }` for LiveKit; `403` without Connect Voice, `404` for non-members and text channels, `503` when voice is not configured |
 | `DELETE` | `/api/v1/voice/channels/:id/participants/:userId` | Disconnect a member from voice: Administrator / Manage Guild, never the owner; they may join again |
 | `GET` | `/api/v1/guilds/:id/voice` | Who is in each voice channel; channels without anyone are left out |
+| `GET` | `/api/v1/voice/settings` | The caller's `{ inputMode, voiceKey }` |
+| `PUT` | `/api/v1/voice/settings` | Replace the caller's voice settings |
 | `POST` | `/api/v1/voice/livekit/webhook` | LiveKit only; `401` without a valid signature |
 | `POST` | `/api/v1/integrations/steam/link` | Start linking Steam for the signed-in user (CSRF token); returns the Steam URL |
 | `POST` | `/api/v1/auth/steam/login` | Start signing in with a linked Steam account; returns the Steam URL |
@@ -513,9 +516,11 @@ Other modules do not know about voice: `VoiceModule` registers listeners on the 
 
 **Web client.** `src/voice/voice-session.ts` owns the one LiveKit room outside React, so the call continues while the user moves between pages and guilds. The LiveKit SDK is loaded on the first join. Mute and deafen are client-side. Deafening also mutes the microphone and asks LiveKit to stop sending audio. Without microphone access the user stays as a listener.
 
+**Input mode.** With voice activity the microphone is on unless muted. With push-to-talk it is on only while the user's key is held, and never while muted or without a key. The join response carries the settings, so the client knows the mode before it opens the microphone. The key works while the page has focus, also in text fields; losing focus counts as letting go. **Muted is not the same as silent:** muting or deafening withdraws the microphone track from the call, while between presses it stays published but silent. Clients therefore show someone as muted exactly when they publish no microphone, and tokens need no permission to share state. A change applies at once to a call in the same tab, elsewhere from the next join.
+
 **Hosting.** LiveKit runs on its own VPS (ADR-009). The files and the runbook are in `infra/livekit/`. TURN, TLS, firewall and load checks there are mandatory before release.
 
-Implemented: join/leave, mute, deafen, participant list, permission checks, disconnecting a member. Later: server-side mute, device picker, per-user volume, push-to-talk, video, screen sharing, and recording (only with a specific consent/retention design).
+Implemented: join/leave, mute, deafen, participant list, permission checks, disconnecting a member, push-to-talk. Later: server-side mute, device picker, per-user volume, video, screen sharing, and recording (only with a specific consent/retention design).
 
 ---
 

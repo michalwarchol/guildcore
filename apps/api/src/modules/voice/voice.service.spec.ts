@@ -63,12 +63,15 @@ describe('VoiceService', () => {
     getForMember: jest.fn(),
   };
   const sessions = { onRevoked: jest.fn(), onRotated: jest.fn() };
+  const savedSettings = { inputMode: 'push_to_talk', voiceKey: 'KeyV' };
+  const settings = { get: jest.fn() };
   let service: VoiceService;
 
   beforeEach(() => {
     jest.clearAllMocks();
     admissions = new Map();
     rosters = new Map();
+    settings.get.mockResolvedValue(savedSettings);
     media.publicUrl.mockReturnValue('ws://livekit');
     media.createToken.mockResolvedValue('token');
     media.activeChannelIds.mockResolvedValue([]);
@@ -90,6 +93,7 @@ describe('VoiceService', () => {
       channels as never,
       guilds as never,
       sessions as never,
+      settings as never,
     );
   });
 
@@ -109,6 +113,7 @@ describe('VoiceService', () => {
         url: 'ws://livekit',
         token: 'token',
         canSpeak: true,
+        settings: savedSettings,
       });
       expect(admissions.get('user')).toEqual({
         guildId: 'guild-1',

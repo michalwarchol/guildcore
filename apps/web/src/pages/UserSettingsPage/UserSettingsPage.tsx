@@ -10,6 +10,7 @@ import { AccountTab } from './AccountTab';
 import { AppearanceTab } from './AppearanceTab';
 import { ProfileTab } from './ProfileTab';
 import { SecurityTab } from './SecurityTab';
+import { VoiceTab } from './VoiceTab';
 import styles from './UserSettingsPage.module.scss';
 
 export const settingsTabParam = 'tab';
@@ -24,6 +25,7 @@ const tabs = [
   { id: 'profile', label: 'Profile', icon: Icons.User },
   { id: 'security', label: 'Security', icon: Icons.Lock },
   { id: 'account', label: 'Account', icon: Icons.Settings },
+  { id: 'voice', label: 'Voice', icon: Icons.Microphone },
   { id: 'appearance', label: 'Appearance', icon: Icons.Palette },
 ] as const satisfies readonly SettingsTab[];
 
@@ -100,6 +102,7 @@ export function UserSettingsPage(): React.JSX.Element {
           {user && activeTab === 'profile' ? <ProfileTab user={user} /> : null}
           {user && activeTab === 'security' ? <SecurityTab /> : null}
           {user && activeTab === 'account' ? <AccountTab user={user} /> : null}
+          {user && activeTab === 'voice' ? <VoiceTab /> : null}
           {user && activeTab === 'appearance' ? <AppearanceTab /> : null}
         </main>
       </div>

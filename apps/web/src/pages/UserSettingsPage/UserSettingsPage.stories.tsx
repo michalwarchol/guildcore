@@ -106,6 +106,11 @@ function SeededPage({ state }: { state: PageState }): React.JSX.Element {
       if (url.endsWith('/api/v1/integrations/steam')) {
         return Response.json({ linked: false });
       }
+      if (url.endsWith('/api/v1/voice/settings')) {
+        return typeof init?.body === 'string'
+          ? Response.json(JSON.parse(init.body))
+          : Response.json({ inputMode: 'push_to_talk', voiceKey: 'KeyV' });
+      }
       if (init?.method === 'PATCH' && init.body instanceof FormData) {
         const displayName = init.body.get('displayName');
         return Response.json({
