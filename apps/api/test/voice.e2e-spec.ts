@@ -20,6 +20,7 @@ import {
   type MediaParticipant,
   VoiceMediaClient,
 } from '../src/modules/voice/voice-media.client';
+import { VoiceSettings } from '../src/modules/voice/voice-settings.entity';
 import type { VoiceParticipantsEvent } from '../src/modules/voice/voice.dto';
 import { VoiceService } from '../src/modules/voice/voice.service';
 
@@ -136,6 +137,7 @@ describe('Voice (e2e)', () => {
       url: 'ws://livekit.test',
       token: expect.any(String),
       canSpeak: true,
+      settings: { inputMode: 'voice_activity', voiceKey: null },
     });
     const claims = JSON.parse(
       Buffer.from(joined.body.token.split('.')[1], 'base64url').toString(),
@@ -323,6 +325,83 @@ describe('Voice (e2e)', () => {
 
     await enter(member, voiceId);
     await waitForRoster(owner, guildId, voiceId, [owner.id, member.id]);
+  });
+
+  describe('settings', () => {
+    const pushToTalk = { inputMode: 'push_to_talk', voiceKey: 'KeyV' };
+
+    function saveSettings(account: Account, body: object): request.Test {
+      return request(server)
+        .put('/api/v1/voice/settings')
+        .set('Origin', origin)
+        .set('Cookie', account.cookies)
+        .set('X-CSRF-Token', account.csrf)
+        .send(body);
+    }
+
+    async function settingsOf(account: Account): Promise<unknown> {
+      const response = await request(server)
+        .get('/api/v1/voice/settings')
+        .set('Cookie', account.cookies)
+        .expect(200);
+      return response.body;
+    }
+
+    it('keeps them per user and sends them with a join', async () => {
+      const { owner, member, voiceId } = await guildWithVoice();
+      const defaults = { inputMode: 'voice_activity', voiceKey: null };
+      expect(await settingsOf(member)).toEqual(defaults);
+
+      const saved = await saveSettings(member, pushToTalk).expect(200);
+      expect(saved.body).toEqual(pushToTalk);
+      expect(await settingsOf(member)).toEqual(pushToTalk);
+      expect(await settingsOf(owner)).toEqual(defaults);
+      const joined = await join(member, voiceId).expect(200);
+      expect(joined.body.settings).toEqual(pushToTalk);
+
+      const noKey = { inputMode: 'push_to_talk', voiceKey: null };
+      await saveSettings(member, noKey).expect(200);
+      expect(await settingsOf(member)).toEqual(noKey);
+    });
+
+    it('rejects invalid input and unauthenticated or forged requests', async () => {
+      const member = await register('settings');
+      for (const body of [
+        {},
+        { inputMode: 'push_to_talk' },
+        { inputMode: 'open', voiceKey: null },
+        { inputMode: 'push_to_talk', voiceKey: '' },
+        { inputMode: 'push_to_talk', voiceKey: 'Key V' },
+        { inputMode: 'push_to_talk', voiceKey: 'K'.repeat(33) },
+        { inputMode: 'push_to_talk', voiceKey: 5 },
+      ]) {
+        await saveSettings(member, body).expect(400);
+      }
+      await request(server).get('/api/v1/voice/settings').expect(401);
+      await request(server)
+        .put('/api/v1/voice/settings')
+        .set('Origin', origin)
+        .send(pushToTalk)
+        .expect(401);
+      await request(server)
+        .put('/api/v1/voice/settings')
+        .set('Origin', origin)
+        .set('Cookie', member.cookies)
+        .send(pushToTalk)
+        .expect(403);
+    });
+
+    it('go away with the user', async () => {
+      const member = await register('leaver');
+      await saveSettings(member, pushToTalk).expect(200);
+      const database = app.get(DataSource);
+      await database.getRepository(User).delete({ id: member.id });
+      expect(
+        await database
+          .getRepository(VoiceSettings)
+          .countBy({ userId: member.id }),
+      ).toBe(0);
+    });
   });
 
   async function guildWithVoice(): Promise<{

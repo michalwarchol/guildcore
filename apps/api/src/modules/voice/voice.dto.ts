@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
+import { VoiceSettingsDto } from './voice-settings.dto';
 
 export class VoiceJoinResponseDto {
   @ApiProperty({ description: 'LiveKit address the client connects to' })
@@ -13,6 +14,13 @@ export class VoiceJoinResponseDto {
 
   @ApiProperty({ description: 'False when the caller may only listen' })
   canSpeak: boolean;
+
+  @ApiProperty({
+    type: VoiceSettingsDto,
+    description:
+      'Sent with the token so the client knows the input mode before it opens the microphone',
+  })
+  settings: VoiceSettingsDto;
 }
 
 export class VoiceParticipantResponseDto {

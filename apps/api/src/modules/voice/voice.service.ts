@@ -19,6 +19,7 @@ import {
 } from '../guilds/permissions';
 import { VoiceBroadcaster } from './voice-broadcaster';
 import { type MediaParticipant, VoiceMediaClient } from './voice-media.client';
+import { VoiceSettingsService } from './voice-settings.service';
 import {
   type VoiceAdmission,
   type VoiceRoster,
@@ -69,6 +70,7 @@ export class VoiceService
     private readonly channels: ChannelsService,
     private readonly guilds: GuildsService,
     private readonly sessions: SessionService,
+    private readonly settings: VoiceSettingsService,
   ) {}
 
   onModuleInit(): void {
@@ -144,6 +146,7 @@ export class VoiceService
       channelId: channel.id,
       canSpeak,
     });
+    const settings = await this.settings.get(userId);
     const previous = await this.state.admission(userId);
     await this.state.admit(userId, {
       guildId: channel.guildId,
@@ -155,7 +158,7 @@ export class VoiceService
         this.reconcile(previous.channelId),
       );
     }
-    return { url, token, canSpeak };
+    return { url, token, canSpeak, settings };
   }
 
   /** Who is in each voice channel of the guild. */
