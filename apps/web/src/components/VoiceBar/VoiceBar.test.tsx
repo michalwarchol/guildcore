@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { defaultVoiceSettings } from '../../voice/voice-settings';
 import { VoiceBar, type VoiceBarProps } from './VoiceBar';
 
 function renderBar(props: Partial<VoiceBarProps> = {}) {
@@ -17,6 +18,7 @@ function renderBar(props: Partial<VoiceBarProps> = {}) {
       muted={false}
       deafened={false}
       soundBlocked={false}
+      settings={defaultVoiceSettings}
       {...handlers}
       {...props}
     />,
@@ -54,6 +56,14 @@ describe('VoiceBar', () => {
     const { onEnableSound } = renderBar({ soundBlocked: true });
     fireEvent.click(screen.getByRole('button', { name: 'Enable sound' }));
     expect(onEnableSound).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['KeyV', 'Hold V to talk'],
+    [null, 'Set a push-to-talk key in settings'],
+  ])('explains push-to-talk with key %s', (voiceKey, hint) => {
+    renderBar({ settings: { inputMode: 'push_to_talk', voiceKey } });
+    expect(screen.getByText(hint)).toBeInTheDocument();
   });
 
   it('has no microphone control for listeners', () => {

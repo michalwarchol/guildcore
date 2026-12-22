@@ -1,4 +1,6 @@
+import { formatKey } from '../../voice/format-key';
 import type { VoiceSession } from '../../voice/voice-session';
+import type { VoiceSettings } from '../../voice/voice-settings';
 import { Button } from '../Button/Button';
 import { IconButton } from '../IconButton/IconButton';
 import { Icons } from '../Icons/Icons';
@@ -11,6 +13,7 @@ export type VoiceBarProps = {
   muted: boolean;
   deafened: boolean;
   soundBlocked: boolean;
+  settings: VoiceSettings;
   onToggleMute: () => void;
   onToggleDeafen: () => void;
   onEnableSound: () => void;
@@ -31,11 +34,13 @@ export function VoiceBar({
   muted,
   deafened,
   soundBlocked,
+  settings,
   onToggleMute,
   onToggleDeafen,
   onEnableSound,
   onLeave,
 }: VoiceBarProps): React.JSX.Element {
+  const hint = canSpeak ? pushToTalkHint(settings) : 'You can only listen here';
   return (
     <section className={styles.bar} aria-label="Voice call">
       <div className={styles.call}>
@@ -43,9 +48,7 @@ export function VoiceBar({
           {STATUS_LABELS[status]}
         </p>
         <p className={styles.channel}>{channelName}</p>
-        {canSpeak ? null : (
-          <p className={styles.hint}>You can only listen here</p>
-        )}
+        {hint ? <p className={styles.hint}>{hint}</p> : null}
       </div>
       {soundBlocked ? (
         <Button type="button" onClick={onEnableSound}>
@@ -83,4 +86,13 @@ export function VoiceBar({
       </div>
     </section>
   );
+}
+
+function pushToTalkHint({ inputMode, voiceKey }: VoiceSettings): string | null {
+  if (inputMode !== 'push_to_talk') {
+    return null;
+  }
+  return voiceKey
+    ? `Hold ${formatKey(voiceKey)} to talk`
+    : 'Set a push-to-talk key in settings';
 }

@@ -23,6 +23,7 @@ export function LiveVoiceBar(): React.JSX.Element {
           muted={session.muted}
           deafened={session.deafened}
           soundBlocked={session.soundBlocked}
+          settings={session.settings}
           onToggleMute={() => void toggleMute()}
           onToggleDeafen={() => void toggleDeafen()}
           onEnableSound={() => void enableSound()}

@@ -1,12 +1,22 @@
 import type {
   DisconnectReason,
+  LocalTrack,
   Participant,
   RemoteTrack,
   Room,
+  TrackPublication,
 } from 'livekit-client';
 import { useSyncExternalStore } from 'react';
+import { listenForKey } from './push-to-talk';
+import { defaultVoiceSettings, type VoiceSettings } from './voice-settings';
 
 type LiveKit = typeof import('livekit-client');
+
+/**
+ * Off: muted, and not published at all. Ready: published but silent, waiting
+ * for the push-to-talk key. Others tell the two apart by the publication.
+ */
+type MicrophoneState = 'off' | 'ready' | 'live';
 
 export type VoiceStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting';
 
@@ -21,10 +31,12 @@ export type VoiceAccess = {
   url: string;
   token: string;
   canSpeak: boolean;
+  settings: VoiceSettings;
 };
 
 export type VoicePerson = {
   userId: string;
+  /** Cannot be heard; not merely silent, as between push-to-talk presses. */
   muted: boolean;
   speaking: boolean;
 };
@@ -40,6 +52,8 @@ export type VoiceSession = {
   /** Whether the user is silent, by muting or by deafening. */
   muted: boolean;
   deafened: boolean;
+  /** How the user transmits; current while in a call. */
+  settings: VoiceSettings;
   /** The browser waits for a click before it plays sound. */
   soundBlocked: boolean;
   /** Why the call ended or cannot be used fully. */
@@ -69,6 +83,7 @@ let session: VoiceSession = {
   ...idle,
   muted: false,
   deafened: false,
+  settings: defaultVoiceSettings,
   notice: null,
 };
 const listeners = new Set<() => void>();
@@ -79,6 +94,18 @@ let room: Room | null = null;
 let attempt = 0;
 /** The user's own choice, kept while deafening silences them as well. */
 let selfMuted = false;
+/** Whether the push-to-talk key is held. */
+let talking = false;
+let stopKey: (() => void) | null = null;
+/**
+ * What plays each remote track. Kept here because the SDK has already let go
+ * of the element when it reports a track as gone.
+ */
+const players = new Map<RemoteTrack, HTMLMediaElement>();
+/** This call's microphone, kept while muted so that unmuting is quick. */
+let microphone: LocalTrack | null = null;
+/** The run that is bringing a room's microphone to the wanted state. */
+let microphoneRun: { room: Room; done: Promise<void> } | null = null;
 
 function update(change: Partial<VoiceSession>): void {
   session = { ...session, ...change };
@@ -123,6 +150,7 @@ export async function joinVoice(
   const current = attempt;
   closeRoom();
   update({ ...idle, status: 'connecting', call, notice: null });
+  const knownSettings = session.settings;
 
   let joining: Room | null = null;
   try {
@@ -139,9 +167,13 @@ export async function joinVoice(
     update({
       status: 'connected',
       canSpeak: access.canSpeak,
+      // Settings saved while connecting are newer than those of the join.
+      settings:
+        session.settings === knownSettings ? access.settings : session.settings,
       soundBlocked: !joining.canPlaybackAudio,
     });
     refreshPeople(joining);
+    followKey();
     await applyMicrophone();
   } catch (error) {
     if (current !== attempt) {
@@ -170,6 +202,40 @@ export async function toggleDeafen(): Promise<void> {
   await applyChoices(!session.deafened);
 }
 
+/** Changes how the user transmits, also during a call. */
+export async function applyVoiceSettings(
+  settings: VoiceSettings,
+): Promise<void> {
+  update({ settings });
+  followKey();
+  await applyMicrophone();
+}
+
+/** Opens the microphone in push-to-talk mode, unless the user is muted. */
+export async function setTalking(held: boolean): Promise<void> {
+  if (talking !== held) {
+    talking = held;
+    await applyMicrophone();
+  }
+}
+
+/** Listens for the push-to-talk key while it can have an effect. */
+function followKey(): void {
+  stopKey?.();
+  stopKey = null;
+  talking = false;
+  const { inputMode, voiceKey } = session.settings;
+  if (
+    room &&
+    session.status !== 'connecting' &&
+    session.canSpeak &&
+    inputMode === 'push_to_talk' &&
+    voiceKey
+  ) {
+    stopKey = listenForKey(voiceKey, (held) => void setTalking(held));
+  }
+}
+
 /** Call from a click: browsers only allow sound to start from one. */
 export async function enableSound(): Promise<void> {
   try {
@@ -196,6 +262,10 @@ function end(notice: string | null): void {
 function closeRoom(): void {
   const closing = room;
   room = null;
+  followKey();
+  // The SDK stops only published tracks, and a muted one is not published.
+  microphone?.stop();
+  microphone = null;
   if (!closing) {
     return;
   }
@@ -297,7 +367,7 @@ function refreshPeople(from: Room): void {
     .sort(byArrival)
     .map((participant) => ({
       userId: participant.identity,
-      muted: !participant.isMicrophoneEnabled,
+      muted: !microphoneOf(participant),
       speaking: participant.isSpeaking,
     }));
   update({ people });
@@ -310,24 +380,119 @@ function byArrival(left: Participant, right: Participant): number {
   );
 }
 
-/** Without a microphone the user stays in the call and can still listen. */
+function wantedMicrophone(): MicrophoneState {
+  if (session.muted) {
+    return 'off';
+  }
+  return session.settings.inputMode === 'voice_activity' || talking
+    ? 'live'
+    : 'ready';
+}
+
+/**
+ * Brings the microphone to the wanted state. One run at a time: a change
+ * during a run is picked up by it, so a quick press and release of the
+ * push-to-talk key cannot leave the microphone open.
+ */
 async function applyMicrophone(): Promise<void> {
   const used = room;
   if (!used || session.status === 'connecting' || !session.canSpeak) {
     return;
   }
-  try {
-    await used.localParticipant.setMicrophoneEnabled(!session.muted);
-  } catch (error) {
+  if (microphoneRun?.room !== used) {
+    const run = { room: used, done: matchMicrophone(used) };
+    microphoneRun = run;
+    void run.done.finally(() => {
+      if (microphoneRun === run) {
+        microphoneRun = null;
+      }
+    });
+  }
+  await microphoneRun?.done;
+}
+
+/** Without a microphone the user stays in the call and can still listen. */
+async function matchMicrophone(used: Room): Promise<void> {
+  let state: MicrophoneState;
+  do {
+    state = wantedMicrophone();
+    try {
+      await setMicrophone(used, state);
+    } catch (error) {
+      if (room !== used) {
+        return;
+      }
+      state = 'off';
+      selfMuted = true;
+      update({ muted: true, notice: microphoneNotice(error) });
+    }
     if (room !== used) {
       return;
     }
-    selfMuted = true;
-    update({ muted: true, notice: microphoneNotice(error) });
-  }
-  if (room === used) {
     refreshPeople(used);
+  } while (state !== wantedMicrophone());
+}
+
+async function setMicrophone(
+  used: Room,
+  state: MicrophoneState,
+): Promise<void> {
+  const { localParticipant } = used;
+  if (state === 'off') {
+    const published = microphoneOf(localParticipant)?.track;
+    if (published) {
+      // Silent at once; withdrawing the track takes a round trip.
+      await localParticipant.setMicrophoneEnabled(false);
+      await localParticipant.unpublishTrack(published as LocalTrack, false);
+    }
+    return;
   }
+  if (!microphoneOf(localParticipant)) {
+    await publishSilently(used);
+    if (wantedMicrophone() !== state) {
+      return;
+    }
+  }
+  await localParticipant.setMicrophoneEnabled(state === 'live');
+}
+
+function microphoneOf(participant: Participant): TrackPublication | undefined {
+  return [...participant.trackPublications.values()].find(
+    (publication) => publication.source === livekit?.Track.Source.Microphone,
+  );
+}
+
+/**
+ * Publishes the microphone without sending sound, so in push-to-talk the
+ * browser asks for permission on joining and the first press is not cut off.
+ */
+async function publishSilently(used: Room): Promise<void> {
+  const track = await openMicrophone(used);
+  try {
+    await track.mute();
+    if (room !== used) {
+      throw new Error('The call ended');
+    }
+    await used.localParticipant.publishTrack(track);
+  } catch (error) {
+    track.stop();
+    if (microphone === track) {
+      microphone = null;
+    }
+    throw error;
+  }
+}
+
+async function openMicrophone(used: Room): Promise<LocalTrack> {
+  // A track ends when its device is unplugged.
+  if (microphone && microphone.mediaStreamTrack.readyState !== 'ended') {
+    return microphone;
+  }
+  const [track] = await used.localParticipant.createTracks({ audio: true });
+  if (room === used) {
+    microphone = track;
+  }
+  return track;
 }
 
 function microphoneNotice(error: unknown): string {
@@ -358,11 +523,14 @@ function applyDeafen(target: Room): void {
 function play(track: RemoteTrack): void {
   const element = track.attach();
   element.hidden = true;
+  players.set(track, element);
   document.body.append(element);
 }
 
 function detach(track: RemoteTrack | undefined): void {
-  for (const element of track?.detach() ?? []) {
-    element.remove();
+  if (track) {
+    track.detach();
+    players.get(track)?.remove();
+    players.delete(track);
   }
 }

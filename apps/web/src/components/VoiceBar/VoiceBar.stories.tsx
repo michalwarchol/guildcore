@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { fn } from 'storybook/test';
+import { defaultVoiceSettings } from '../../voice/voice-settings';
 import { VoiceBar } from './VoiceBar';
 
 const meta = {
@@ -12,6 +13,7 @@ const meta = {
     muted: false,
     deafened: false,
     soundBlocked: false,
+    settings: defaultVoiceSettings,
     onToggleMute: fn(),
     onToggleDeafen: fn(),
     onEnableSound: fn(),
@@ -39,5 +41,13 @@ export const Muted: Story = { args: { muted: true } };
 export const Deafened: Story = { args: { muted: true, deafened: true } };
 
 export const ListenOnly: Story = { args: { canSpeak: false } };
+
+export const PushToTalk: Story = {
+  args: { settings: { inputMode: 'push_to_talk', voiceKey: 'KeyV' } },
+};
+
+export const PushToTalkWithoutKey: Story = {
+  args: { settings: { inputMode: 'push_to_talk', voiceKey: null } },
+};
 
 export const SoundBlocked: Story = { args: { soundBlocked: true } };
