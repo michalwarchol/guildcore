@@ -2,44 +2,54 @@ import { useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useCurrentUser } from '../../api/auth';
 import { ApiError } from '../../api/errors';
-import { Icon } from '../../components/Icons/Icon';
-import { IconButton } from '../../components/IconButton/IconButton';
-import { Icons } from '../../components/Icons/Icons';
+import { useGuilds } from '../../api/guilds';
+import { useAuthActivity, useSessions } from '../../api/sessions';
+import { useSteamIntegration } from '../../api/steam';
+import { useUpdateProfile } from '../../api/users';
+import {
+  useSaveVoiceSettings,
+  useVoiceSettings,
+} from '../../api/voice-settings';
+import {
+  defaultPreferences,
+  setPreferences,
+  usePreferences,
+} from '../../preferences/preferences';
 import { routes } from '../../routes';
-import { AccountTab } from './AccountTab';
-import { AppearanceTab } from './AppearanceTab';
-import { ProfileTab } from './ProfileTab';
-import { SecurityTab } from './SecurityTab';
-import { VoiceTab } from './VoiceTab';
-import styles from './UserSettingsPage.module.scss';
+import { useAccountActions } from './use-account-actions';
+import { useMicrophoneSettings } from './use-microphone-settings';
+import { useSecurityActions } from './use-security-actions';
+import { useSteamActions } from './use-steam-actions';
+import {
+  readTab,
+  settingsTabParam,
+  toLoadable,
+  type SettingsTabId,
+} from './UserSettingsPage.utils';
+import { UserSettingsView } from './UserSettingsView';
 
-export const settingsTabParam = 'tab';
-
-type SettingsTab = {
-  id: string;
-  label: string;
-  icon: Icons;
-};
-
-const tabs = [
-  { id: 'profile', label: 'Profile', icon: Icons.User },
-  { id: 'security', label: 'Security', icon: Icons.Lock },
-  { id: 'account', label: 'Account', icon: Icons.Settings },
-  { id: 'voice', label: 'Voice', icon: Icons.Microphone },
-  { id: 'appearance', label: 'Appearance', icon: Icons.Palette },
-] as const satisfies readonly SettingsTab[];
-
-type SettingsTabId = (typeof tabs)[number]['id'];
-
-function readTab(value: string | null): SettingsTabId {
-  return tabs.find((tab) => tab.id === value)?.id ?? 'profile';
-}
-
+/** Data and actions of every settings tab; `UserSettingsView` renders them. */
 export function UserSettingsPage(): React.JSX.Element {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = readTab(searchParams.get(settingsTabParam));
+
   const userQuery = useCurrentUser();
+  const sessionsQuery = useSessions();
+  const activityQuery = useAuthActivity();
+  const guildsQuery = useGuilds();
+  const steamQuery = useSteamIntegration();
+  const voiceQuery = useVoiceSettings();
+
+  const updateProfile = useUpdateProfile();
+  const saveVoice = useSaveVoiceSettings();
+  const securityActions = useSecurityActions();
+  const accountActions = useAccountActions();
+  const steamActions = useSteamActions();
+  const microphone = useMicrophoneSettings(activeTab === 'voice');
+  const preferences = usePreferences();
+
+  const user = userQuery.data;
   const unauthorized =
     userQuery.error instanceof ApiError && userQuery.error.status === 401;
 
@@ -48,8 +58,6 @@ export function UserSettingsPage(): React.JSX.Element {
       void navigate(routes.login, { replace: true });
     }
   }, [navigate, unauthorized]);
-
-  const user = userQuery.data;
 
   function selectTab(id: SettingsTabId): void {
     setSearchParams(
@@ -63,49 +71,45 @@ export function UserSettingsPage(): React.JSX.Element {
   }
 
   return (
-    <div className={styles.page}>
-      <header className={styles.header}>
-        <IconButton
-          icon={Icons.ArrowLeft}
-          variant="outline"
-          aria-label="Back"
-          onClick={() => {
-            void navigate(routes.app);
-          }}
-        />
-        <h1>User settings</h1>
-      </header>
-      <div className={styles.layout}>
-        <nav className={styles.nav} aria-label="Settings sections">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              className={styles.navItem}
-              aria-current={tab.id === activeTab ? 'page' : undefined}
-              onClick={() => selectTab(tab.id)}
-            >
-              <Icon name={tab.icon} />
-              {tab.label}
-            </button>
-          ))}
-        </nav>
-        <main className={styles.body}>
-          {userQuery.isPending ? (
-            <p className={styles.status}>Loading settings</p>
-          ) : null}
-          {userQuery.isError && !unauthorized ? (
-            <p className={styles.alert} role="alert">
-              Settings could not be loaded.
-            </p>
-          ) : null}
-          {user && activeTab === 'profile' ? <ProfileTab user={user} /> : null}
-          {user && activeTab === 'security' ? <SecurityTab /> : null}
-          {user && activeTab === 'account' ? <AccountTab user={user} /> : null}
-          {user && activeTab === 'voice' ? <VoiceTab /> : null}
-          {user && activeTab === 'appearance' ? <AppearanceTab /> : null}
-        </main>
-      </div>
-    </div>
+    <UserSettingsView
+      activeTab={activeTab}
+      user={user}
+      loading={userQuery.isPending}
+      loadFailed={userQuery.isError && !unauthorized}
+      profile={{
+        saving: updateProfile.isPending,
+        onSave: async (values) => {
+          await updateProfile.mutateAsync(values);
+        },
+      }}
+      security={{
+        ...securityActions,
+        sessions: toLoadable(sessionsQuery),
+        activity: toLoadable(activityQuery),
+      }}
+      account={{
+        ...accountActions,
+        ownedGuildNames: (guildsQuery.data ?? [])
+          .filter((guild) => guild.ownerId === user?.id)
+          .map((guild) => guild.name),
+        guildsLoading: guildsQuery.isPending,
+        integrations: { ...steamActions, steam: toLoadable(steamQuery) },
+      }}
+      voice={{
+        settings: toLoadable(voiceQuery),
+        saveFailed: saveVoice.isError,
+        microphone,
+        onChange: saveVoice.mutate,
+      }}
+      appearance={{
+        preferences,
+        onChange: setPreferences,
+        onReset: () => setPreferences(defaultPreferences),
+      }}
+      onSelectTab={selectTab}
+      onBack={() => {
+        void navigate(routes.app);
+      }}
+    />
   );
 }

@@ -53,6 +53,11 @@ function LocationProbe(): React.JSX.Element {
   return <span data-testid="location">{location.search}</span>;
 }
 
+/** Hidden panels stay mounted, and label queries would find their fields. */
+function visiblePanel(): ReturnType<typeof within> {
+  return within(screen.getByRole('tabpanel'));
+}
+
 function json(body: unknown, status = 200): Response {
   return Response.json(body, { status });
 }
@@ -167,9 +172,9 @@ describe('UserSettingsPage', () => {
     expect(
       await screen.findByRole('textbox', { name: 'Display name' }),
     ).toHaveValue('Rowan Ash');
-    expect(screen.getByRole('button', { name: 'Profile' })).toHaveAttribute(
-      'aria-current',
-      'page',
+    expect(screen.getByRole('tab', { name: 'Profile' })).toHaveAttribute(
+      'aria-selected',
+      'true',
     );
     expect(screen.getByText('@rowan')).toBeInTheDocument();
   });
@@ -262,15 +267,67 @@ describe('UserSettingsPage', () => {
     ).toBeInTheDocument();
   });
 
+  describe('tabs', () => {
+    it('hides every panel but the active one', async () => {
+      stubFetch();
+      renderPage('/app/settings?tab=security');
+      await screen.findByRole('heading', { name: 'Password' });
+
+      const panels = screen.getAllByRole('tabpanel', { hidden: true });
+      expect(panels).toHaveLength(5);
+      expect(panels.filter((panel) => !panel.hidden)).toEqual([
+        screen.getByRole('tabpanel', { name: 'Security' }),
+      ]);
+      for (const tab of screen.getAllByRole('tab')) {
+        expect(
+          document.getElementById(tab.getAttribute('aria-controls') ?? ''),
+        ).toHaveAttribute('aria-labelledby', tab.id);
+      }
+    });
+
+    it('moves between tabs with the arrow keys', async () => {
+      stubFetch();
+      renderPage();
+      await screen.findByRole('heading', { name: 'Profile' });
+      const profile = screen.getByRole('tab', { name: 'Profile' });
+      profile.focus();
+
+      fireEvent.keyDown(profile, { key: 'ArrowDown' });
+
+      expect(screen.getByRole('tab', { name: 'Security' })).toHaveFocus();
+      expect(screen.getByRole('tabpanel', { name: 'Security' })).toBeVisible();
+      expect(screen.getByTestId('location')).toHaveTextContent('?tab=security');
+    });
+
+    it('keeps a half-filled form while another tab is open', async () => {
+      stubFetch();
+      renderPage();
+      const input = await screen.findByRole('textbox', {
+        name: 'Display name',
+      });
+      fireEvent.change(input, { target: { value: 'Rowan the Bold' } });
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Voice' }));
+      expect(
+        screen.queryByRole('textbox', { name: 'Display name' }),
+      ).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('tab', { name: 'Profile' }));
+
+      expect(screen.getByRole('textbox', { name: 'Display name' })).toHaveValue(
+        'Rowan the Bold',
+      );
+    });
+  });
+
   describe('security', () => {
     function fillPassword(current: string, next: string, confirm = next): void {
-      fireEvent.change(screen.getByLabelText('Current password'), {
+      fireEvent.change(visiblePanel().getByLabelText('Current password'), {
         target: { value: current },
       });
-      fireEvent.change(screen.getByLabelText('New password'), {
+      fireEvent.change(visiblePanel().getByLabelText('New password'), {
         target: { value: next },
       });
-      fireEvent.change(screen.getByLabelText('Confirm new password'), {
+      fireEvent.change(visiblePanel().getByLabelText('Confirm new password'), {
         target: { value: confirm },
       });
       fireEvent.click(screen.getByRole('button', { name: 'Change password' }));
@@ -280,14 +337,14 @@ describe('UserSettingsPage', () => {
       stubFetch();
       renderPage();
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Security' }));
+      fireEvent.click(await screen.findByRole('tab', { name: 'Security' }));
 
       expect(
         await screen.findByRole('heading', { name: 'Password' }),
       ).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Security' })).toHaveAttribute(
-        'aria-current',
-        'page',
+      expect(screen.getByRole('tab', { name: 'Security' })).toHaveAttribute(
+        'aria-selected',
+        'true',
       );
     });
 
@@ -311,8 +368,8 @@ describe('UserSettingsPage', () => {
         currentPassword: 'password123',
         newPassword: 'password456',
       });
-      expect(screen.getByLabelText('Current password')).toHaveValue('');
-      expect(screen.getByLabelText('New password')).toHaveValue('');
+      expect(visiblePanel().getByLabelText('Current password')).toHaveValue('');
+      expect(visiblePanel().getByLabelText('New password')).toHaveValue('');
     });
 
     it('checks the confirmation before sending', async () => {
@@ -342,7 +399,7 @@ describe('UserSettingsPage', () => {
       expect(
         await screen.findByText('Current password is incorrect.'),
       ).toBeInTheDocument();
-      expect(screen.getByLabelText('Current password')).toHaveAttribute(
+      expect(visiblePanel().getByLabelText('Current password')).toHaveAttribute(
         'aria-invalid',
         'true',
       );
@@ -450,9 +507,12 @@ describe('UserSettingsPage', () => {
       const email = await screen.findByRole('textbox', { name: 'Email' });
       expect(email).toHaveValue('rowan@example.com');
       fireEvent.change(email, { target: { value: 'Rowan@Guild.example' } });
-      fireEvent.change(screen.getAllByLabelText('Current password')[0], {
-        target: { value: 'password123' },
-      });
+      fireEvent.change(
+        visiblePanel().getAllByLabelText('Current password')[0],
+        {
+          target: { value: 'password123' },
+        },
+      );
       fireEvent.click(screen.getByRole('button', { name: 'Change email' }));
 
       expect(await screen.findByText('Email changed.')).toBeInTheDocument();
@@ -472,9 +532,12 @@ describe('UserSettingsPage', () => {
         await screen.findByRole('textbox', { name: 'Username' }),
         { target: { value: 'mira' } },
       );
-      fireEvent.change(screen.getAllByLabelText('Current password')[1], {
-        target: { value: 'password123' },
-      });
+      fireEvent.change(
+        visiblePanel().getAllByLabelText('Current password')[1],
+        {
+          target: { value: 'password123' },
+        },
+      );
       fireEvent.click(screen.getByRole('button', { name: 'Change username' }));
 
       expect(
@@ -637,11 +700,11 @@ describe('UserSettingsPage', () => {
     it('comes before Appearance', () => {
       stubFetch();
       renderPage();
-      const nav = screen.getByRole('navigation', { name: 'Settings sections' });
+      const list = screen.getByRole('tablist', { name: 'Settings sections' });
       expect(
-        within(nav)
-          .getAllByRole('button')
-          .map((button) => button.textContent),
+        within(list)
+          .getAllByRole('tab')
+          .map((tab) => tab.textContent),
       ).toEqual(['Profile', 'Security', 'Account', 'Voice', 'Appearance']);
     });
 
@@ -743,6 +806,23 @@ describe('UserSettingsPage', () => {
         screen.getByRole('button', { name: 'Play again' }),
       ).toBeInTheDocument();
       expect(fetched).toHaveBeenCalledTimes(before);
+    });
+
+    it('stops the test and drops it when the user leaves the tab', async () => {
+      const fake = installFakeMicrophone();
+      stubFetch();
+      renderPage('/app/settings?tab=voice');
+      fireEvent.click(await screen.findByRole('button', { name: 'Test' }));
+      await screen.findByRole('button', { name: 'Finish' });
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Profile' }));
+
+      expect(fake.recorders[0].state).toBe('inactive');
+      expect(fake.tracks.at(-1)?.stop).toHaveBeenCalled();
+      await act(async () => undefined);
+      expect(fake.players).toHaveLength(0);
+      fireEvent.click(screen.getByRole('tab', { name: 'Voice' }));
+      expect(screen.getByRole('button', { name: 'Test' })).toBeInTheDocument();
     });
 
     it('drops the message of a failed test once access is allowed', async () => {

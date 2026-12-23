@@ -30,50 +30,6 @@
   padding: var(--space-32) var(--space-24);
 }
 
-.nav {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: var(--space-4);
-  width: 200px;
-}
-
-.navItem {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  padding: var(--space-8) var(--space-12);
-  border: none;
-  border-radius: var(--radius-4);
-  background: transparent;
-  color: var(--color-text-muted);
-  font: inherit;
-  font-size: var(--font-size-14);
-  text-align: left;
-  cursor: pointer;
-
-  svg {
-    flex: none;
-    width: 16px;
-    height: 16px;
-  }
-
-  &:hover {
-    color: var(--color-text);
-    background: rgb(255 255 255 / 6%);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--color-primary);
-    outline-offset: 2px;
-  }
-
-  &[aria-current='page'] {
-    color: var(--color-text);
-    background: var(--color-primary-muted);
-  }
-}
-
 .body {
   display: flex;
   flex: 1;
@@ -82,16 +38,20 @@
   min-width: 0;
 }
 
-.section {
+.panel {
   display: flex;
   flex-direction: column;
-  gap: var(--space-16);
-}
+  gap: var(--space-32);
 
-.section h2 {
-  margin: 0;
-  font-size: var(--font-size-16);
-  font-weight: 700;
+  // The display above would otherwise win over the attribute.
+  &[hidden] {
+    display: none;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: var(--space-8);
+  }
 }
 
 .identity {
@@ -117,30 +77,6 @@
   font-size: var(--font-size-14);
 }
 
-.preference {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-16);
-}
-
-.preference > :last-child {
-  flex: none;
-  width: 220px;
-}
-
-.preferenceText {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  min-width: 0;
-}
-
-.preferenceLabel {
-  font-size: var(--font-size-14);
-  font-weight: 600;
-}
-
 .note,
 .status {
   margin: 0;
@@ -154,39 +90,14 @@
   font-size: var(--font-size-14);
 }
 
+.actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
 @media (width <= 720px) {
   .layout {
     flex-direction: column;
     gap: var(--space-24);
   }
-
-  .nav {
-    flex-direction: row;
-    width: auto;
-  }
-}
-
-.sectionHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-12);
-}
-
-.danger {
-  padding: var(--space-16);
-  border: 1px solid var(--color-danger);
-  border-radius: var(--radius-8);
-}
-
-.dialogForm {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
-}
-
-.confirmActions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-12);
 }

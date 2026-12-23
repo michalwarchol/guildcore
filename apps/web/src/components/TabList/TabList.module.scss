@@ -1,0 +1,50 @@
+.list {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 200px;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-12);
+  border: none;
+  border-radius: var(--radius-4);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--font-size-14);
+  text-align: left;
+  cursor: pointer;
+
+  svg {
+    flex: none;
+    width: 16px;
+    height: 16px;
+  }
+
+  &:hover {
+    color: var(--color-text);
+    background: rgb(255 255 255 / 6%);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  &[aria-selected='true'] {
+    color: var(--color-text);
+    background: var(--color-primary-muted);
+  }
+}
+
+@media (width <= 720px) {
+  .list {
+    flex-direction: row;
+    width: auto;
+  }
+}

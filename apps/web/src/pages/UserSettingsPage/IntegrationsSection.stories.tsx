@@ -1,53 +1,40 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import type { SteamIntegration } from '../../api/steam';
 import { linkedSteam } from '../../components/SteamIntegrationCard/steam-integration-fixtures';
-import { useStoryFetch } from '../../test/story-fetch';
-import { IntegrationsSection } from './IntegrationsSection';
+import {
+  IntegrationsSection,
+  type IntegrationsSectionProps,
+} from './IntegrationsSection';
+import { integrationsProps } from './user-settings-fixtures';
 
-type SectionState = SteamIntegration | 'loading' | 'error';
-
-function SeededSection({ state }: { state: SectionState }): React.JSX.Element {
-  const [client] = useState(
-    () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+function InteractiveSection(
+  props: IntegrationsSectionProps,
+): React.JSX.Element {
+  const [data, setData] = useState<SteamIntegration | undefined>(
+    props.steam.data,
   );
-  const [integration, setIntegration] = useState(state);
-  useStoryFetch((path, init) => {
-    if (path !== '/api/v1/integrations/steam' || integration === 'loading') {
-      return null;
-    }
-    if (integration === 'error') {
-      return Response.json({ message: 'Unavailable' }, { status: 500 });
-    }
-    const method = init?.method ?? 'GET';
-    if (method === 'DELETE') {
-      setIntegration({ linked: false });
-      return new Response(null, { status: 204 });
-    }
-    if (method === 'PATCH' && integration.linked) {
-      const body = JSON.parse(
-        typeof init?.body === 'string' ? init.body : '{}',
-      ) as { showOnProfile: boolean };
-      const next = { ...integration, showOnProfile: body.showOnProfile };
-      setIntegration(next);
-      return Response.json(next);
-    }
-    return Response.json(integration);
-  });
   return (
-    <QueryClientProvider client={client}>
-      <div style={{ width: 640 }}>
-        <IntegrationsSection />
-      </div>
-    </QueryClientProvider>
+    <div style={{ width: 640 }}>
+      <IntegrationsSection
+        {...props}
+        steam={{ ...props.steam, data }}
+        onShowOnProfileChange={(showOnProfile) =>
+          setData((current) =>
+            current?.linked ? { ...current, showOnProfile } : current,
+          )
+        }
+        onDisconnect={async () => setData({ linked: false })}
+      />
+    </div>
   );
 }
 
 const meta = {
   title: 'Pages/UserSettingsPage/IntegrationsSection',
   component: IntegrationsSection,
-  render: () => <SeededSection state={{ linked: false }} />,
+  args: integrationsProps,
+  render: (args) => <InteractiveSection {...args} />,
 } satisfies Meta<typeof IntegrationsSection>;
 
 export default meta;
@@ -58,19 +45,32 @@ export const Unlinked: Story = {};
 
 /** Toggle visibility, or disconnect with any password. */
 export const Linked: Story = {
-  render: () => <SeededSection state={linkedSteam} />,
+  args: { steam: { data: linkedSteam, loading: false, failed: false } },
 };
 
 export const LinkedPrivateProfile: Story = {
-  render: () => (
-    <SeededSection state={{ ...linkedSteam, visibility: 'private' }} />
-  ),
+  args: {
+    steam: {
+      data: { ...linkedSteam, visibility: 'private' },
+      loading: false,
+      failed: false,
+    },
+  },
+};
+
+export const WithNotice: Story = {
+  args: {
+    notice: {
+      message: 'Steam could not be connected. Try again.',
+      variant: 'danger',
+    },
+  },
 };
 
 export const Loading: Story = {
-  render: () => <SeededSection state="loading" />,
+  args: { steam: { data: undefined, loading: true, failed: false } },
 };
 
 export const LoadError: Story = {
-  render: () => <SeededSection state="error" />,
+  args: { steam: { data: undefined, loading: false, failed: true } },
 };

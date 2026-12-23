@@ -1,84 +1,77 @@
-import { useId, useState } from 'react';
-import { useChangePassword, type ChangePasswordInput } from '../../api/auth';
-import {
-  useAuthActivity,
-  useRevokeOtherSessions,
-  useRevokeSession,
-  useSessions,
-} from '../../api/sessions';
+import type { ChangePasswordInput } from '../../api/auth';
+import type { AuthActivity, SessionSummary } from '../../api/sessions';
 import { ActivityList } from '../../components/ActivityList/ActivityList';
 import { Button } from '../../components/Button/Button';
 import { ChangePasswordForm } from '../../components/ChangePasswordForm/ChangePasswordForm';
 import { SessionList } from '../../components/SessionList/SessionList';
+import { SettingsSection } from '../../components/SettingsSection/SettingsSection';
 import styles from './UserSettingsPage.module.scss';
+import type { Loadable } from './UserSettingsPage.types';
 
-export function SecurityTab(): React.JSX.Element {
-  const passwordTitleId = useId();
-  const sessionsTitleId = useId();
-  const activityTitleId = useId();
-  const changePassword = useChangePassword();
-  const sessionsQuery = useSessions();
-  const activityQuery = useAuthActivity();
-  const revokeSession = useRevokeSession();
-  const revokeOthers = useRevokeOtherSessions();
-  const [revokeFailedId, setRevokeFailedId] = useState<string | null>(null);
-  const [revokeOthersFailed, setRevokeOthersFailed] = useState(false);
-  const otherSessions =
-    sessionsQuery.data?.filter((session) => !session.current) ?? [];
+export type SecurityTabProps = {
+  sessions: Loadable<SessionSummary[]>;
+  activity: Loadable<AuthActivity[]>;
+  changingPassword: boolean;
+  /** The session being signed out. */
+  revokingId: string | null;
+  revokeFailedId: string | null;
+  revokingOthers: boolean;
+  revokeOthersFailed: boolean;
+  onChangePassword: (values: ChangePasswordInput) => Promise<void>;
+  onRevoke: (sessionId: string) => void;
+  onRevokeOthers: () => void;
+};
 
-  async function submitPassword(values: ChangePasswordInput): Promise<void> {
-    await changePassword.mutateAsync(values);
-  }
-
-  function revoke(sessionId: string): void {
-    setRevokeFailedId(null);
-    revokeSession.mutate(sessionId, {
-      onError: () => setRevokeFailedId(sessionId),
-    });
-  }
-
-  function revokeAllOthers(): void {
-    setRevokeOthersFailed(false);
-    revokeOthers.mutate(undefined, {
-      onError: () => setRevokeOthersFailed(true),
-    });
-  }
+export function SecurityTab({
+  sessions,
+  activity,
+  changingPassword,
+  revokingId,
+  revokeFailedId,
+  revokingOthers,
+  revokeOthersFailed,
+  onChangePassword,
+  onRevoke,
+  onRevokeOthers,
+}: SecurityTabProps): React.JSX.Element {
+  const hasOtherSessions =
+    sessions.data?.some((session) => !session.current) ?? false;
 
   return (
     <>
-      <section className={styles.section} aria-labelledby={passwordTitleId}>
-        <h2 id={passwordTitleId}>Password</h2>
+      <SettingsSection title="Password">
         <p className={styles.note}>
           Changing your password signs you out on every other device.
         </p>
         <ChangePasswordForm
-          pending={changePassword.isPending}
-          onSubmit={submitPassword}
+          pending={changingPassword}
+          onSubmit={onChangePassword}
         />
-      </section>
-      <section className={styles.section} aria-labelledby={sessionsTitleId}>
-        <div className={styles.sectionHeader}>
-          <h2 id={sessionsTitleId}>Active sessions</h2>
-          {otherSessions.length > 0 ? (
+      </SettingsSection>
+      <SettingsSection
+        title="Active sessions"
+        action={
+          hasOtherSessions ? (
             <Button
               type="button"
               variant="outline"
-              disabled={revokeOthers.isPending}
-              aria-busy={revokeOthers.isPending}
-              onClick={revokeAllOthers}
+              disabled={revokingOthers}
+              aria-busy={revokingOthers}
+              onClick={onRevokeOthers}
             >
               Sign out all other sessions
             </Button>
-          ) : null}
-        </div>
+          ) : null
+        }
+      >
         <p className={styles.note}>
           Devices and browsers where you are signed in. Sign out any you do not
           recognise and change your password.
         </p>
-        {sessionsQuery.isPending ? (
+        {sessions.loading ? (
           <p className={styles.status}>Loading sessions</p>
         ) : null}
-        {sessionsQuery.isError ? (
+        {sessions.failed ? (
           <p className={styles.alert} role="alert">
             Sessions could not be loaded.
           </p>
@@ -88,31 +81,26 @@ export function SecurityTab(): React.JSX.Element {
             Other sessions could not be signed out.
           </p>
         ) : null}
-        {sessionsQuery.data ? (
+        {sessions.data ? (
           <SessionList
-            sessions={sessionsQuery.data}
-            pendingId={
-              revokeSession.isPending ? (revokeSession.variables ?? null) : null
-            }
+            sessions={sessions.data}
+            pendingId={revokingId}
             failedId={revokeFailedId}
-            onRevoke={revoke}
+            onRevoke={onRevoke}
           />
         ) : null}
-      </section>
-      <section className={styles.section} aria-labelledby={activityTitleId}>
-        <h2 id={activityTitleId}>Recent activity</h2>
-        {activityQuery.isPending ? (
+      </SettingsSection>
+      <SettingsSection title="Recent activity">
+        {activity.loading ? (
           <p className={styles.status}>Loading activity</p>
         ) : null}
-        {activityQuery.isError ? (
+        {activity.failed ? (
           <p className={styles.alert} role="alert">
             Activity could not be loaded.
           </p>
         ) : null}
-        {activityQuery.data ? (
-          <ActivityList events={activityQuery.data} />
-        ) : null}
-      </section>
+        {activity.data ? <ActivityList events={activity.data} /> : null}
+      </SettingsSection>
     </>
   );
 }

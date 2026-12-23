@@ -36,6 +36,8 @@ type MicrophoneTest = TestState & {
   finish: () => void;
   replay: () => Promise<void>;
   clearProblem: () => void;
+  /** Stops the test, also while it records, and drops the recording. */
+  discard: () => void;
 };
 
 /**
@@ -46,17 +48,16 @@ export function useMicrophoneTest(onOpened: () => void): MicrophoneTest {
   const [state, setState] = useState(idle);
   const current = useRef<Run | null>(null);
 
-  useEffect(
-    () => () => {
-      if (current.current) {
-        close(current.current);
-        current.current = null;
-        // Strict mode remounts with the same state.
-        setState(idle);
-      }
-    },
-    [],
-  );
+  const discard = useCallback(() => {
+    if (current.current) {
+      close(current.current);
+      current.current = null;
+    }
+    // Also on unmount, as strict mode remounts with the same state.
+    setState(idle);
+  }, []);
+
+  useEffect(() => discard, [discard]);
 
   const play = useCallback(async (run: Run) => {
     const { audio } = run;
@@ -171,7 +172,7 @@ export function useMicrophoneTest(onOpened: () => void): MicrophoneTest {
     setState((before) => ({ ...before, problem: null }));
   }, []);
 
-  return { ...state, start, finish, replay, clearProblem };
+  return { ...state, start, finish, replay, clearProblem, discard };
 }
 
 /** Keeps the test, and its playback from the speakers, out of a call. */
