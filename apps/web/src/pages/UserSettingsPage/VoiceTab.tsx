@@ -9,6 +9,7 @@ import {
   type RadioOption,
 } from '../../components/RadioGroup/RadioGroup';
 import type { VoiceInputMode, VoiceSettings } from '../../voice/voice-settings';
+import { MicrophoneSettings } from './MicrophoneSettings';
 import styles from './UserSettingsPage.module.scss';
 
 const inputModes: Array<RadioOption<VoiceInputMode>> = [
@@ -33,6 +34,7 @@ export function VoiceTab(): React.JSX.Element {
   return (
     <section className={styles.section} aria-labelledby={titleId}>
       <h2 id={titleId}>Voice</h2>
+      <MicrophoneSettings />
       {settings ? (
         <VoiceFields settings={settings} onChange={save.mutate} />
       ) : settingsQuery.isError ? (
