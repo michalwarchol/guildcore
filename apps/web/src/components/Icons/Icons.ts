@@ -33,4 +33,5 @@ export enum Icons {
   ArrowDown = 'arrow-down',
   Bell = 'bell',
   Send = 'send',
+  Play = 'play',
 }
