@@ -518,9 +518,11 @@ Other modules do not know about voice: `VoiceModule` registers listeners on the 
 
 **Input mode.** With voice activity the microphone is on unless muted. With push-to-talk it is on only while the user's key is held, and never while muted or without a key. The join response carries the settings, so the client knows the mode before it opens the microphone. The key works while the page has focus, also in text fields; losing focus counts as letting go. **Muted is not the same as silent:** muting or deafening withdraws the microphone track from the call, while between presses it stays published but silent. Clients therefore show someone as muted exactly when they publish no microphone, and tokens need no permission to share state. A change applies at once to a call in the same tab, elsewhere from the next join.
 
+**Microphone.** The chosen microphone is kept in the browser's `localStorage`, not in `voice_settings`, because device ids are only valid in one browser. A missing device falls back to the default one, and a change applies at once to a call in the same browser. The microphone test in the Voice tab is client-only: it records with the settings of a call, holds the recording in memory and drops it when the user leaves the tab. During a call the microphone stays published but silent until the playback ends, so others neither hear the test nor see the user as muted.
+
 **Hosting.** LiveKit runs on its own VPS (ADR-009). The files and the runbook are in `infra/livekit/`. TURN, TLS, firewall and load checks there are mandatory before release.
 
-Implemented: join/leave, mute, deafen, participant list, permission checks, disconnecting a member, push-to-talk. Later: server-side mute, device picker, per-user volume, video, screen sharing, and recording (only with a specific consent/retention design).
+Implemented: join/leave, mute, deafen, participant list, permission checks, disconnecting a member, push-to-talk, microphone choice and test. Later: server-side mute, output device choice, per-user volume, video, screen sharing, and recording (only with a specific consent/retention design).
 
 ---
 
