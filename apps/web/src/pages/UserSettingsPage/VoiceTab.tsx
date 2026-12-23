@@ -1,4 +1,5 @@
 import { KeyBindingInput } from '../../components/KeyBindingInput/KeyBindingInput';
+import { LoadingIndicator } from '../../components/LoadingIndicator/LoadingIndicator';
 import { PreferenceField } from '../../components/PreferenceField/PreferenceField';
 import {
   RadioGroup,
@@ -49,7 +50,9 @@ export function VoiceTab({
           Voice settings could not be loaded.
         </p>
       ) : (
-        <p className={styles.status}>Loading voice settings</p>
+        <p className={styles.status}>
+          <LoadingIndicator label="Loading voice settings" />
+        </p>
       )}
       {saveFailed ? (
         <p className={styles.alert} role="alert">

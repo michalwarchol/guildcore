@@ -12,6 +12,7 @@ import { useNow } from '../../events/use-now';
 import { EventModal } from '../EventModal/EventModal';
 import { eventMenuOptions } from '../EventRow/event-menu';
 import { EventRow } from '../EventRow/EventRow';
+import { LoadingIndicator } from '../LoadingIndicator/LoadingIndicator';
 import { RemoveEventDialog } from '../RemoveEventDialog/RemoveEventDialog';
 import styles from './EventSection.module.scss';
 
@@ -59,7 +60,9 @@ export function EventSection({
           Events could not be loaded.
         </p>
       ) : !events ? (
-        <p className={styles.status}>Loading events</p>
+        <p className={styles.status}>
+          <LoadingIndicator label="Loading events" />
+        </p>
       ) : events.length === 0 ? (
         <p className={styles.status}>No upcoming events</p>
       ) : (

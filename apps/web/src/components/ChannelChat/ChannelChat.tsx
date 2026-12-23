@@ -14,6 +14,7 @@ import { useChannelTyping } from '../../realtime/use-channel-typing';
 import { Alert, type AlertVariant } from '../Alert/Alert';
 import { EventModal } from '../EventModal/EventModal';
 import { LiveEventCard } from '../EventCard/LiveEventCard';
+import { LoadingIndicator } from '../LoadingIndicator/LoadingIndicator';
 import { MessageComposer } from '../MessageComposer/MessageComposer';
 import {
   MessageList,
@@ -220,7 +221,9 @@ function ChannelChatView({
       ) : null}
       <div className={styles.transcript}>
         {navigation.loading ? (
-          <p className={styles.status}>Loading messages</p>
+          <p className={styles.status}>
+            <LoadingIndicator label="Loading messages" />
+          </p>
         ) : null}
         {navigation.failed ? (
           <p className={styles.alert} role="alert">

@@ -1,0 +1,62 @@
+.root {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  vertical-align: middle;
+}
+
+.wheel {
+  flex: none;
+  border: 2px solid color-mix(in srgb, currentcolor 25%, transparent);
+  border-top-color: currentcolor;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+.sm {
+  width: 1em;
+  height: 1em;
+}
+
+.md {
+  width: 20px;
+  height: 20px;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@mixin visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+// The label is only hidden while the wheel spins: a still wheel alone does not
+// read as loading. Follows the OS unless Appearance settings force motion on or off.
+:global(:root:not([data-motion='reduce'])) .label {
+  @media (prefers-reduced-motion: no-preference) {
+    @include visually-hidden;
+  }
+}
+
+:global(:root[data-motion='full']) .label {
+  @include visually-hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global(:root:not([data-motion='full'])) .wheel {
+    animation: none;
+  }
+}
+
+:global(:root[data-motion='reduce']) .wheel {
+  animation: none;
+}

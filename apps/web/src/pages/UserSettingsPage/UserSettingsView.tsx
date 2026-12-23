@@ -2,6 +2,7 @@ import { useId, type ReactNode } from 'react';
 import type { UserProfile } from '../../api/auth';
 import { IconButton } from '../../components/IconButton/IconButton';
 import { Icons } from '../../components/Icons/Icons';
+import { LoadingIndicator } from '../../components/LoadingIndicator/LoadingIndicator';
 import { TabList } from '../../components/TabList/TabList';
 import {
   tabElementId,
@@ -78,7 +79,11 @@ export function UserSettingsView({
           onSelect={onSelectTab}
         />
         <main className={styles.body}>
-          {loading ? <p className={styles.status}>Loading settings</p> : null}
+          {loading ? (
+            <p className={styles.status}>
+              <LoadingIndicator label="Loading settings" />
+            </p>
+          ) : null}
           {loadFailed ? (
             <p className={styles.alert} role="alert">
               Settings could not be loaded.

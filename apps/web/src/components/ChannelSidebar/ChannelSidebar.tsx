@@ -9,6 +9,7 @@ import { Alert } from '../Alert/Alert';
 import { Button } from '../Button/Button';
 import { ChannelRow } from '../ChannelRow/ChannelRow';
 import { CreateChannelModal } from '../CreateChannelModal/CreateChannelModal';
+import { LoadingIndicator } from '../LoadingIndicator/LoadingIndicator';
 import { RemoveChannelDialog } from '../RemoveChannelDialog/RemoveChannelDialog';
 import { RemoveSectionDialog } from '../RemoveSectionDialog/RemoveSectionDialog';
 import { SectionHeading } from '../SectionHeading/SectionHeading';
@@ -143,7 +144,9 @@ function GuildChannelSidebar({
           </p>
         ) : null}
         {treeQuery.isPending ? (
-          <p className={styles.status}>Loading channels</p>
+          <p className={styles.status}>
+            <LoadingIndicator label="Loading channels" />
+          </p>
         ) : null}
         {treeQuery.isError ? (
           <p className={styles.alert} role="alert">

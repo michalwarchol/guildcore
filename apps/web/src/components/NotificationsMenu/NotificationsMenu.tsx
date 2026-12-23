@@ -3,6 +3,7 @@ import type { AppNotification } from '../../api/notifications';
 import { Button } from '../Button/Button';
 import { IconButton } from '../IconButton/IconButton';
 import { Icons } from '../Icons/Icons';
+import { LoadingIndicator } from '../LoadingIndicator/LoadingIndicator';
 import { NotificationRow } from '../NotificationRow/NotificationRow';
 import styles from './NotificationsMenu.module.scss';
 
@@ -151,7 +152,11 @@ function PanelBody({
     );
   }
   if (loading || !notifications) {
-    return <p className={styles.status}>Loading notifications</p>;
+    return (
+      <p className={styles.status}>
+        <LoadingIndicator label="Loading notifications" />
+      </p>
+    );
   }
   if (notifications.length === 0) {
     return <p className={styles.status}>You have no notifications yet.</p>;
@@ -181,7 +186,11 @@ function PanelBody({
             aria-busy={loadingMore}
             onClick={onLoadMore}
           >
-            {loadingMore ? 'Loading' : 'Show older'}
+            {loadingMore ? (
+              <LoadingIndicator size="sm" label="Loading" />
+            ) : (
+              'Show older'
+            )}
           </Button>
         </div>
       ) : null}

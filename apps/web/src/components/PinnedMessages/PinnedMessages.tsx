@@ -5,6 +5,7 @@ import { Avatar } from '../Avatar/Avatar';
 import { IconButton } from '../IconButton/IconButton';
 import { Icon } from '../Icons/Icon';
 import { Icons } from '../Icons/Icons';
+import { LoadingIndicator } from '../LoadingIndicator/LoadingIndicator';
 import { MemberName } from '../MemberName/MemberName';
 import { formatMessageTime } from '../MessageRow/format-message-time';
 import { messageExcerpt, messageText } from '../MessageRow/message-menu';
@@ -155,7 +156,11 @@ function PanelBody({
     );
   }
   if (loading || !messages) {
-    return <p className={styles.status}>Loading pinned messages</p>;
+    return (
+      <p className={styles.status}>
+        <LoadingIndicator label="Loading pinned messages" />
+      </p>
+    );
   }
   if (messages.length === 0) {
     return (
