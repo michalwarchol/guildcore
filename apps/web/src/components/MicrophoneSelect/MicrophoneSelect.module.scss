@@ -1,0 +1,31 @@
+.field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.label {
+  font-size: var(--font-size-14);
+  font-weight: 600;
+}
+
+.note {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-14);
+}
+
+.controls {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-8);
+  width: 220px;
+}

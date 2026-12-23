@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -15,6 +16,11 @@ import {
   getPreferences,
   reloadPreferences,
 } from '../../preferences/preferences';
+import { deny, installFakeMicrophone } from '../../test/fake-microphone';
+import {
+  chooseMicrophone,
+  getMicrophoneChoice,
+} from '../../voice/microphone-choice';
 
 const user = {
   id: 'user-1',
@@ -689,6 +695,69 @@ describe('UserSettingsPage', () => {
       expect(
         screen.getByRole('radio', { name: 'Voice activity' }),
       ).toBeChecked();
+    });
+  });
+
+  describe('microphone', () => {
+    afterEach(() => {
+      act(() => chooseMicrophone(null));
+      Reflect.deleteProperty(navigator, 'mediaDevices');
+      vi.unstubAllGlobals();
+    });
+
+    it('asks for access only on a click and saves the choice here', async () => {
+      const fake = installFakeMicrophone();
+      stubFetch();
+      renderPage('/app/settings?tab=voice');
+      const allow = await screen.findByRole('button', {
+        name: 'Allow microphone',
+      });
+      expect(fake.getUserMedia).not.toHaveBeenCalled();
+
+      fireEvent.click(allow);
+      await waitFor(() => expect(allow).not.toBeInTheDocument());
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Microphone: Default' }),
+      );
+      fireEvent.click(screen.getByRole('option', { name: 'Webcam' }));
+      expect(
+        screen.getByRole('button', { name: 'Microphone: Webcam' }),
+      ).toBeInTheDocument();
+      expect(getMicrophoneChoice()?.deviceId).toBe('webcam');
+    });
+
+    it('tests the microphone without sending anything', async () => {
+      const fake = installFakeMicrophone();
+      const fetched = stubFetch();
+      renderPage('/app/settings?tab=voice');
+      await screen.findByRole('radio', { name: 'Push-to-talk' });
+      const before = fetched.mock.calls.length;
+
+      fireEvent.click(screen.getByRole('button', { name: 'Test' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Finish' }));
+      expect(
+        await screen.findByText('Playing your recording.'),
+      ).toBeInTheDocument();
+      act(() => fake.players[0].onended?.());
+      expect(
+        screen.getByRole('button', { name: 'Play again' }),
+      ).toBeInTheDocument();
+      expect(fetched).toHaveBeenCalledTimes(before);
+    });
+
+    it('drops the message of a failed test once access is allowed', async () => {
+      const fake = installFakeMicrophone();
+      fake.getUserMedia.mockRejectedValueOnce(deny('NotAllowedError'));
+      stubFetch();
+      renderPage('/app/settings?tab=voice');
+      fireEvent.click(await screen.findByRole('button', { name: 'Test' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Your microphone is blocked.',
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Allow microphone' }));
+      await waitFor(() =>
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument(),
+      );
     });
   });
 

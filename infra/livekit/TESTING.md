@@ -27,6 +27,16 @@ In one account, open user settings, **Voice**, choose **Push-to-talk** and set a
 
 The crossed-out microphone next to your name appears, for both accounts, only while you are muted or deafened, not between presses.
 
+## Microphone choice and test
+
+In user settings, **Voice**:
+
+- opening the tab must not ask for microphone access; **Allow microphone** and **Test** do, and the names appear afterwards;
+- **Test**, speak, **Finish**: the recording plays at once, and **Play again** repeats it;
+- during a call, the other account hears nothing from the test and does not see you as muted;
+- choosing another microphone during a call switches at once;
+- after unplugging the chosen microphone, a note says that the default one is used.
+
 ## On two devices
 
 Everything is set to `localhost` by default, which on another device means that device. These steps use the network address of the computer that runs Guildcore instead. Both devices must be on the same network.

@@ -167,6 +167,7 @@ const paths: Record<Icons, React.ReactNode> = {
     </>
   ),
   [Icons.Send]: <path d="M21 12 4 4l3 8-3 8zM7 12h14" />,
+  [Icons.Play]: <path d="M7 4.5v15l12-7.5z" />,
 };
 
 type IconProps = {
