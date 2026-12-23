@@ -2,6 +2,7 @@ import { useId } from 'react';
 import type { SteamIntegration } from '../../api/steam';
 import { Button } from '../Button/Button';
 import { Checkbox } from '../Checkbox/Checkbox';
+import { LoadingIndicator } from '../LoadingIndicator/LoadingIndicator';
 import styles from './SteamIntegrationCard.module.scss';
 
 type SteamIntegrationCardProps = {
@@ -46,7 +47,9 @@ export function SteamIntegrationCard({
           Steam connection could not be loaded.
         </p>
       ) : !integration ? (
-        <p className={styles.note}>Loading Steam connection</p>
+        <p className={styles.note}>
+          <LoadingIndicator label="Loading Steam connection" />
+        </p>
       ) : !integration.linked ? (
         <>
           <p className={styles.note}>

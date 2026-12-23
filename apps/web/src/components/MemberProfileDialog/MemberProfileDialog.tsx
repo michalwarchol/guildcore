@@ -4,6 +4,7 @@ import { useMemberSteamProfile } from '../../api/steam';
 import { Avatar } from '../Avatar/Avatar';
 import { Button } from '../Button/Button';
 import { Dialog } from '../Dialog/Dialog';
+import { LoadingIndicator } from '../LoadingIndicator/LoadingIndicator';
 import { MemberName } from '../MemberName/MemberName';
 import { MemberSteamProfile } from '../MemberSteamProfile/MemberSteamProfile';
 import styles from './MemberProfileDialog.module.scss';
@@ -51,7 +52,9 @@ export function MemberProfileDialog({
             </div>
           </div>
           {steamQuery.isPending ? (
-            <p className={styles.status}>Loading Steam profile</p>
+            <p className={styles.status}>
+              <LoadingIndicator label="Loading Steam profile" />
+            </p>
           ) : steamQuery.isError ? (
             <p className={styles.status}>
               The Steam profile could not be loaded.

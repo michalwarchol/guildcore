@@ -16,6 +16,7 @@ import {
 import { IconButton } from '../../components/IconButton/IconButton';
 import { Icons } from '../../components/Icons/Icons';
 import { InvitationList } from '../../components/InvitationList/InvitationList';
+import { LoadingIndicator } from '../../components/LoadingIndicator/LoadingIndicator';
 import { appGuildPath, routes } from '../../routes';
 import styles from './GuildSettingsPage.module.scss';
 
@@ -93,7 +94,11 @@ export function GuildSettingsPage({
         <h1>{guild ? `Settings of ${guild.name}` : 'Guild settings'}</h1>
       </header>
       <div className={styles.body}>
-        {loading ? <p className={styles.status}>Loading settings</p> : null}
+        {loading ? (
+          <p className={styles.status}>
+            <LoadingIndicator label="Loading settings" />
+          </p>
+        ) : null}
         {failed && !unauthorized ? (
           <p className={styles.alert} role="alert">
             Settings could not be loaded.
@@ -126,7 +131,9 @@ export function GuildSettingsPage({
             >
               <h2 id={invitationsTitleId}>Invitations</h2>
               {invitationsQuery.isPending ? (
-                <p className={styles.status}>Loading invitations</p>
+                <p className={styles.status}>
+                  <LoadingIndicator label="Loading invitations" />
+                </p>
               ) : null}
               {invitationsQuery.isError ? (
                 <p className={styles.alert} role="alert">

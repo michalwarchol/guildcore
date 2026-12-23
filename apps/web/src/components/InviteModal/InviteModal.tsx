@@ -6,6 +6,7 @@ import {
 import { formatMessageTime } from '../MessageRow/format-message-time';
 import { Button } from '../Button/Button';
 import { Dialog } from '../Dialog/Dialog';
+import { LoadingIndicator } from '../LoadingIndicator/LoadingIndicator';
 import styles from './InviteModal.module.scss';
 
 type InviteModalProps = {
@@ -48,7 +49,9 @@ export function InviteModal({
   return (
     <Dialog open={open} onClose={onClose} title={title} titleId={titleId}>
       {open && preview.isLoading ? (
-        <p className={styles.body}>Loading invitation</p>
+        <p className={styles.body}>
+          <LoadingIndicator label="Loading invitation" />
+        </p>
       ) : null}
       {preview.isError ? (
         <p className={styles.body} role="alert">

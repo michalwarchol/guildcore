@@ -12,6 +12,7 @@ import type { TypingUser } from '../../realtime/typing';
 import { Button } from '../Button/Button';
 import { Icon } from '../Icons/Icon';
 import { Icons } from '../Icons/Icons';
+import { LoadingIndicator } from '../LoadingIndicator/LoadingIndicator';
 import { messageMenuOptions } from '../MessageRow/message-menu';
 import type { MentionMembers } from '../MessageRow/mention-text';
 import { MessageRow } from '../MessageRow/MessageRow';
@@ -305,7 +306,9 @@ export function MessageList({
       >
         <div ref={stackRef} className={styles.stack}>
           {loadingOlder ? (
-            <p className={styles.status}>Loading older messages</p>
+            <p className={styles.status}>
+              <LoadingIndicator label="Loading older messages" />
+            </p>
           ) : null}
           {grouped.length === 0 ? (
             <p className={styles.empty}>No messages yet.</p>
@@ -351,7 +354,9 @@ export function MessageList({
             ))
           )}
           {loadingNewer ? (
-            <p className={styles.status}>Loading newer messages</p>
+            <p className={styles.status}>
+              <LoadingIndicator label="Loading newer messages" />
+            </p>
           ) : null}
           {detached ? null : (
             <div aria-live="polite" aria-atomic="false">

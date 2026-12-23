@@ -15,6 +15,7 @@ import { useGuildPresence } from '../../realtime/use-guild-presence';
 import { Alert, type AlertVariant } from '../Alert/Alert';
 import { Button } from '../Button/Button';
 import { Dialog } from '../Dialog/Dialog';
+import { LoadingIndicator } from '../LoadingIndicator/LoadingIndicator';
 import { MemberGroup } from '../MemberGroup/MemberGroup';
 import { MemberProfileDialog } from '../MemberProfileDialog/MemberProfileDialog';
 import { MemberRow } from '../MemberRow/MemberRow';
@@ -95,7 +96,9 @@ export function MembersSection({
             Members could not be loaded.
           </p>
         ) : !list ? (
-          <p className={styles.status}>Loading members</p>
+          <p className={styles.status}>
+            <LoadingIndicator label="Loading members" />
+          </p>
         ) : (
           (['online', 'offline'] as const).map((presence) => (
             <MemberGroup

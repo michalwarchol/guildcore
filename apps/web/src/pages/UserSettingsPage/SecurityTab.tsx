@@ -3,6 +3,7 @@ import type { AuthActivity, SessionSummary } from '../../api/sessions';
 import { ActivityList } from '../../components/ActivityList/ActivityList';
 import { Button } from '../../components/Button/Button';
 import { ChangePasswordForm } from '../../components/ChangePasswordForm/ChangePasswordForm';
+import { LoadingIndicator } from '../../components/LoadingIndicator/LoadingIndicator';
 import { SessionList } from '../../components/SessionList/SessionList';
 import { SettingsSection } from '../../components/SettingsSection/SettingsSection';
 import styles from './UserSettingsPage.module.scss';
@@ -69,7 +70,9 @@ export function SecurityTab({
           recognise and change your password.
         </p>
         {sessions.loading ? (
-          <p className={styles.status}>Loading sessions</p>
+          <p className={styles.status}>
+            <LoadingIndicator label="Loading sessions" />
+          </p>
         ) : null}
         {sessions.failed ? (
           <p className={styles.alert} role="alert">
@@ -92,7 +95,9 @@ export function SecurityTab({
       </SettingsSection>
       <SettingsSection title="Recent activity">
         {activity.loading ? (
-          <p className={styles.status}>Loading activity</p>
+          <p className={styles.status}>
+            <LoadingIndicator label="Loading activity" />
+          </p>
         ) : null}
         {activity.failed ? (
           <p className={styles.alert} role="alert">
