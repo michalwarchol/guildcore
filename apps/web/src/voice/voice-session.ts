@@ -7,6 +7,12 @@ import type {
   TrackPublication,
 } from 'livekit-client';
 import { useSyncExternalStore } from 'react';
+import {
+  getMicrophoneChoice,
+  openChosenMicrophone,
+  subscribeMicrophoneChoice,
+} from './microphone-choice';
+import { microphoneProblem } from './microphone-problem';
 import { listenForKey } from './push-to-talk';
 import { defaultVoiceSettings, type VoiceSettings } from './voice-settings';
 
@@ -104,6 +110,10 @@ let stopKey: (() => void) | null = null;
 const players = new Map<RemoteTrack, HTMLMediaElement>();
 /** This call's microphone, kept while muted so that unmuting is quick. */
 let microphone: LocalTrack | null = null;
+/** The choice `microphone` was opened for; undefined is the default one. */
+let microphoneDevice: string | undefined;
+/** Everything that keeps the microphone silent for now, as a test does. */
+const silencers = new Set<symbol>();
 /** The run that is bringing a room's microphone to the wanted state. */
 let microphoneRun: { room: Room; done: Promise<void> } | null = null;
 
@@ -219,6 +229,21 @@ export async function setTalking(held: boolean): Promise<void> {
   }
 }
 
+/**
+ * Keeps others from hearing the user until the returned function is called,
+ * without showing the user as muted. Resolves once the microphone is silent.
+ */
+export async function silenceMicrophone(): Promise<() => void> {
+  const silencer = Symbol('silencer');
+  silencers.add(silencer);
+  await applyMicrophone();
+  return () => {
+    if (silencers.delete(silencer)) {
+      void applyMicrophone();
+    }
+  };
+}
+
 /** Listens for the push-to-talk key while it can have an effect. */
 function followKey(): void {
   stopKey?.();
@@ -286,11 +311,6 @@ async function loadLiveKit(): Promise<LiveKit> {
 
 function createRoom(sdk: LiveKit): Room {
   const created = new sdk.Room({
-    audioCaptureDefaults: {
-      echoCancellation: true,
-      noiseSuppression: true,
-      autoGainControl: true,
-    },
     publishDefaults: { audioPreset: sdk.AudioPresets.speech, dtx: true },
   });
   const { RoomEvent } = sdk;
@@ -384,6 +404,9 @@ function wantedMicrophone(): MicrophoneState {
   if (session.muted) {
     return 'off';
   }
+  if (silencers.size > 0) {
+    return 'ready';
+  }
   return session.settings.inputMode === 'voice_activity' || talking
     ? 'live'
     : 'ready';
@@ -414,9 +437,20 @@ async function applyMicrophone(): Promise<void> {
 /** Without a microphone the user stays in the call and can still listen. */
 async function matchMicrophone(used: Room): Promise<void> {
   let state: MicrophoneState;
+  let device: string | undefined;
   do {
     state = wantedMicrophone();
+    device = getMicrophoneChoice()?.deviceId;
     try {
+      // A track ends when its device is unplugged. Unmuting it would ask for
+      // that same device again.
+      if (
+        microphone &&
+        (microphoneDevice !== device ||
+          microphone.mediaStreamTrack.readyState === 'ended')
+      ) {
+        await dropMicrophone(used, microphone);
+      }
       await setMicrophone(used, state);
     } catch (error) {
       if (room !== used) {
@@ -424,13 +458,32 @@ async function matchMicrophone(used: Room): Promise<void> {
       }
       state = 'off';
       selfMuted = true;
-      update({ muted: true, notice: microphoneNotice(error) });
+      update({ muted: true, notice: problemNotices[microphoneProblem(error)] });
     }
     if (room !== used) {
       return;
     }
     refreshPeople(used);
-  } while (state !== wantedMicrophone());
+  } while (
+    state !== wantedMicrophone() ||
+    device !== getMicrophoneChoice()?.deviceId
+  );
+}
+
+/**
+ * Lets go of the microphone so that the wanted one is opened. LiveKit can
+ * switch by itself, but on a silent track only at the next unmute, which
+ * would cut off the first push-to-talk press.
+ */
+async function dropMicrophone(used: Room, dropped: LocalTrack): Promise<void> {
+  microphone = null;
+  try {
+    if (microphoneOf(used.localParticipant)) {
+      await used.localParticipant.unpublishTrack(dropped, true);
+    }
+  } finally {
+    dropped.stop();
+  }
 }
 
 async function setMicrophone(
@@ -484,27 +537,25 @@ async function publishSilently(used: Room): Promise<void> {
 }
 
 async function openMicrophone(used: Room): Promise<LocalTrack> {
-  // A track ends when its device is unplugged.
-  if (microphone && microphone.mediaStreamTrack.readyState !== 'ended') {
+  if (microphone) {
     return microphone;
   }
-  const [track] = await used.localParticipant.createTracks({ audio: true });
+  const device = getMicrophoneChoice()?.deviceId;
+  const [track] = await openChosenMicrophone((audio) =>
+    used.localParticipant.createTracks({ audio }),
+  );
   if (room === used) {
     microphone = track;
+    microphoneDevice = device;
   }
   return track;
 }
 
-function microphoneNotice(error: unknown): string {
-  const name = error instanceof Error ? error.name : '';
-  if (name === 'NotAllowedError') {
-    return VOICE_NOTICES.microphoneBlocked;
-  }
-  if (name === 'NotFoundError') {
-    return VOICE_NOTICES.microphoneMissing;
-  }
-  return VOICE_NOTICES.microphoneFailed;
-}
+const problemNotices = {
+  blocked: VOICE_NOTICES.microphoneBlocked,
+  missing: VOICE_NOTICES.microphoneMissing,
+  failed: VOICE_NOTICES.microphoneFailed,
+} as const;
 
 /**
  * Asks LiveKit to stop sending sound. Muting the audio elements would not
@@ -534,3 +585,5 @@ function detach(track: RemoteTrack | undefined): void {
     players.delete(track);
   }
 }
+
+subscribeMicrophoneChoice(() => void applyMicrophone());

@@ -1,5 +1,6 @@
 import { fireEvent } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as Choice from './microphone-choice';
 import type * as Session from './voice-session';
 import { defaultVoiceSettings as openMic } from './voice-settings';
 
@@ -21,6 +22,7 @@ const sdk = vi.hoisted(() => {
       this.joinedAt = new Date(second * 1000);
     }
     unpublishTrack = vi.fn(async (_track: unknown, _stop?: boolean) => {
+      this.isMicrophoneEnabled = false;
       this.trackPublications.delete('mic');
     });
     setMicrophoneEnabled = vi.fn(async (enabled: boolean) => {
@@ -118,6 +120,7 @@ function audioTrack() {
 
 describe('voice session', () => {
   let voice: typeof Session;
+  let choice: typeof Choice;
 
   beforeEach(async () => {
     sdk.FakeRoom.all = [];
@@ -125,7 +128,9 @@ describe('voice session', () => {
     document.body.replaceChildren();
     // The session is module state: every test starts with a new one.
     vi.resetModules();
+    localStorage.clear();
     voice = await import('./voice-session');
+    choice = await import('./microphone-choice');
   });
 
   // Otherwise the key listener of a call outlives its test.
@@ -526,6 +531,150 @@ describe('voice session', () => {
       await joining;
       expect(track.stop).toHaveBeenCalled();
       expect(localParticipant.publishTrack).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('silenced for a test', () => {
+    const isLive = () => lastRoom().localParticipant.isMicrophoneEnabled;
+    const me = () => voice.getVoiceSession().people[0];
+
+    it('is silent but not shown as muted, and live again afterwards', async () => {
+      await voice.joinVoice(raid, access());
+      const release = await voice.silenceMicrophone();
+      expect(isLive()).toBe(false);
+      expect(me().muted).toBe(false);
+      release();
+      await vi.waitFor(() => expect(isLive()).toBe(true));
+    });
+
+    it('ignores the push-to-talk key', async () => {
+      await voice.joinVoice(raid, access(true, pushToTalk));
+      const release = await voice.silenceMicrophone();
+      await voice.setTalking(true);
+      expect(isLive()).toBe(false);
+      await voice.setTalking(false);
+      release();
+      await voice.setTalking(true);
+      expect(isLive()).toBe(true);
+    });
+
+    it('leaves a muted user muted', async () => {
+      await voice.joinVoice(raid, access());
+      await voice.toggleMute();
+      const release = await voice.silenceMicrophone();
+      expect(me().muted).toBe(true);
+      release();
+      await vi.waitFor(() => expect(me().muted).toBe(true));
+      expect(isLive()).toBe(false);
+    });
+
+    it('waits for the last of two', async () => {
+      await voice.joinVoice(raid, access());
+      const first = await voice.silenceMicrophone();
+      const second = await voice.silenceMicrophone();
+      first();
+      first();
+      await voice.applyVoiceSettings(openMic);
+      expect(isLive()).toBe(false);
+      second();
+      await vi.waitFor(() => expect(isLive()).toBe(true));
+    });
+
+    it('also holds for a call joined meanwhile', async () => {
+      const release = await voice.silenceMicrophone();
+      await voice.joinVoice(raid, access());
+      expect(
+        lastRoom().localParticipant.setMicrophoneEnabled,
+      ).not.toHaveBeenCalledWith(true);
+      release();
+      await vi.waitFor(() => expect(isLive()).toBe(true));
+    });
+  });
+
+  describe('microphone choice', () => {
+    const headset = { deviceId: 'headset', label: 'Headset' };
+    const webcam = { deviceId: 'webcam', label: 'Webcam' };
+
+    function opened(): (string | undefined)[] {
+      const calls = lastRoom().localParticipant.createTracks.mock
+        .calls as unknown as [
+        { audio: { deviceId: { ideal?: string; exact?: string } } },
+      ][];
+      return calls.map(
+        ([{ audio }]) => audio.deviceId.exact ?? audio.deviceId.ideal,
+      );
+    }
+
+    it('joins with the chosen microphone', async () => {
+      choice.chooseMicrophone(headset);
+      await voice.joinVoice(raid, access());
+      expect(opened()).toEqual(['headset']);
+    });
+
+    it('switches during a call and lets go of the old one', async () => {
+      await voice.joinVoice(raid, access());
+      const { localParticipant } = lastRoom();
+      const [old] = await localParticipant.createTracks.mock.results[0].value;
+      choice.chooseMicrophone(headset);
+      await vi.waitFor(() => expect(opened()).toEqual(['default', 'headset']));
+      await vi.waitFor(() =>
+        expect(localParticipant.isMicrophoneEnabled).toBe(true),
+      );
+      expect(old.stop).toHaveBeenCalled();
+    });
+
+    it('has the new one ready, and silent, between push-to-talk presses', async () => {
+      await voice.joinVoice(raid, access(true, pushToTalk));
+      const { localParticipant } = lastRoom();
+      choice.chooseMicrophone(headset);
+      await vi.waitFor(() =>
+        expect(localParticipant.publishTrack).toHaveBeenCalledTimes(2),
+      );
+      expect(opened()).toEqual(['default', 'headset']);
+      expect(localParticipant.setMicrophoneEnabled).not.toHaveBeenCalledWith(
+        true,
+      );
+    });
+
+    it('opens the new one only on unmuting when muted', async () => {
+      await voice.joinVoice(raid, access());
+      const { localParticipant } = lastRoom();
+      const [old] = await localParticipant.createTracks.mock.results[0].value;
+      await voice.toggleMute();
+      choice.chooseMicrophone(headset);
+      await vi.waitFor(() => expect(old.stop).toHaveBeenCalled());
+      expect(opened()).toEqual(['default']);
+      await voice.toggleMute();
+      expect(opened()).toEqual(['default', 'headset']);
+      expect(localParticipant.isMicrophoneEnabled).toBe(true);
+    });
+
+    it('opens a microphone again after an unplugged one, on the next press', async () => {
+      await voice.joinVoice(raid, access(true, pushToTalk));
+      const { localParticipant } = lastRoom();
+      const [old] = await localParticipant.createTracks.mock.results[0].value;
+      old.mediaStreamTrack.readyState = 'ended';
+      await voice.setTalking(true);
+      expect(localParticipant.createTracks).toHaveBeenCalledTimes(2);
+      expect(localParticipant.isMicrophoneEnabled).toBe(true);
+    });
+
+    it('ends on the last of two quick choices', async () => {
+      await voice.joinVoice(raid, access());
+      const { localParticipant } = lastRoom();
+      choice.chooseMicrophone(headset);
+      choice.chooseMicrophone(webcam);
+      await vi.waitFor(() => expect(opened().at(-1)).toBe('webcam'));
+      await vi.waitFor(() =>
+        expect(localParticipant.isMicrophoneEnabled).toBe(true),
+      );
+      const tracks = await Promise.all(
+        localParticipant.createTracks.mock.results.map(({ value }) => value),
+      );
+      const running = tracks.filter(
+        ([track]) => track.stop.mock.calls.length === 0,
+      );
+      expect(running).toEqual([tracks.at(-1)]);
     });
   });
 });
