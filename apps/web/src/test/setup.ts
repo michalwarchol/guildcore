@@ -4,6 +4,7 @@ import { afterEach } from 'vitest';
 
 installDialogPolyfill();
 installScrollIntoView();
+installMediaPlay();
 
 afterEach(() => {
   cleanup();
@@ -27,6 +28,11 @@ function installDialogPolyfill(): void {
       this.open = false;
     };
   }
+}
+
+/** jsdom has a play() that only reports it is not implemented. */
+function installMediaPlay(): void {
+  HTMLMediaElement.prototype.play = async function play(): Promise<void> {};
 }
 
 /** jsdom does no layout, so it leaves scrollIntoView out; spy on this one. */
