@@ -767,6 +767,7 @@ Use Chrome locally, because Firefox can refuse loopback media. If people appear 
 - `src/api/voice.ts` and `src/realtime/use-guild-voice.ts` keep the list of who is in each channel.
 - `src/voice/push-to-talk.ts` follows the push-to-talk key. The input mode and key are per account (`voice_settings`), edited in the Voice tab of the user settings.
 - `src/voice/microphone-choice.ts` keeps the chosen microphone in this browser and the capture settings that calls and the microphone test share. `src/voice/use-microphone-test.ts` records and plays back locally; nothing goes to the server.
+- `src/voice/sounds.ts` plays the short effects for joining, leaving, muting and unmuting. `voice-session.ts` decides when someone came or went; the mute button plays its own.
 - *Local mute* is the user's choice in the browser. *Permission to speak* is `SPEAK_VOICE`, enforced by LiveKit through the token.
 
 ### 10.4 Test on more than one machine before release

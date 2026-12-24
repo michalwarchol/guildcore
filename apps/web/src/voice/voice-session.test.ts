@@ -86,6 +86,9 @@ const sdk = vi.hoisted(() => {
 
 vi.mock('livekit-client', () => sdk.module);
 
+const playSound = vi.hoisted(() => vi.fn());
+vi.mock('./sounds', () => ({ playSound }));
+
 const raid = { guildId: 'g', channelId: 'raid', channelName: 'Raid' };
 const lobby = { guildId: 'g', channelId: 'lobby', channelName: 'Lobby' };
 
@@ -125,6 +128,7 @@ describe('voice session', () => {
   beforeEach(async () => {
     sdk.FakeRoom.all = [];
     sdk.FakeRoom.microphoneError = null;
+    playSound.mockClear();
     document.body.replaceChildren();
     // The session is module state: every test starts with a new one.
     vi.resetModules();
@@ -405,6 +409,123 @@ describe('voice session', () => {
     expect(voice.getVoiceSession().soundBlocked).toBe(true);
     await voice.enableSound();
     expect(room.startAudio).toHaveBeenCalled();
+  });
+
+  describe('sounds', () => {
+    type FakeRoom = InstanceType<typeof sdk.FakeRoom>;
+
+    /** The sounds since the last call, once pending changes are announced. */
+    async function played(): Promise<string[]> {
+      await Promise.resolve();
+      const names = playSound.mock.calls.map(([name]) => name as string);
+      playSound.mockClear();
+      return names;
+    }
+
+    function enter(room: FakeRoom, identity: string): void {
+      room.remoteParticipants.set(
+        identity,
+        new sdk.FakeParticipant(identity, 3),
+      );
+      fire(room, 'ParticipantConnected');
+    }
+
+    function exit(room: FakeRoom, identity: string): void {
+      room.remoteParticipants.delete(identity);
+      fire(room, 'ParticipantDisconnected');
+    }
+
+    it('marks joining and hanging up', async () => {
+      await voice.joinVoice(raid, access());
+      expect(await played()).toEqual(['voice-join']);
+      voice.leaveVoice();
+      voice.leaveVoice();
+      expect(await played()).toEqual(['voice-leave']);
+    });
+
+    it('is silent for a join that is refused or cancelled', async () => {
+      await voice.joinVoice(raid, () => Promise.reject(new Error('403')));
+      const joining = voice.joinVoice(raid, access());
+      voice.leaveVoice();
+      await joining;
+      expect(await played()).toEqual([]);
+    });
+
+    it.each(['connected', 'reconnecting'])(
+      'marks a call lost while %s once',
+      async (status) => {
+        await voice.joinVoice(raid, access());
+        const room = lastRoom();
+        enter(room, 'other');
+        await played();
+        if (status === 'reconnecting') {
+          fire(room, 'Reconnecting');
+        }
+        exit(room, 'other');
+        fire(room, 'Disconnected');
+        expect(await played()).toEqual(['voice-leave']);
+      },
+    );
+
+    it('plays only the join when switching channels', async () => {
+      await voice.joinVoice(raid, access());
+      await played();
+      await voice.joinVoice(lobby, access());
+      expect(await played()).toEqual(['voice-join']);
+    });
+
+    it('marks others coming and going', async () => {
+      await voice.joinVoice(raid, access());
+      const room = lastRoom();
+      await played();
+      enter(room, 'other');
+      expect(await played()).toEqual(['voice-join']);
+      exit(room, 'other');
+      expect(await played()).toEqual(['voice-leave']);
+    });
+
+    it('is silent about others while deafened, also afterwards', async () => {
+      await voice.joinVoice(raid, access());
+      const room = lastRoom();
+      await voice.toggleDeafen();
+      await played();
+      enter(room, 'other');
+      expect(await played()).toEqual([]);
+      await voice.toggleDeafen();
+      fire(room, 'Reconnected');
+      expect(await played()).toEqual([]);
+    });
+
+    it.each([
+      ['nobody', ['ann', 'bob'], []],
+      ['someone', ['ann'], ['voice-leave']],
+    ])(
+      'after a full reconnect, tells that %s left',
+      async (_who, returning, expected) => {
+        await voice.joinVoice(raid, access());
+        const room = lastRoom();
+        enter(room, 'ann');
+        enter(room, 'bob');
+        await played();
+
+        // The order of the SDK: gone, reconnecting, reconnected, new again.
+        exit(room, 'ann');
+        exit(room, 'bob');
+        fire(room, 'Reconnecting');
+        expect(await played()).toEqual([]);
+        for (const identity of returning) {
+          room.remoteParticipants.set(
+            identity,
+            new sdk.FakeParticipant(identity, 3),
+          );
+        }
+        fire(room, 'Reconnected');
+        for (const _identity of returning) {
+          fire(room, 'ParticipantConnected');
+        }
+        expect(await played()).toEqual(expected);
+      },
+    );
   });
 
   describe('push-to-talk', () => {
