@@ -162,6 +162,9 @@ describe('AppHomePage', () => {
         if (url.includes('/messages')) {
           return json({ messages: [], nextCursor: null });
         }
+        if (url.endsWith('/steam-activity')) {
+          return json({ members: [] });
+        }
         if (url.endsWith('/events')) {
           return json([]);
         }
@@ -478,6 +481,92 @@ describe('AppHomePage', () => {
     expect(
       screen.queryByRole('button', { name: 'Accept' }),
     ).not.toBeInTheDocument();
+  });
+
+  describe('without an open channel', () => {
+    /** Answers some requests differently, the rest as usual. */
+    function override(
+      answer: (url: string) => Response | Promise<Response> | null,
+    ): void {
+      const usual = vi.mocked(fetch).getMockImplementation();
+      vi.mocked(fetch).mockImplementation(
+        async (input, init) =>
+          answer(requestUrl(input as RequestInfo)) ??
+          usual?.(input, init) ??
+          json(null, 404),
+      );
+    }
+
+    it('opens a channel from the guild home', async () => {
+      renderPage();
+      expect(
+        await screen.findByRole('heading', { level: 1, name: 'Ashen Keep' }),
+      ).toBeInTheDocument();
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Open #general' }),
+      );
+      expect(
+        await screen.findByRole('region', { name: 'general chat' }),
+      ).toBeInTheDocument();
+    });
+
+    it('opens a mention at its message', async () => {
+      override((url) =>
+        url.endsWith('/mentions/unread')
+          ? json({
+              channels: [
+                {
+                  channelId: 'channel-general',
+                  count: 1,
+                  oldestMessageId: 'mention-1',
+                },
+              ],
+            })
+          : null,
+      );
+      renderPage();
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Go to the message' }),
+      );
+      expect(
+        await screen.findByRole('region', { name: 'general chat' }),
+      ).toBeInTheDocument();
+      await waitFor(() =>
+        expect(
+          vi
+            .mocked(fetch)
+            .mock.calls.some(([input]) =>
+              requestUrl(input as RequestInfo).includes('around=mention-1'),
+            ),
+        ).toBe(true),
+      );
+    });
+
+    it('welcomes a user without guilds only once guilds have loaded', async () => {
+      let answerGuilds: (response: Response) => void = () => undefined;
+      const guildsResponse = new Promise<Response>((resolve) => {
+        answerGuilds = resolve;
+      });
+      override((url) =>
+        url.endsWith('/api/v1/guilds') ? guildsResponse : null,
+      );
+      renderPage();
+      expect(
+        await screen.findByRole('button', { name: 'Rowan Ash' }),
+      ).toBeInTheDocument();
+      expect(screen.getByText('Loading your guilds')).toBeInTheDocument();
+      expect(screen.queryByText('Welcome to Guildcore')).toBeNull();
+
+      answerGuilds(json([]));
+      const main = within(screen.getByRole('main'));
+      expect(
+        await main.findByRole('heading', { name: 'Welcome to Guildcore' }),
+      ).toBeInTheDocument();
+      fireEvent.click(main.getByRole('button', { name: 'Create a guild' }));
+      expect(
+        await screen.findByRole('dialog', { name: /guild/i }),
+      ).toBeInTheDocument();
+    });
   });
 
   describe('notifications', () => {

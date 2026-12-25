@@ -1,6 +1,7 @@
 import { hour12Option } from '../preferences/preferences';
 
 const MINUTE_MS = 60_000;
+const DAY_MINUTES = 1440;
 
 /** Durations offered when creating an event, in minutes. */
 export const DURATION_PRESETS = [
@@ -127,6 +128,20 @@ export function formatDuration(minutes: number): string {
     return `${rest} min`;
   }
   return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
+}
+
+/** "in 40 min", "in 3 h 5 min" or "in 2 days"; "now" once the start has passed. */
+export function formatStartsIn(startsAt: string, now: Date): string {
+  const wait = new Date(startsAt).getTime() - now.getTime();
+  if (wait <= 0) {
+    return 'now';
+  }
+  const minutes = Math.max(1, Math.round(wait / MINUTE_MS));
+  if (minutes <= DAY_MINUTES) {
+    return `in ${formatDuration(minutes)}`;
+  }
+  const days = Math.round(minutes / DAY_MINUTES);
+  return days === 1 ? 'in 1 day' : `in ${days} days`;
 }
 
 /** "Sat, 12 Dec, 20:00" in the viewer's locale and time zone. */

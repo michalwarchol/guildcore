@@ -2,7 +2,7 @@ import { type ButtonHTMLAttributes, type Ref } from 'react';
 import type { MemberTier } from '../../api/guilds';
 import styles from './Avatar.module.scss';
 
-type AvatarSize = 'sm' | 'md' | 'lg';
+type AvatarSize = 'sm' | 'md' | 'lg' | 'xl';
 
 type AvatarProps = {
   name: string;
@@ -48,11 +48,7 @@ export function Avatar({
 
   const face = (
     <span className={styles.face}>
-      {src ? (
-        <img className={styles.image} src={src} alt="" />
-      ) : (
-        initials(name)
-      )}
+      {src ? <img className={styles.image} src={src} alt="" /> : initials(name)}
     </span>
   );
   const dot = online ? <span className={styles.dot} /> : null;

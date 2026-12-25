@@ -37,7 +37,10 @@
   padding: 0;
 }
 
-.content h1 {
+.loading {
+  display: flex;
+  justify-content: center;
   margin: 0;
-  font-size: var(--font-size-24);
+  padding: var(--space-48) 0;
+  color: var(--color-text-muted);
 }

@@ -26,6 +26,7 @@ export const Sizes: Story = {
       <Avatar {...args} size="sm" />
       <Avatar {...args} size="md" />
       <Avatar {...args} size="lg" />
+      <Avatar {...args} size="xl" />
     </div>
   ),
 };
