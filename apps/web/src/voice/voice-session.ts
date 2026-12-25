@@ -13,6 +13,11 @@ import {
   subscribeMicrophoneChoice,
 } from './microphone-choice';
 import { microphoneProblem } from './microphone-problem';
+import {
+  FULL_VOLUME,
+  getParticipantVolume,
+  subscribeParticipantVolumes,
+} from './participant-volume';
 import { listenForKey } from './push-to-talk';
 import { playSound } from './sounds';
 import { defaultVoiceSettings, type VoiceSettings } from './voice-settings';
@@ -342,6 +347,7 @@ function createRoom(sdk: LiveKit): Room {
       if (room === created && track.kind === sdk.Track.Kind.Audio) {
         play(track);
         applyDeafen(created);
+        applyVolumes(created);
       }
     })
     .on(RoomEvent.TrackUnsubscribed, (track) => detach(track))
@@ -368,6 +374,7 @@ function createRoom(sdk: LiveKit): Room {
         update({ status: 'connected' });
         peopleChanged();
         applyDeafen(created);
+        applyVolumes(created);
       }),
     )
     .on(RoomEvent.Disconnected, (reason) => {
@@ -606,6 +613,18 @@ function applyDeafen(target: Room): void {
   }
 }
 
+/**
+ * Plays everyone as loud as this user chose. Full volume is set as well: the
+ * SDK reuses audio elements, which keep the volume of whoever had them before.
+ */
+function applyVolumes(target: Room): void {
+  for (const participant of target.remoteParticipants.values()) {
+    participant.setVolume(
+      getParticipantVolume(participant.identity) / FULL_VOLUME,
+    );
+  }
+}
+
 function play(track: RemoteTrack): void {
   const element = track.attach();
   element.hidden = true;
@@ -622,3 +641,8 @@ function detach(track: RemoteTrack | undefined): void {
 }
 
 subscribeMicrophoneChoice(() => void applyMicrophone());
+subscribeParticipantVolumes(() => {
+  if (room) {
+    applyVolumes(room);
+  }
+});

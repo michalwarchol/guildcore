@@ -22,7 +22,7 @@ export type MenuOption = {
 
 export type MenuTriggerProps = {
   ref: Ref<HTMLButtonElement>;
-  'aria-haspopup': 'menu';
+  'aria-haspopup': 'menu' | 'dialog';
   'aria-expanded': boolean;
   onClick: () => void;
 };
@@ -33,7 +33,10 @@ export type MenuButtonProps = {
   defaultOpen?: boolean;
   /** Replaces the default "more" button. Spread the props onto a button. */
   renderTrigger?: (props: MenuTriggerProps) => ReactNode;
-  /** Non-interactive content shown above the menu items. */
+  /**
+   * Shown above the menu items, and may hold controls: using them keeps the
+   * menu open. Without options it is all there is, and the popup is a dialog.
+   */
   header?: ReactNode;
 };
 
@@ -48,6 +51,7 @@ export function MenuButton({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(defaultOpen);
+  const hasOptions = options.length > 0;
 
   useLayoutEffect(() => {
     const button = buttonRef.current;
@@ -107,7 +111,7 @@ export function MenuButton({
 
   const triggerProps: MenuTriggerProps = {
     ref: buttonRef,
-    'aria-haspopup': 'menu',
+    'aria-haspopup': hasOptions ? 'menu' : 'dialog',
     'aria-expanded': open,
     onClick: () => setOpen((current) => !current),
   };
@@ -128,31 +132,38 @@ export function MenuButton({
       )}
       {open
         ? createPortal(
-            <div className={styles.menu} ref={menuRef}>
+            <div
+              className={styles.menu}
+              ref={menuRef}
+              role={hasOptions ? undefined : 'dialog'}
+              aria-label={hasOptions ? undefined : label}
+            >
               {header ? <div className={styles.header}>{header}</div> : null}
-              <div className={styles.items} role="menu" aria-label={label}>
-                {options.map((option) => (
-                  <button
-                    key={option.id}
-                    type="button"
-                    className={[
-                      styles.menuItem,
-                      option.variant === 'danger' ? styles.danger : '',
-                      option.divider ? styles.divider : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' ')}
-                    role="menuitem"
-                    onClick={() => {
-                      setOpen(false);
-                      option.onClick(option.id);
-                    }}
-                  >
-                    {option.icon ? <Icon name={option.icon} /> : null}
-                    {option.label}
-                  </button>
-                ))}
-              </div>
+              {hasOptions ? (
+                <div className={styles.items} role="menu" aria-label={label}>
+                  {options.map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      className={[
+                        styles.menuItem,
+                        option.variant === 'danger' ? styles.danger : '',
+                        option.divider ? styles.divider : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
+                      role="menuitem"
+                      onClick={() => {
+                        setOpen(false);
+                        option.onClick(option.id);
+                      }}
+                    >
+                      {option.icon ? <Icon name={option.icon} /> : null}
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </div>,
             document.body,
           )

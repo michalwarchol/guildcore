@@ -1,6 +1,7 @@
 import { fireEvent } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Choice from './microphone-choice';
+import type * as Volume from './participant-volume';
 import type * as Session from './voice-session';
 import { defaultVoiceSettings as openMic } from './voice-settings';
 
@@ -25,6 +26,7 @@ const sdk = vi.hoisted(() => {
       this.isMicrophoneEnabled = false;
       this.trackPublications.delete('mic');
     });
+    setVolume = vi.fn();
     setMicrophoneEnabled = vi.fn(async (enabled: boolean) => {
       this.isMicrophoneEnabled = enabled;
     });
@@ -124,6 +126,7 @@ function audioTrack() {
 describe('voice session', () => {
   let voice: typeof Session;
   let choice: typeof Choice;
+  let volume: typeof Volume;
 
   beforeEach(async () => {
     sdk.FakeRoom.all = [];
@@ -135,6 +138,7 @@ describe('voice session', () => {
     localStorage.clear();
     voice = await import('./voice-session');
     choice = await import('./microphone-choice');
+    volume = await import('./participant-volume');
   });
 
   // Otherwise the key listener of a call outlives its test.
@@ -370,6 +374,57 @@ describe('voice session', () => {
     expect(voice.getVoiceSession()).toMatchObject({
       status: 'idle',
       people: [],
+    });
+  });
+
+  describe('volume of others', () => {
+    async function joinWithOther() {
+      await voice.joinVoice(raid, access());
+      const room = lastRoom();
+      const other = new sdk.FakeParticipant('other', 1);
+      other.trackPublications.set('t', { setEnabled: vi.fn() });
+      room.remoteParticipants.set('other', other);
+      fire(room, 'TrackSubscribed', audioTrack());
+      return { room, other };
+    }
+
+    it('plays someone at the remembered volume', async () => {
+      volume.setParticipantVolume('other', 40);
+      const { other } = await joinWithOther();
+      expect(other.setVolume).toHaveBeenLastCalledWith(0.4);
+    });
+
+    it('sets full volume too, as audio elements are reused', async () => {
+      const { other } = await joinWithOther();
+      expect(other.setVolume).toHaveBeenLastCalledWith(1);
+    });
+
+    it('follows changes during the call only', async () => {
+      const { other } = await joinWithOther();
+      volume.setParticipantVolume('other', 0);
+      expect(other.setVolume).toHaveBeenLastCalledWith(0);
+
+      voice.leaveVoice();
+      other.setVolume.mockClear();
+      volume.setParticipantVolume('other', 50);
+      expect(other.setVolume).not.toHaveBeenCalled();
+    });
+
+    it('is applied again after a reconnect', async () => {
+      volume.setParticipantVolume('other', 40);
+      const { room } = await joinWithOther();
+      const returned = new sdk.FakeParticipant('other', 1);
+      room.remoteParticipants.set('other', returned);
+      fire(room, 'Reconnected');
+      expect(returned.setVolume).toHaveBeenLastCalledWith(0.4);
+    });
+
+    it('is kept through deafening', async () => {
+      volume.setParticipantVolume('other', 40);
+      const { other } = await joinWithOther();
+      await voice.toggleDeafen();
+      await voice.toggleDeafen();
+      expect(other.setVolume).toHaveBeenLastCalledWith(0.4);
     });
   });
 

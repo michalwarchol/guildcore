@@ -105,6 +105,42 @@ describe('MenuButton', () => {
     expect(screen.getByText('Rowan Ash')).toBeInTheDocument();
   });
 
+  it('stays open while a control in the header is used', () => {
+    const onClick = vi.fn();
+    render(
+      <MenuButton
+        label="Actions"
+        options={options()}
+        header={
+          <button type="button" onClick={onClick}>
+            Louder
+          </button>
+        }
+        defaultOpen
+      />,
+    );
+    const control = screen.getByRole('button', { name: 'Louder' });
+
+    fireEvent.pointerDown(control);
+    fireEvent.click(control);
+
+    expect(onClick).toHaveBeenCalled();
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+  });
+
+  it('is a dialog when there is only a header', () => {
+    render(<MenuButton label="Actions" options={[]} header={<p>Volume</p>} />);
+    const trigger = screen.getByRole('button', { name: 'Actions' });
+    expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
+
+    fireEvent.click(trigger);
+
+    expect(screen.getByRole('dialog', { name: 'Actions' })).toHaveTextContent(
+      'Volume',
+    );
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
   it('closes when Escape is pressed', () => {
     render(<MenuButton label="Actions" options={options()} defaultOpen />);
 

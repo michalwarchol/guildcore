@@ -3,6 +3,11 @@ import { useCurrentUser } from '../../api/auth';
 import { allMembers, useGuildMembers } from '../../api/guilds';
 import { useDisconnectFromVoice, useGuildVoice } from '../../api/voice';
 import { useGuildVoiceSocket } from '../../realtime/use-guild-voice';
+import {
+  FULL_VOLUME,
+  setParticipantVolume,
+  useParticipantVolumes,
+} from '../../voice/participant-volume';
 import { useVoiceSession, type VoicePerson } from '../../voice/voice-session';
 import type { VoiceListEntry } from '../VoiceParticipantList/VoiceParticipantList';
 
@@ -13,6 +18,8 @@ export type VoiceChannels = {
   currentChannelId: string | null;
   participantsOf: (channelId: string) => VoiceListEntry[];
   disconnect: (channelId: string, userId: string) => void;
+  /** Changes how loud this user hears someone, in this browser only. */
+  setVolume: (userId: string, volume: number) => void;
   error: string | null;
   dismissError: () => void;
 };
@@ -23,6 +30,7 @@ export function useVoiceChannels(guildId: string): VoiceChannels {
   const members = useGuildMembers(guildId).data;
   const currentUserId = useCurrentUser().data?.id;
   const session = useVoiceSession();
+  const volumes = useParticipantVolumes();
   const disconnectMember = useDisconnectFromVoice(guildId);
   useGuildVoiceSocket(guildId);
   const [error, setError] = useState<string | null>(null);
@@ -62,6 +70,12 @@ export function useVoiceChannels(guildId: string): VoiceChannels {
             members?.canManageMembers === true &&
             userId !== members.ownerId &&
             userId !== currentUserId,
+          volume:
+            channelId === currentChannelId &&
+            currentUserId !== undefined &&
+            userId !== currentUserId
+              ? (volumes.get(userId) ?? FULL_VOLUME)
+              : undefined,
         };
       }),
     disconnect(channelId, userId) {
@@ -71,6 +85,7 @@ export function useVoiceChannels(guildId: string): VoiceChannels {
         { onError: () => setError(DISCONNECT_FAILED) },
       );
     },
+    setVolume: setParticipantVolume,
     error,
     dismissError,
   };

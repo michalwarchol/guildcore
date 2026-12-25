@@ -5,6 +5,7 @@ import { App } from './App';
 import { trackInputModality } from './input-modality';
 import { trackPreferences } from './preferences/preferences';
 import { trackMicrophoneChoice } from './voice/microphone-choice';
+import { trackParticipantVolumes } from './voice/participant-volume';
 import './styles/global.scss';
 
 const queryClient = new QueryClient({
@@ -16,6 +17,7 @@ const queryClient = new QueryClient({
 trackInputModality();
 trackPreferences();
 trackMicrophoneChoice();
+trackParticipantVolumes();
 
 const root = document.getElementById('root');
 if (!root) {

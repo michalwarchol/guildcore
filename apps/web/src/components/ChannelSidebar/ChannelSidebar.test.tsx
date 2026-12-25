@@ -7,13 +7,17 @@ import {
   within,
 } from '@testing-library/react';
 import { useState } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { Channel, ChannelTree } from '../../api/channels';
 import type { UnreadMentions } from '../../api/mentions';
 import type { GuildMemberList } from '../../api/guilds';
 import type { GuildReadState } from '../../api/read-state';
 import type { GuildVoice } from '../../api/voice';
-import { joinVoice } from '../../voice/voice-session';
+import {
+  getVoiceSession,
+  joinVoice,
+  useVoiceSession,
+} from '../../voice/voice-session';
 import { ChannelSidebar } from './ChannelSidebar';
 import styles from './ChannelSidebar.module.scss';
 
@@ -27,10 +31,15 @@ vi.mock('../../realtime/messages-socket', () => ({
   releaseMessagesSocket: vi.fn(),
 }));
 
-vi.mock('../../voice/voice-session', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../voice/voice-session')>()),
-  joinVoice: vi.fn(async () => undefined),
-}));
+vi.mock('../../voice/voice-session', async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import('../../voice/voice-session')>();
+  return {
+    ...original,
+    joinVoice: vi.fn(async () => undefined),
+    useVoiceSession: vi.fn(original.useVoiceSession),
+  };
+});
 
 const guildId = 'guild-1';
 const raidsId = '11111111-1111-4111-8111-111111111111';
@@ -270,6 +279,61 @@ describe('ChannelSidebar', () => {
         }),
       ),
     );
+  });
+
+  it('changes the volume of others in the current call only', async () => {
+    const inCall = {
+      ...getVoiceSession(),
+      status: 'connected' as const,
+      call: { guildId, channelId: 'channel-voice', channelName: 'raid-voice' },
+      people: ['user-ada', 'user-bea'].map((userId) => ({
+        userId,
+        muted: false,
+        speaking: false,
+      })),
+    };
+    const original = vi.mocked(useVoiceSession).getMockImplementation();
+    vi.mocked(useVoiceSession).mockImplementation(() => inCall);
+    onTestFinished(() => {
+      vi.mocked(useVoiceSession).mockImplementation(
+        original ?? getVoiceSession,
+      );
+      localStorage.clear();
+    });
+    stubTree(
+      {
+        ...managedTree,
+        channels: [channel('channel-other', 'other-voice', 'voice', null)],
+      },
+      undefined,
+      undefined,
+      {
+        channels: [
+          {
+            channelId: 'channel-other',
+            participants: [
+              { userId: 'user-owner', joinedAt: '2026-01-01T00:00:00.000Z' },
+            ],
+          },
+        ],
+      },
+    );
+    renderSidebar();
+
+    const other = await screen.findByRole('list', { name: 'In other-voice' });
+    expect(await within(other).findByText('Olga')).toBeInTheDocument();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Voice actions for Bea' }),
+    );
+    // Neither the reader nor someone in another channel has a volume.
+    expect(
+      screen.getAllByRole('button', { name: /^Voice actions for/ }),
+    ).toHaveLength(1);
+
+    const slider = await screen.findByRole('slider', { name: 'Volume' });
+    expect(slider).toHaveValue('100');
+    fireEvent.change(slider, { target: { value: '35' } });
+    expect(slider).toHaveValue('35');
   });
 
   it('marks the chosen channel as current', async () => {

@@ -8,6 +8,7 @@ const meta = {
   args: {
     channelName: 'raid-voice',
     onDisconnect: fn(),
+    onVolumeChange: fn(),
     participants: [
       {
         userId: 'rowan',
@@ -22,6 +23,7 @@ const meta = {
         avatarUrl: null,
         tier: 'member',
         muted: true,
+        volume: 60,
       },
     ],
   },
@@ -60,6 +62,7 @@ export const Moderator: Story = {
         tier: 'member',
         muted: true,
         canDisconnect: true,
+        volume: 100,
       },
     ],
   },

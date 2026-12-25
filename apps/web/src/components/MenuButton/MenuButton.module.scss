@@ -47,6 +47,11 @@
   border-bottom: 1px solid var(--color-border);
 }
 
+.header:last-child {
+  margin-bottom: 0;
+  border-bottom: none;
+}
+
 .items {
   display: flex;
   flex-direction: column;
