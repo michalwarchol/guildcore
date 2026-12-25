@@ -921,6 +921,8 @@ Recommended data split:
 
 Keep a clear strategy for cache invalidation and reconnect catch-up; avoid one massive global Redux-like store for every server message if a query cache plus normalized message reconciliation is sufficient.
 
+**Home screen.** While no channel is open, the main area shows the guild home (`components/GuildHome`): the guild's crest, a greeting and one highlight, then cards for anything else going on. The highlight is the first of: a live event, unread mentions, an event starting within 24 hours, unread channels, members playing on Steam, or a quiet state. Full events are only highlighted for people who are going. A guild without text channels shows first steps instead, and a user without a guild gets a welcome (`components/WelcomeHome`). It reads the same query caches as the sidebars, which their sockets keep current.
+
 ### 13.2 Shared contracts
 
 Create `packages/contracts` when the first cross-client DTO/event becomes useful. Share **public** request/response/event schemas and constants, not ORM entities or environment secrets.
