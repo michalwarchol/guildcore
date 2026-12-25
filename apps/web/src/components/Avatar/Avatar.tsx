@@ -48,8 +48,8 @@ export function Avatar({
 
   const face = (
     <span className={styles.face}>
-      {Boolean(src) ? (
-        <img className={styles.image} src={src ?? undefined} alt="" />
+      {src ? (
+        <img className={styles.image} src={src} alt="" />
       ) : (
         initials(name)
       )}
