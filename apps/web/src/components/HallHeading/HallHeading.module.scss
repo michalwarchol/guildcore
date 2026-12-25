@@ -1,0 +1,85 @@
+.heading {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-8);
+  text-align: center;
+}
+
+.crest {
+  position: relative;
+  display: inline-flex;
+  margin-bottom: var(--space-8);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 var(--space-4) var(--color-bg),
+    0 0 0 5px var(--color-primary);
+
+  // The glow of a hearth behind the crest.
+  &::before {
+    position: absolute;
+    z-index: -1;
+    inset: calc(var(--space-48) * -2);
+    background: radial-gradient(
+      closest-side,
+      var(--color-primary-muted),
+      transparent
+    );
+    content: '';
+    pointer-events: none;
+  }
+}
+
+.title {
+  max-width: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-primary);
+  font-size: var(--font-size-32);
+  line-height: 1.2;
+}
+
+.brandFont {
+  font-family: var(--font-brand);
+  letter-spacing: 0.02em;
+}
+
+.subtitle {
+  max-width: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text-muted);
+}
+
+// A diamond between two lines that fade outwards.
+.ornament {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  width: min(100%, 240px);
+  margin-top: var(--space-8);
+
+  &::before,
+  &::after {
+    flex: 1;
+    height: 1px;
+    content: '';
+  }
+
+  &::before {
+    background: linear-gradient(to right, transparent, var(--color-primary));
+  }
+
+  &::after {
+    background: linear-gradient(to left, transparent, var(--color-primary));
+  }
+}
+
+.diamond {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  background: var(--color-primary);
+  transform: rotate(45deg);
+}
