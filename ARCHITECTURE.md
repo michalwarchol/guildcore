@@ -520,9 +520,11 @@ Other modules do not know about voice: `VoiceModule` registers listeners on the 
 
 **Microphone.** The chosen microphone is kept in the browser's `localStorage`, not in `voice_settings`, because device ids are only valid in one browser. A missing device falls back to the default one, and a change applies at once to a call in the same browser. The microphone test in the Voice tab is client-only: it records with the settings of a call, holds the recording in memory and drops it when the user leaves the tab. During a call the microphone stays published but silent until the playback ends, so others neither hear the test nor see the user as muted.
 
+**Volume of others.** A user can turn down each other person in their current call, from 0 to 100%. It is client-only: the volumes are kept by user id in the browser's `localStorage` and set on LiveKit's playback, so nobody else is affected or told. iOS Safari ignores the volume of audio elements, so it has no effect there.
+
 **Hosting.** LiveKit runs on its own VPS (ADR-009). The files and the runbook are in `infra/livekit/`. TURN, TLS, firewall and load checks there are mandatory before release.
 
-Implemented: join/leave, mute, deafen, participant list, permission checks, disconnecting a member, push-to-talk, microphone choice and test. Later: server-side mute, output device choice, per-user volume, video, screen sharing, and recording (only with a specific consent/retention design).
+Implemented: join/leave, mute, deafen, participant list, permission checks, disconnecting a member, push-to-talk, microphone choice and test, per-user volume. Later: server-side mute, output device choice, video, screen sharing, and recording (only with a specific consent/retention design).
 
 ---
 

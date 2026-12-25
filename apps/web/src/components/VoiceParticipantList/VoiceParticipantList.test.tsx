@@ -15,6 +15,7 @@ describe('VoiceParticipantList', () => {
           { ...bea, muted: true },
         ]}
         onDisconnect={vi.fn()}
+        onVolumeChange={vi.fn()}
       />,
     );
 
@@ -33,6 +34,7 @@ describe('VoiceParticipantList', () => {
         channelName="Raid"
         participants={[ada, { ...bea, canDisconnect: true }]}
         onDisconnect={onDisconnect}
+        onVolumeChange={vi.fn()}
       />,
     );
     fireEvent.click(
@@ -42,5 +44,45 @@ describe('VoiceParticipantList', () => {
       screen.getByRole('menuitem', { name: 'Disconnect from voice' }),
     );
     expect(onDisconnect).toHaveBeenCalledWith('bea');
+  });
+
+  it('changes how loud a person is, without other actions', () => {
+    const onVolumeChange = vi.fn();
+    render(
+      <VoiceParticipantList
+        channelName="Raid"
+        participants={[ada, { ...bea, volume: 60 }]}
+        onDisconnect={vi.fn()}
+        onVolumeChange={onVolumeChange}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Voice actions for Bea' }),
+    );
+    const slider = screen.getByRole('slider', { name: 'Volume' });
+    expect(slider).toHaveAttribute('aria-valuetext', '60%');
+    expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
+
+    fireEvent.change(slider, { target: { value: '0' } });
+    expect(onVolumeChange).toHaveBeenCalledWith('bea', 0);
+    expect(slider).toBeInTheDocument();
+  });
+
+  it('offers moderators the volume and disconnecting', () => {
+    render(
+      <VoiceParticipantList
+        channelName="Raid"
+        participants={[{ ...bea, volume: 0, canDisconnect: true }]}
+        onDisconnect={vi.fn()}
+        onVolumeChange={vi.fn()}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Voice actions for Bea' }),
+    );
+    expect(screen.getByRole('slider', { name: 'Volume' })).toHaveValue('0');
+    expect(
+      screen.getByRole('menuitem', { name: 'Disconnect from voice' }),
+    ).toBeInTheDocument();
   });
 });

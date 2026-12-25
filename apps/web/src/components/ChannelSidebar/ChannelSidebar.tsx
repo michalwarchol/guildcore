@@ -128,6 +128,7 @@ function GuildChannelSidebar({
               channelName={channel.name}
               participants={participants}
               onDisconnect={(userId) => voice.disconnect(channel.id, userId)}
+              onVolumeChange={voice.setVolume}
             />
           </li>
         ) : null}
