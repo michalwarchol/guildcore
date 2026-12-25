@@ -20,10 +20,13 @@ import {
 import { ChannelSidebar } from '../../components/ChannelSidebar/ChannelSidebar';
 import { CreateGuildModal } from '../../components/CreateGuildModal/CreateGuildModal';
 import { Header } from '../../components/Header/Header';
+import { GuildHome } from '../../components/GuildHome/GuildHome';
 import { GuildSidebar } from '../../components/GuildSidebar/GuildSidebar';
 import { InviteModal } from '../../components/InviteModal/InviteModal';
+import { LoadingIndicator } from '../../components/LoadingIndicator/LoadingIndicator';
 import { LiveVoiceBar } from '../../components/VoiceBar/LiveVoiceBar';
 import { LiveNotificationsMenu } from '../../components/NotificationsMenu/LiveNotificationsMenu';
+import { WelcomeHome } from '../../components/WelcomeHome/WelcomeHome';
 import { useMentionsSocket } from '../../realtime/use-mentions-socket';
 import { useReadStateSocket } from '../../realtime/use-read-state-socket';
 import { useNotificationsSocket } from '../../realtime/use-notifications-socket';
@@ -65,6 +68,9 @@ export function AppHomePage(): React.JSX.Element {
   const logout = useLogout();
   const channelTree = useChannelTree(selectedGuildId);
   const selectedChannel = findChannel(channelTree.data, selectedChannelId);
+  const selectedGuild = guilds.find((guild) => guild.id === selectedGuildId);
+  // A chosen channel is unknown until its guild's channels arrive.
+  const openingChannel = selectedChannelId !== null && channelTree.isPending;
   const dismissNotice = useCallback(() => setNotice(null), []);
   // Mention counts and notifications arrive on the user's own room.
   useMentionsSocket(Boolean(data));
@@ -169,6 +175,19 @@ export function AppHomePage(): React.JSX.Element {
   function selectChannel(channelId: string | null): void {
     setTarget(null);
     setSelectedChannelId(channelId);
+  }
+
+  /** Opens a channel of the current guild, at a message when one is given. */
+  function openChannel(channelId: string, messageId?: string): void {
+    selectChannel(channelId);
+    if (messageId) {
+      jumpKey.current += 1;
+      setTarget({
+        guildId: selectedGuildId,
+        channelId,
+        jump: { messageId, key: jumpKey.current },
+      });
+    }
   }
 
   function changeGuild(guildId: string): void {
@@ -352,8 +371,25 @@ export function AppHomePage(): React.JSX.Element {
                 target?.channelId === selectedChannel.id ? target.jump : null
               }
             />
+          ) : data && guildsQuery.isSuccess && guilds.length === 0 ? (
+            <WelcomeHome
+              displayName={data.displayName}
+              onCreateGuild={() => setCreatingGuild(true)}
+            />
+          ) : data && selectedGuild && !openingChannel ? (
+            <GuildHome
+              guild={selectedGuild}
+              user={data}
+              onOpenChannel={openChannel}
+              onInvite={() => {
+                void invitePeople();
+              }}
+              invitePending={createInvitation.isPending}
+            />
           ) : (
-            <h1>{data ? `Signed in as ${data.displayName}` : 'Signing in'}</h1>
+            <p className={styles.loading}>
+              <LoadingIndicator label="Loading your guilds" />
+            </p>
           )}
         </main>
         {selectedGuildId ? <GuildSidebar guildId={selectedGuildId} /> : null}
