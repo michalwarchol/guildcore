@@ -5,6 +5,7 @@ import {
   eventStatus,
   formatDuration,
   formatEventRange,
+  formatStartsIn,
   nextWholeHour,
   parseDateValue,
   parseTimeInput,
@@ -14,6 +15,26 @@ import {
 import { reloadPreferences, setPreferences } from '../preferences/preferences';
 
 describe('event time helpers', () => {
+  it('says how long until an event starts', () => {
+    const now = new Date('2026-12-11T12:00:00.000Z');
+    const inMinutes = (minutes: number): string =>
+      formatStartsIn(
+        new Date(now.getTime() + minutes * 60_000).toISOString(),
+        now,
+      );
+    expect(inMinutes(-5)).toBe('now');
+    expect(inMinutes(0)).toBe('now');
+    expect(inMinutes(0.5)).toBe('in 1 min');
+    expect(inMinutes(0.2)).toBe('in 1 min');
+    expect(inMinutes(40)).toBe('in 40 min');
+    // The clock is refreshed every 30 seconds, so it can run a little behind.
+    expect(inMinutes(40.4)).toBe('in 40 min');
+    expect(inMinutes(180)).toBe('in 3 h');
+    expect(inMinutes(185)).toBe('in 3 h 5 min');
+    expect(inMinutes(1500)).toBe('in 1 day');
+    expect(inMinutes(2 * 1440)).toBe('in 2 days');
+  });
+
   it('round-trips local dates and rejects impossible days', () => {
     const date = parseDateValue('2026-12-11');
     expect(date && toDateValue(date)).toBe('2026-12-11');
