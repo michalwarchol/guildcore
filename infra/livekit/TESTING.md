@@ -37,6 +37,14 @@ In user settings, **Voice**:
 - choosing another microphone during a call switches at once;
 - after unplugging the chosen microphone, a note says that the default one is used.
 
+## Sounds
+
+- Joining plays a rising sound and leaving a falling one, also when the call is lost or you are removed. Switching channels plays only the rising one.
+- **Mute** and **Unmute** play a short falling or rising blip.
+- The other account hears the same join and leave sounds when you come and go, but not while deafened.
+- After a short network loss nothing plays for people who were there all along.
+- Without headphones, the other account must not hear your effects.
+
 ## On two devices
 
 Everything is set to `localhost` by default, which on another device means that device. These steps use the network address of the computer that runs Guildcore instead. Both devices must be on the same network.

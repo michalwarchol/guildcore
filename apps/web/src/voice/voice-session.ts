@@ -14,6 +14,7 @@ import {
 } from './microphone-choice';
 import { microphoneProblem } from './microphone-problem';
 import { listenForKey } from './push-to-talk';
+import { playSound } from './sounds';
 import { defaultVoiceSettings, type VoiceSettings } from './voice-settings';
 
 type LiveKit = typeof import('livekit-client');
@@ -116,6 +117,8 @@ let microphoneDevice: string | undefined;
 const silencers = new Set<symbol>();
 /** The run that is bringing a room's microphone to the wanted state. */
 let microphoneRun: { room: Room; done: Promise<void> } | null = null;
+/** The others in the call, as last announced by a sound. */
+let present: ReadonlySet<string> = new Set();
 
 function update(change: Partial<VoiceSession>): void {
   session = { ...session, ...change };
@@ -182,6 +185,8 @@ export async function joinVoice(
         session.settings === knownSettings ? access.settings : session.settings,
       soundBlocked: !joining.canPlaybackAudio,
     });
+    present = new Set(joining.remoteParticipants.keys());
+    void playSound('voice-join');
     refreshPeople(joining);
     followKey();
     await applyMicrophone();
@@ -279,6 +284,9 @@ async function applyChoices(deafened: boolean): Promise<void> {
 }
 
 function end(notice: string | null): void {
+  if (session.status === 'connected' || session.status === 'reconnecting') {
+    void playSound('voice-leave');
+  }
   attempt += 1;
   closeRoom();
   update({ ...idle, notice });
@@ -324,6 +332,10 @@ function createRoom(sdk: LiveKit): Room {
     };
   }
   const refresh = whileOpen(() => refreshPeople(created));
+  const peopleChanged = whileOpen(() => {
+    refreshPeople(created);
+    queueMicrotask(() => announceChanges(created));
+  });
 
   created
     .on(RoomEvent.TrackSubscribed, (track) => {
@@ -333,8 +345,8 @@ function createRoom(sdk: LiveKit): Room {
       }
     })
     .on(RoomEvent.TrackUnsubscribed, (track) => detach(track))
-    .on(RoomEvent.ParticipantConnected, refresh)
-    .on(RoomEvent.ParticipantDisconnected, refresh)
+    .on(RoomEvent.ParticipantConnected, peopleChanged)
+    .on(RoomEvent.ParticipantDisconnected, peopleChanged)
     .on(RoomEvent.TrackPublished, refresh)
     .on(RoomEvent.TrackUnpublished, refresh)
     .on(RoomEvent.LocalTrackPublished, refresh)
@@ -354,7 +366,7 @@ function createRoom(sdk: LiveKit): Room {
       RoomEvent.Reconnected,
       whileOpen(() => {
         update({ status: 'connected' });
-        refreshPeople(created);
+        peopleChanged();
         applyDeafen(created);
       }),
     )
@@ -391,6 +403,29 @@ function refreshPeople(from: Room): void {
       speaking: participant.isSpeaking,
     }));
   update({ people });
+}
+
+/**
+ * Plays a sound when others came or went. Compares who is there instead of
+ * trusting single events: on a full reconnect the SDK reports everyone as gone
+ * just before `Reconnecting`, and as new just after `Reconnected`. Run it once
+ * such a burst is over.
+ */
+function announceChanges(from: Room): void {
+  if (room !== from || session.status !== 'connected') {
+    return;
+  }
+  const before = present;
+  const now = new Set(from.remoteParticipants.keys());
+  present = now;
+  if (session.deafened) {
+    return;
+  }
+  if ([...now].some((identity) => !before.has(identity))) {
+    void playSound('voice-join');
+  } else if ([...before].some((identity) => !now.has(identity))) {
+    void playSound('voice-leave');
+  }
 }
 
 function byArrival(left: Participant, right: Participant): number {

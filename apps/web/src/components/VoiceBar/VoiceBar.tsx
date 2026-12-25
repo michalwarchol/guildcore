@@ -1,4 +1,5 @@
 import { formatKey } from '../../voice/format-key';
+import { playSound } from '../../voice/sounds';
 import type { VoiceSession } from '../../voice/voice-session';
 import type { VoiceSettings } from '../../voice/voice-settings';
 import { Button } from '../Button/Button';
@@ -64,7 +65,10 @@ export function VoiceBar({
             aria-label="Mute"
             aria-pressed={muted}
             title={muted ? 'Unmute' : 'Mute'}
-            onClick={onToggleMute}
+            onClick={() => {
+              void playSound(muted ? 'unmute' : 'mute');
+              onToggleMute();
+            }}
           />
         ) : null}
         <IconButton

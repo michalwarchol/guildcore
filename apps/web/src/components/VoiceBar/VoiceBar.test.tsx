@@ -1,7 +1,10 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { playSound } from '../../voice/sounds';
 import { defaultVoiceSettings } from '../../voice/voice-settings';
 import { VoiceBar, type VoiceBarProps } from './VoiceBar';
+
+vi.mock('../../voice/sounds', () => ({ playSound: vi.fn() }));
 
 function renderBar(props: Partial<VoiceBarProps> = {}) {
   const handlers = {
@@ -27,6 +30,8 @@ function renderBar(props: Partial<VoiceBarProps> = {}) {
 }
 
 describe('VoiceBar', () => {
+  beforeEach(() => vi.mocked(playSound).mockClear());
+
   it('names the channel and runs its controls', () => {
     const handlers = renderBar();
     expect(screen.getByRole('status')).toHaveTextContent('Voice connected');
@@ -38,6 +43,17 @@ describe('VoiceBar', () => {
     expect(handlers.onToggleMute).toHaveBeenCalledTimes(1);
     expect(handlers.onToggleDeafen).toHaveBeenCalledTimes(1);
     expect(handlers.onLeave).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [false, 'mute'],
+    [true, 'unmute'],
+  ] as const)('with muted %s, a click plays %s', (muted, sound) => {
+    const { onToggleMute } = renderBar({ muted });
+    expect(playSound).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Mute' }));
+    expect(vi.mocked(playSound).mock.calls).toEqual([[sound]]);
+    expect(onToggleMute).toHaveBeenCalledTimes(1);
   });
 
   it('shows muted and deafened as pressed', () => {
