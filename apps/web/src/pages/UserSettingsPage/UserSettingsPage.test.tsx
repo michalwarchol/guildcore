@@ -28,6 +28,7 @@ const user = {
   email: 'rowan@example.com',
   displayName: 'Rowan Ash',
   avatarUrl: null,
+  primaryGuildId: null,
 };
 
 function renderPage(path = '/app/settings'): void {
@@ -204,6 +205,63 @@ describe('UserSettingsPage', () => {
     expect((init.body as FormData).get('displayName')).toBe('Rowan the Bold');
     expect((init.body as FormData).has('clearAvatar')).toBe(false);
     expect(screen.getByText('Rowan the Bold')).toBeInTheDocument();
+  });
+
+  describe('primary guild', () => {
+    const guilds = ['Ashen Keep', 'Northwatch'].map((name) => ({
+      id: name,
+      name,
+      description: null,
+      iconUrl: null,
+      ownerId: 'user-2',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    }));
+
+    it('cannot be chosen without a guild', async () => {
+      stubFetch();
+      renderPage();
+
+      expect(
+        await screen.findByRole('button', {
+          name: 'Primary guild: No guilds yet',
+        }),
+      ).toBeDisabled();
+    });
+
+    it('is chosen and saved with the profile', async () => {
+      const fetchMock = stubFetch((init) => {
+        const body = init?.body as FormData;
+        return json({ ...user, primaryGuildId: body.get('primaryGuildId') });
+      }, guilds);
+      renderPage();
+
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Primary guild: Not set' }),
+      );
+      fireEvent.click(screen.getByRole('option', { name: 'Northwatch' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      expect(await screen.findByText('Profile saved.')).toBeInTheDocument();
+      const saved = screen.getByRole('button', {
+        name: 'Primary guild: Northwatch',
+      });
+      fireEvent.click(saved);
+      expect(
+        screen.queryByRole('option', { name: 'Not set' }),
+      ).not.toBeInTheDocument();
+
+      // Saving again without a change leaves the guild out.
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+      const patches = () =>
+        fetchMock.mock.calls
+          .map(([, init]) => init as RequestInit | undefined)
+          .filter((init) => init?.method === 'PATCH')
+          .map((init) => init?.body as FormData);
+      await waitFor(() => expect(patches()).toHaveLength(2));
+      expect(patches()[0].get('primaryGuildId')).toBe('Northwatch');
+      expect(patches()[1].has('primaryGuildId')).toBe(false);
+    });
   });
 
   it('requires a display name', async () => {

@@ -7,6 +7,8 @@ export interface UpdateProfileInput {
   displayName: string;
   avatar: File | null;
   clearAvatar: boolean;
+  /** Left out when unchanged. */
+  primaryGuildId?: string;
 }
 
 export function useUpdateProfile() {
@@ -20,6 +22,9 @@ export function useUpdateProfile() {
       }
       if (input.clearAvatar) {
         body.set('clearAvatar', 'true');
+      }
+      if (input.primaryGuildId) {
+        body.set('primaryGuildId', input.primaryGuildId);
       }
       return request<UserProfile>('/api/v1/users/me', {
         method: 'PATCH',

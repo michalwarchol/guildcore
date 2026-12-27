@@ -77,6 +77,7 @@ export function UserSettingsPage(): React.JSX.Element {
       loading={userQuery.isPending}
       loadFailed={userQuery.isError && !unauthorized}
       profile={{
+        guilds: toLoadable(guildsQuery),
         saving: updateProfile.isPending,
         onSave: async (values) => {
           await updateProfile.mutateAsync(values);
