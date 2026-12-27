@@ -28,6 +28,7 @@ const user = {
   email: 'rowan@example.com',
   displayName: 'Rowan Ash',
   avatarUrl: null,
+  primaryGuildId: null,
 };
 
 const ashenKeep = {
@@ -468,6 +469,40 @@ describe('AppHomePage', () => {
       await screen.findByRole('button', { name: 'Current guild: Northwatch' }),
     ).toBeInTheDocument();
   });
+
+  it.each([
+    { path: '/app', primary: 'northwatch', opens: 'Northwatch' },
+    { path: '/app', primary: null, opens: 'Ashen Keep' },
+    { path: '/app', primary: 'left-guild', opens: 'Ashen Keep' },
+    {
+      path: '/app?guild=ashen-keep',
+      primary: 'northwatch',
+      opens: 'Ashen Keep',
+    },
+  ])(
+    'opens $opens at $path when the primary guild is $primary',
+    async ({ path, primary, opens }) => {
+      const usual = globalThis.fetch;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+          const url = requestUrl(input);
+          if (url.endsWith('/api/v1/users/me')) {
+            return json({ ...user, primaryGuildId: primary });
+          }
+          if (url.endsWith('/api/v1/guilds')) {
+            return json([ashenKeep, northwatch]);
+          }
+          return usual(input, init);
+        }),
+      );
+      renderPage(path);
+
+      expect(
+        await screen.findByRole('button', { name: `Current guild: ${opens}` }),
+      ).toBeInTheDocument();
+    },
+  );
 
   it('hides accept when the invitation cannot be previewed', async () => {
     renderPage('/app?inviteToken=missing');

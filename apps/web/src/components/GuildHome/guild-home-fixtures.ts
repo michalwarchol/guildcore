@@ -87,6 +87,7 @@ export function seedHall(
     username: 'ada',
     email: 'ada@example.com',
     avatarUrl: null,
+    primaryGuildId: null,
   });
   queryClient.setQueryData(channelTreeQueryKey(guildId), tree);
   queryClient.setQueryData(guildMembersQueryKey(guildId), memberList(false));

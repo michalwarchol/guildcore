@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { routes } from '../routes';
-import { request } from './auth';
+import { refreshCurrentUser, request } from './auth';
 import { guildsQueryKey, type Guild } from './guilds';
 
 export const inviteTokenParam = 'inviteToken';
@@ -114,6 +114,7 @@ export function useAcceptInvitation() {
         }
         return [...current, guild];
       });
+      refreshCurrentUser(queryClient);
     },
   });
 }
