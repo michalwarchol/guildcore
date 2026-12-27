@@ -9,6 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { CSRF_COOKIE, SESSION_COOKIE, tokensMatch } from './session-token';
+import { DESKTOP_ORIGIN, readBearerToken } from './session-transport';
 
 export const CSRF_MODE = 'csrfMode';
 
@@ -34,11 +35,16 @@ export class CsrfGuard implements CanActivate {
     const allowed = new Set([
       originOf(this.config.getOrThrow<string>('webUrl')),
       originOf(this.config.getOrThrow<string>('apiUrl')),
+      DESKTOP_ORIGIN,
     ]);
     if (!origin || !allowed.has(origin)) {
       throw new ForbiddenException('Invalid origin');
     }
     if (mode === 'origin') {
+      return true;
+    }
+    // Browsers never add this header by themselves, so it proves intent.
+    if (readBearerToken(request.header('authorization'))) {
       return true;
     }
     const csrfCookie = request.cookies?.[CSRF_COOKIE] as string | undefined;

@@ -25,7 +25,8 @@ import type { Request, Response } from 'express';
 import { clientIp } from '../auth/client-info';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { CsrfGuard, CsrfMode } from '../auth/csrf.guard';
-import { clearAuthCookies, SessionAuthGuard } from '../auth/session-auth.guard';
+import { SessionAuthGuard } from '../auth/session-auth.guard';
+import { clearSession } from '../auth/session-transport';
 import { UserResponseDto } from '../users/user.dto';
 import { User } from '../users/user.entity';
 import {
@@ -105,6 +106,6 @@ export class AccountController {
       body.currentPassword,
       clientIp(request),
     );
-    clearAuthCookies(response, this.config.getOrThrow<string>('apiUrl'));
+    clearSession(request, response, this.config.getOrThrow<string>('apiUrl'));
   }
 }

@@ -7,7 +7,7 @@ import {
 import type { Server, Socket } from 'socket.io';
 import { SessionService } from './session.service';
 import { sessionRoom, SessionSockets, userRoom } from './session-sockets';
-import { readCookie, SESSION_COOKIE } from './session-token';
+import { readHandshakeToken } from './session-transport';
 
 @WebSocketGateway({
   cors: { origin: true, credentials: true },
@@ -23,7 +23,7 @@ export class SessionGateway implements OnGatewayInit, OnGatewayConnection {
   afterInit(server: Server): void {
     this.sessionSockets.bind(server);
     server.use((socket, next) => {
-      const token = readCookie(socket.handshake.headers.cookie, SESSION_COOKIE);
+      const token = readHandshakeToken(socket.handshake.headers);
       void this.sessions
         .resolve(token, { rotate: false })
         .then((resolved) => {

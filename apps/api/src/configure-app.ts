@@ -3,13 +3,14 @@ import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
+import { DESKTOP_ORIGIN } from './modules/auth/session-transport';
 
 export function configureApp(app: INestApplication): void {
   const config = app.get(ConfigService);
 
   app.setGlobalPrefix('api/v1');
   app.enableCors({
-    origin: config.getOrThrow<string>('webUrl'),
+    origin: [config.getOrThrow<string>('webUrl'), DESKTOP_ORIGIN],
     credentials: true,
   });
   app.use(cookieParser());
