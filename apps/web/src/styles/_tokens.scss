@@ -22,6 +22,10 @@
   --color-mention-other: #6aa8ff;
   --color-mention-other-bg: rgb(106 168 255 / 14%);
 
+  // Scrollbar thumbs: the muted text color, faint enough to work on both bg and surface.
+  --color-scrollbar-thumb: rgb(160 160 166 / 28%);
+  --color-scrollbar-thumb-hover: rgb(160 160 166 / 50%);
+
   --space-4: 4px;
   --space-8: 8px;
   --space-12: 12px;
