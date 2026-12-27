@@ -1,0 +1,33 @@
+// Chrome, Edge, Safari and Electron. A 4px thumb inside a 10px area that is easy to grab.
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  min-width: 32px;
+  min-height: 32px;
+  border: 3px solid transparent;
+  border-radius: var(--radius-8);
+  background-color: var(--color-scrollbar-thumb);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active {
+  background-color: var(--color-scrollbar-thumb-hover);
+}
+
+// Firefox. Kept behind @supports because in Chromium the standard properties
+// switch off the ::-webkit-scrollbar rules above.
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-scrollbar-thumb) transparent;
+  }
+}
