@@ -1,12 +1,12 @@
 # Guildcore
 
-Guildcore (`guildcore.gg`) is a gaming community platform with text chat, voice channels, and Steam account linking. The first client is the web app; a NestJS modular monolith API is shared with a later Electron desktop client. The product is being built incrementally.
+Guildcore (`guildcore.gg`) is a gaming community platform with text chat, voice channels, and Steam account linking. The first client is the web app; a NestJS modular monolith API is shared with the Electron desktop client, which has no installers yet. The product is being built incrementally.
 
 ## Directory tree
 
 ```text
 guildcore/
-├── apps/          # NestJS API (@guildcore/api) and React web app (@guildcore/web)
+├── apps/          # NestJS API (@guildcore/api), React web app (@guildcore/web) and Electron shell (@guildcore/desktop)
 ├── packages/      # shared workspace packages
 ├── infra/         # local Docker Compose
 ├── ARCHITECTURE.md
@@ -49,6 +49,39 @@ pnpm dev:web
 ```
 
 Open `http://localhost:5173`. The dev server is a Vite SPA, so client routes such as `/invite/:code` resolve to the same `index.html`.
+
+## Local desktop app
+
+The desktop app carries its own copy of the UI from `apps/web`, so it needs only the API:
+
+```bash
+pnpm dev:desktop     # UI changes show immediately
+pnpm start:desktop   # builds the UI into the app and runs that, as a release would
+```
+
+Neither needs `pnpm dev:web`. The first start downloads Electron. Changes to `apps/desktop` need a restart. The menu bar is hidden on Windows and Linux; press Alt to show it.
+
+`GUILDCORE_API_URL` (default `http://localhost:3000`) sets the API, and `GUILDCORE_WEB_URL` (default `http://localhost:5173`) the public web app that invite links point to. Both are read when the app is built.
+
+On Linux the session is kept between starts only with a keyring such as GNOME Keyring or KWallet.
+
+### Linux: "The SUID sandbox helper binary was found, but is not configured correctly"
+
+Ubuntu 23.10 and later only let programs with an AppArmor profile create the sandbox Electron needs. Add one for this checkout, once, from the repository root. It keeps working when Electron is updated:
+
+```bash
+sudo tee /etc/apparmor.d/guildcore-electron > /dev/null <<EOF
+abi <abi/4.0>,
+include <tunables/global>
+
+profile guildcore-electron "$PWD/node_modules/.pnpm/electron@*/node_modules/electron/dist/electron" flags=(unconfined) {
+  userns,
+}
+EOF
+sudo apparmor_parser -r /etc/apparmor.d/guildcore-electron
+```
+
+The VS Code terminal may work without it, because programs started there inherit VS Code's own profile. Do not use `--no-sandbox` instead: the window shows content written by other people.
 
 ## Local API
 
