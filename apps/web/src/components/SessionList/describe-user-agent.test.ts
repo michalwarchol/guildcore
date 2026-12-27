@@ -43,6 +43,11 @@ describe('describeUserAgent', () => {
       'Opera on Windows',
       'desktop',
     ],
+    [
+      'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Guildcore/0.1.0 Chrome/150.0.0.0 Electron/45.8.2 Safari/537.36',
+      'Guildcore Desktop on Linux',
+      'desktop',
+    ],
   ])('describes %s', (userAgent, label, kind) => {
     expect(describeUserAgent(userAgent)).toEqual({ label, kind });
   });
