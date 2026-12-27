@@ -12,6 +12,7 @@ import {
   useUpdateSteamSettings,
   type SteamLinkOutcome,
 } from '../../api/steam';
+import { desktopBridge } from '../../desktop';
 import type {
   IntegrationNotice,
   IntegrationsSectionProps,
@@ -33,7 +34,7 @@ const OUTCOME_NOTICES: Record<SteamLinkOutcome, IntegrationNotice> = {
 
 type SteamActions = Omit<IntegrationsSectionProps, 'steam'>;
 
-/** Steam changes, and the outcome the API leaves in the address after linking. */
+/** Steam changes, and the outcome of linking, which arrives in the address. */
 export function useSteamActions(): SteamActions {
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -68,15 +69,30 @@ export function useSteamActions(): SteamActions {
     );
   }, [outcome, queryClient, setSearchParams]);
 
+  const desktop = desktopBridge() !== undefined;
+
   return {
     notice,
-    connecting: startLink.isPending || startLink.isSuccess,
+    connecting: !desktop && (startLink.isPending || startLink.isSuccess),
+    waitingForBrowser: desktop && startLink.isPending,
     savingVisibility: updateSettings.isPending,
     disconnecting: unlink.isPending,
     onDismissNotice: dismissNotice,
     onConnect: () => {
       setNotice(null);
       startLink.mutate(undefined, {
+        onSuccess: (result) => {
+          if (result && result !== 'superseded') {
+            setSearchParams(
+              (current) => {
+                const next = new URLSearchParams(current);
+                next.set(steamOutcomeParam, result);
+                return next;
+              },
+              { replace: true },
+            );
+          }
+        },
         onError: () =>
           setNotice({
             message: 'Steam could not be opened. Try again.',

@@ -25,3 +25,10 @@
   display: flex;
   justify-content: center;
 }
+
+.waiting {
+  margin: var(--space-12) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-14);
+  text-align: center;
+}

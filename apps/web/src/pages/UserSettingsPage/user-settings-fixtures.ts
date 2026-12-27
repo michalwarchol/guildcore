@@ -40,6 +40,7 @@ export const integrationsProps: IntegrationsSectionProps = {
   steam: { data: { linked: false }, loading: false, failed: false },
   notice: null,
   connecting: false,
+  waitingForBrowser: false,
   savingVisibility: false,
   disconnecting: false,
   onDismissNotice: ignore,

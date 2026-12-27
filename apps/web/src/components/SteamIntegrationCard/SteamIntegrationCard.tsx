@@ -9,6 +9,7 @@ type SteamIntegrationCardProps = {
   integration: SteamIntegration | undefined;
   loadError?: boolean;
   connecting?: boolean;
+  waitingForBrowser?: boolean;
   savingVisibility?: boolean;
   onConnect: () => void;
   onShowOnProfileChange: (show: boolean) => void;
@@ -26,6 +27,7 @@ export function SteamIntegrationCard({
   integration,
   loadError = false,
   connecting = false,
+  waitingForBrowser = false,
   savingVisibility = false,
   onConnect,
   onShowOnProfileChange,
@@ -67,6 +69,11 @@ export function SteamIntegrationCard({
               {connecting ? 'Opening Steam' : 'Connect Steam'}
             </Button>
           </div>
+          {waitingForBrowser ? (
+            <p className={styles.note} role="status">
+              Finish connecting Steam in your browser.
+            </p>
+          ) : null}
         </>
       ) : (
         <>

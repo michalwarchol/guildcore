@@ -575,6 +575,50 @@ describe('UserSettingsPage', () => {
       ).toBeDisabled();
     });
 
+    it('connects Steam through the system browser in the desktop app', async () => {
+      const fetchMock = stubFetch((_init, url) => {
+        if (url?.endsWith('/start')) {
+          return json({
+            redirectUrl: 'https://steamcommunity.com/openid/login?x=1',
+          });
+        }
+        steamIntegration = linkedSteam;
+        return json({ outcome: 'linked' });
+      });
+      window.guildcoreDesktop = {
+        beginSteam: vi.fn(async () => ({
+          codeChallenge: 'challenge',
+          port: 50000,
+          state: 'state',
+        })),
+        openSteam: vi.fn(async () => ({
+          code: 'code',
+          codeVerifier: 'verifier',
+        })),
+      };
+      try {
+        renderPage('/app/settings?tab=account');
+        fireEvent.click(
+          await screen.findByRole('button', { name: 'Connect Steam' }),
+        );
+
+        expect(await screen.findByText('Steam connected.')).toBeInTheDocument();
+        expect(
+          await screen.findByRole('button', { name: 'Disconnect Steam' }),
+        ).toBeInTheDocument();
+      } finally {
+        delete window.guildcoreDesktop;
+      }
+      expect(
+        fetchMock.mock.calls
+          .filter(([, init]) => init?.method === 'POST')
+          .map(([url]) => new URL(url).pathname),
+      ).toEqual([
+        '/api/v1/integrations/steam/desktop/start',
+        '/api/v1/integrations/steam/desktop/complete',
+      ]);
+    });
+
     it('reports the Steam outcome once and clears it from the address', async () => {
       stubFetch();
       renderPage('/app/settings?tab=account&steam=already_linked');
