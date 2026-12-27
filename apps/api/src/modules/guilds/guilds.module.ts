@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from '../auth/auth.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { PresenceModule } from '../presence/presence.module';
+import { UsersModule } from '../users/users.module';
 import { GuildInvitation } from './guild-invitation.entity';
 import { GuildMember } from './guild-member.entity';
 import { Guild } from './guild.entity';
@@ -19,6 +20,7 @@ import { Role } from './role.entity';
     AuthModule,
     NotificationsModule,
     PresenceModule,
+    UsersModule,
     TypeOrmModule.forFeature([
       Guild,
       GuildMember,
