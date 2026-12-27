@@ -115,7 +115,10 @@ const linkedSteam = {
 };
 
 let steamIntegration: unknown = { linked: false };
-let voiceSettings = { inputMode: 'voice_activity', voiceKey: null };
+let voiceSettings: { inputMode: string; voiceKey: string | null } = {
+  inputMode: 'voice_activity',
+  voiceKey: null,
+};
 
 function requestUrl(input: RequestInfo | URL): string {
   if (typeof input === 'string') {
@@ -595,6 +598,9 @@ describe('UserSettingsPage', () => {
           code: 'code',
           codeVerifier: 'verifier',
         })),
+        watchKey: vi.fn(() => () => undefined),
+        canWatchKey: vi.fn(async () => true),
+        keyReach: 'everywhere',
       };
       try {
         renderPage('/app/settings?tab=account');
@@ -788,6 +794,44 @@ describe('UserSettingsPage', () => {
         }),
       );
       expect(screen.queryByText('Push-to-talk key')).not.toBeInTheDocument();
+    });
+
+    it.each([
+      [undefined, 'Works while Guildcore is focused, also while you type.'],
+      ['everywhere', 'Works in other apps too, also while you type.'],
+      ['with-permission', /allowed under Accessibility/],
+      ['x11-apps', /Wayland hides keys/],
+    ])(
+      'says where the key works when it reaches %s',
+      async (keyReach, text) => {
+        vi.stubGlobal(
+          'guildcoreDesktop',
+          keyReach && { keyReach, canWatchKey: async () => true },
+        );
+        voiceSettings = { inputMode: 'push_to_talk', voiceKey: 'KeyV' };
+        stubFetch(save);
+        renderPage('/app/settings?tab=voice');
+        expect(await screen.findByText(text)).toBeInTheDocument();
+      },
+    );
+
+    it('says when a key works only in the app, until another is chosen', async () => {
+      vi.stubGlobal('guildcoreDesktop', {
+        keyReach: 'x11-apps',
+        canWatchKey: async (code: string) => code !== 'ArrowLeft',
+      });
+      voiceSettings = { inputMode: 'push_to_talk', voiceKey: 'ArrowLeft' };
+      stubFetch(save);
+      renderPage('/app/settings?tab=voice');
+      expect(
+        await screen.findByText(/^This key works only while Guildcore/),
+      ).toBeInTheDocument();
+
+      const key = screen.getByRole('button', { name: /^Push-to-talk key/ });
+      fireEvent.click(key);
+      fireEvent.keyDown(key, { code: 'F8' });
+      expect(await screen.findByText(/Wayland hides keys/)).toBeInTheDocument();
+      expect(screen.queryByText(/^This key works only/)).toBeNull();
     });
 
     it('goes back to the stored settings when saving fails', async () => {
