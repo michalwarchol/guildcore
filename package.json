@@ -13,6 +13,10 @@
     "test:api:e2e": "pnpm --filter @guildcore/api test:e2e",
     "dev:web": "pnpm --filter @guildcore/web dev",
     "build:web": "pnpm --filter @guildcore/web build",
-    "test:web": "pnpm --filter @guildcore/web test"
+    "test:web": "pnpm --filter @guildcore/web test",
+    "dev:desktop": "pnpm --filter @guildcore/desktop dev",
+    "start:desktop": "pnpm --filter @guildcore/desktop start",
+    "build:desktop": "pnpm --filter @guildcore/desktop build",
+    "test:desktop": "pnpm --filter @guildcore/desktop test"
   }
 }
