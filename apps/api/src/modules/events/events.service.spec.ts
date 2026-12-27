@@ -36,6 +36,7 @@ function user(id: string): User {
     email: `${id}@example.com`,
     displayName: id.toUpperCase(),
     avatarKey: null,
+    primaryGuildId: null,
     createdAt: NOW,
     updatedAt: NOW,
   };
