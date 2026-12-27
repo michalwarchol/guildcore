@@ -17,6 +17,7 @@ import type { Notification } from '../notifications/notification.entity';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PresenceService } from '../presence/presence.service';
 import { User } from '../users/user.entity';
+import { UsersService } from '../users/users.service';
 import { GuildMember } from './guild-member.entity';
 import { Guild } from './guild.entity';
 import { guildRoom } from './guild-room';
@@ -97,6 +98,7 @@ export class GuildsService {
     private readonly notifications: NotificationsService,
     private readonly sessions: SessionService,
     private readonly presence: PresenceService,
+    private readonly users: UsersService,
   ) {}
 
   /** Called once a member has been removed, for modules that hold access. */
@@ -152,6 +154,7 @@ export class GuildsService {
           nickname: null,
         }),
       );
+      await this.adoptFirstGuild(manager, ownerId, guild.id);
       const everyone = await manager.getRepository(Role).save(
         manager.getRepository(Role).create({
           guildId: guild.id,
@@ -627,6 +630,23 @@ export class GuildsService {
     }
   }
 
+  /**
+   * Makes the guild the user's primary one when it is their only guild. Call
+   * it once the membership is saved, in the same transaction.
+   */
+  private async adoptFirstGuild(
+    manager: EntityManager,
+    userId: string,
+    guildId: string,
+  ): Promise<void> {
+    const joined = await manager
+      .getRepository(GuildMember)
+      .count({ where: { userId } });
+    if (joined === 1) {
+      await this.users.setPrimaryGuildIfUnset(manager, userId, guildId);
+    }
+  }
+
   /** Adds the user once; a new member is told they joined. */
   async addMember(guildId: string, userId: string): Promise<GuildMember> {
     try {
@@ -652,6 +672,7 @@ export class GuildsService {
             nickname: null,
           }),
         );
+        await this.adoptFirstGuild(manager, userId, guildId);
         await manager.getRepository(MemberRole).save(
           manager.getRepository(MemberRole).create({
             guildId,

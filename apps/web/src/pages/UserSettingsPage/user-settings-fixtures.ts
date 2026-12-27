@@ -1,4 +1,5 @@
 import type { UserProfile } from '../../api/auth';
+import type { Guild } from '../../api/guilds';
 import type { AuthActivity, SessionSummary } from '../../api/sessions';
 import type { AccountTabProps } from './AccountTab';
 import type { IntegrationsSectionProps } from './IntegrationsSection';
@@ -12,7 +13,20 @@ export const storyUser: UserProfile = {
   email: 'rowan@example.com',
   displayName: 'Rowan Ash',
   avatarUrl: null,
+  primaryGuildId: null,
 };
+
+export const storyGuilds: Guild[] = ['Ashen Keep', 'Northwatch'].map(
+  (name, index) => ({
+    id: `guild-${index + 1}`,
+    name,
+    description: null,
+    iconUrl: null,
+    ownerId: 'user-2',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  }),
+);
 
 export const storySessions: SessionSummary[] = [
   {

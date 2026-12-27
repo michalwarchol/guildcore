@@ -1,6 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsOptional, IsString, Length } from 'class-validator';
+import {
+  IsBoolean,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Length,
+} from 'class-validator';
 import { parseFormBoolean } from '../../storage/images';
 import { StoredImages } from '../../storage/stored-images.service';
 import { User } from './user.entity';
@@ -20,6 +26,13 @@ export class UserResponseDto {
 
   @ApiProperty({ nullable: true, example: null })
   avatarUrl: string | null;
+
+  @ApiProperty({
+    format: 'uuid',
+    nullable: true,
+    description: 'The guild that opens by default',
+  })
+  primaryGuildId: string | null;
 }
 
 export async function toUserResponse(
@@ -32,6 +45,7 @@ export async function toUserResponse(
     email: user.email,
     displayName: user.displayName,
     avatarUrl: await images.sign(user.avatarKey),
+    primaryGuildId: user.primaryGuildId,
   };
 }
 
@@ -51,4 +65,12 @@ export class UpdateProfileRequestDto {
   @Transform(({ value }: { value: unknown }) => parseFormBoolean(value))
   @IsBoolean()
   clearAvatar?: boolean;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'The guild that opens by default. The user must be a member.',
+  })
+  @IsOptional()
+  @IsUUID()
+  primaryGuildId?: string;
 }

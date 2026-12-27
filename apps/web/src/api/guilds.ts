@@ -6,7 +6,12 @@ import {
 } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { routes } from '../routes';
-import { currentUserQueryKey, request, type UserProfile } from './auth';
+import {
+  currentUserQueryKey,
+  refreshCurrentUser,
+  request,
+  type UserProfile,
+} from './auth';
 
 export interface Guild {
   id: string;
@@ -208,6 +213,7 @@ export function useRemoveGuildMember(guildId: string) {
           guilds?.filter((guild) => guild.id !== guildId),
         );
         void queryClient.invalidateQueries({ queryKey: guildsQueryKey });
+        refreshCurrentUser(queryClient);
         queryClient.removeQueries({ queryKey: guildMembersQueryKey(guildId) });
         return;
       }
@@ -260,6 +266,7 @@ export function useCreateGuild() {
       queryClient.setQueryData<Guild[]>(guildsQueryKey, (current) =>
         current ? [...current, guild] : [guild],
       );
+      refreshCurrentUser(queryClient);
     },
   });
 }
@@ -305,6 +312,7 @@ export function useDeleteGuild() {
         current?.filter((guild) => guild.id !== guildId),
       );
       queryClient.removeQueries({ queryKey: guildQueryKey(guildId) });
+      refreshCurrentUser(queryClient);
       void navigate(routes.app);
     },
   });

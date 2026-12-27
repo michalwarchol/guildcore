@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
+import { refreshCurrentUser } from '../api/auth';
 import { guildsQueryKey } from '../api/guilds';
 import {
   applyNotificationCreated,
@@ -36,6 +37,7 @@ export function useNotificationsSocket(enabled: boolean): void {
           queryKey: guildsQueryKey,
           exact: true,
         });
+        refreshCurrentUser(queryClient);
       }
     }
 

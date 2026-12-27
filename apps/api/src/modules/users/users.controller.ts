@@ -78,6 +78,7 @@ export class UsersController {
         displayName: { type: 'string' },
         avatar: { type: 'string', format: 'binary' },
         clearAvatar: { type: 'boolean' },
+        primaryGuildId: { type: 'string', format: 'uuid' },
       },
     },
   })
@@ -99,6 +100,7 @@ export class UsersController {
     const updated = await this.users.updateProfile(user.id, {
       displayName: body.displayName,
       avatarKey: avatar ? avatar.key : body.clearAvatar ? null : undefined,
+      primaryGuildId: body.primaryGuildId,
     });
     commitUpload(request);
     await this.auth.recordProfileUpdate(user.id, request.ip ?? null);

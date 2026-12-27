@@ -99,6 +99,7 @@ function SeededChat({
       email: 'rowan@example.com',
       displayName: 'Rowan Ash',
       avatarUrl: null,
+      primaryGuildId: null,
     });
     return queryClient;
   });

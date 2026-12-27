@@ -23,6 +23,10 @@ export class User {
   @Column({ name: 'avatar_key', type: 'text', nullable: true })
   avatarKey: string | null;
 
+  /** The guild that opens by default; always one the user is a member of. */
+  @Column({ name: 'primary_guild_id', type: 'uuid', nullable: true })
+  primaryGuildId: string | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 

@@ -17,6 +17,7 @@ const owner: UserProfile = {
   email: 'rowan@example.com',
   displayName: 'Rowan Ash',
   avatarUrl: null,
+  primaryGuildId: null,
 };
 
 const member: UserProfile = {

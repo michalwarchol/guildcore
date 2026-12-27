@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useId, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { ApiError, FORM_MESSAGES } from '../../api/errors';
+import type { Guild } from '../../api/guilds';
 import { applyApiError } from '../../forms/apply-api-error';
 import {
   IMAGE_ACCEPT,
@@ -13,6 +14,7 @@ import { Button } from '../Button/Button';
 import { Dropzone } from '../Dropzone/Dropzone';
 import { FormAlert } from '../FormAlert/FormAlert';
 import { TextInput } from '../TextInput/TextInput';
+import { PrimaryGuildField } from './PrimaryGuildField';
 import styles from './ProfileForm.module.scss';
 
 const fieldOrder = ['displayName'] as const;
@@ -21,11 +23,17 @@ export type ProfileSubmit = {
   displayName: string;
   avatar: File | null;
   clearAvatar: boolean;
+  /** Undefined when unchanged. */
+  primaryGuildId: string | undefined;
 };
 
 type ProfileFormProps = {
   displayName: string;
   avatarUrl: string | null;
+  primaryGuildId: string | null;
+  /** Undefined until loaded. */
+  guilds: Guild[] | undefined;
+  guildsFailed?: boolean;
   pending?: boolean;
   onSubmit: (values: ProfileSubmit) => Promise<void>;
 };
@@ -33,6 +41,9 @@ type ProfileFormProps = {
 export function ProfileForm({
   displayName,
   avatarUrl,
+  primaryGuildId,
+  guilds,
+  guildsFailed = false,
   pending = false,
   onSubmit,
 }: ProfileFormProps): React.JSX.Element {
@@ -42,6 +53,8 @@ export function ProfileForm({
   const [cleared, setCleared] = useState(false);
   const [avatarError, setAvatarError] = useState<string | undefined>();
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  /** The guild picked since the last save. */
+  const [chosenGuildId, setChosenGuildId] = useState<string | undefined>();
   const [saved, setSaved] = useState(false);
   const {
     register,
@@ -108,7 +121,10 @@ export function ProfileForm({
         displayName: values.displayName,
         avatar,
         clearAvatar: cleared && !avatar,
+        primaryGuildId:
+          chosenGuildId === primaryGuildId ? undefined : chosenGuildId,
       });
+      setChosenGuildId(undefined);
       setSaved(true);
     } catch (error) {
       if (error instanceof ApiError) {
@@ -157,6 +173,16 @@ export function ProfileForm({
         error={avatarError}
         hint={IMAGE_HINT}
         disabled={pending}
+      />
+      <PrimaryGuildField
+        guilds={guilds}
+        failed={guildsFailed}
+        value={chosenGuildId ?? primaryGuildId}
+        disabled={pending}
+        onChange={(guildId) => {
+          setSaved(false);
+          setChosenGuildId(guildId);
+        }}
       />
       <div className={styles.actions}>
         {saved ? (

@@ -1,10 +1,17 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, In, QueryFailedError, Repository } from 'typeorm';
+import {
+  EntityManager,
+  In,
+  IsNull,
+  QueryFailedError,
+  Repository,
+} from 'typeorm';
 import { StoredImages } from '../../storage/stored-images.service';
 import { User } from './user.entity';
 
@@ -17,6 +24,7 @@ export interface NewProfile {
 export interface ProfilePatch {
   displayName?: string;
   avatarKey?: string | null;
+  primaryGuildId?: string;
 }
 
 @Injectable()
@@ -86,15 +94,36 @@ export class UsersService {
     if (patch.avatarKey !== undefined) {
       user.avatarKey = patch.avatarKey;
     }
+    if (patch.primaryGuildId !== undefined) {
+      user.primaryGuildId = patch.primaryGuildId;
+    }
     let saved: User;
     try {
       saved = await this.users.save(user);
     } catch (error) {
       await this.discardNewImage(patch.avatarKey);
+      // The key of the primary guild points at the user's membership.
+      if (hasErrorCode(error, '23503')) {
+        throw new BadRequestException('You are not a member of that guild');
+      }
       throw error;
     }
     await this.discardReplacedImage(previousKey, patch.avatarKey);
     return saved;
+  }
+
+  /** Makes a guild the user has just joined their primary one, if none is. */
+  async setPrimaryGuildIfUnset(
+    manager: EntityManager,
+    userId: string,
+    guildId: string,
+  ): Promise<void> {
+    await manager
+      .getRepository(User)
+      .update(
+        { id: userId, primaryGuildId: IsNull() },
+        { primaryGuildId: guildId },
+      );
   }
 
   async changeEmail(userId: string, email: string): Promise<User> {
@@ -182,11 +211,15 @@ export class UsersService {
 }
 
 function mapUniqueViolation(error: unknown): unknown {
-  if (
-    error instanceof QueryFailedError &&
-    (error.driverError as { code?: string } | undefined)?.code === '23505'
-  ) {
+  if (hasErrorCode(error, '23505')) {
     return new ConflictException('Email or username is already registered');
   }
   return error;
+}
+
+function hasErrorCode(error: unknown, code: string): boolean {
+  return (
+    error instanceof QueryFailedError &&
+    (error.driverError as { code?: string } | undefined)?.code === code
+  );
 }

@@ -3,13 +3,14 @@ import { fn } from 'storybook/test';
 import { ApiError } from '../../api/errors';
 import { ProfileTab } from './ProfileTab';
 import { settingsTabDecorator } from './settings-tab-decorator';
-import { storyUser } from './user-settings-fixtures';
+import { storyGuilds, storyUser } from './user-settings-fixtures';
 
 const meta = {
   title: 'Pages/UserSettingsPage/ProfileTab',
   component: ProfileTab,
   args: {
-    user: storyUser,
+    user: { ...storyUser, primaryGuildId: storyGuilds[0].id },
+    guilds: { data: storyGuilds, loading: false, failed: false },
     saving: false,
     onSave: fn(() => Promise.resolve()),
   },
@@ -27,6 +28,16 @@ export const WithAvatar: Story = {
     user: { ...storyUser, avatarUrl: 'https://i.pravatar.cc/150?img=12' },
   },
 };
+
+export const NoGuilds: Story = {
+  args: {
+    user: storyUser,
+    guilds: { data: [], loading: false, failed: false },
+  },
+};
+
+/** After the user was removed from their primary guild. */
+export const PrimaryGuildNotSet: Story = { args: { user: storyUser } };
 
 export const Saving: Story = { args: { saving: true } };
 

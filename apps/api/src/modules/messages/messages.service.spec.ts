@@ -31,6 +31,7 @@ describe('MessagesService.typingAuthor', () => {
     email: 'ada@example.com',
     displayName: 'Ada',
     avatarKey: 'avatars/ada.png',
+    primaryGuildId: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   };

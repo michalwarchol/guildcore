@@ -1,4 +1,5 @@
-import { Repository } from 'typeorm';
+import { BadRequestException } from '@nestjs/common';
+import { QueryFailedError, Repository } from 'typeorm';
 import { StoredImages } from '../../storage/stored-images.service';
 import { User } from './user.entity';
 import { UsersService } from './users.service';
@@ -48,6 +49,37 @@ describe('UsersService avatars', () => {
     expect(images.discard).toHaveBeenCalledTimes(1);
     expect(images.discard).toHaveBeenCalledWith('user-avatars/new.png');
   });
+
+  it('saves the primary guild', async () => {
+    users.findOne.mockResolvedValue(userRecord(null));
+    users.save.mockImplementation(async (value: User) => value);
+
+    const saved = await service.updateProfile('user-id', {
+      primaryGuildId: 'guild-id',
+    });
+
+    expect(saved.primaryGuildId).toBe('guild-id');
+  });
+
+  it('rejects a primary guild the user is not in and drops the new avatar', async () => {
+    users.findOne.mockResolvedValue(userRecord(null));
+    users.save.mockRejectedValue(
+      new QueryFailedError(
+        'UPDATE',
+        [],
+        Object.assign(new Error('foreign key'), { code: '23503' }),
+      ),
+    );
+
+    await expect(
+      service.updateProfile('user-id', {
+        avatarKey: 'user-avatars/new.png',
+        primaryGuildId: 'guild-id',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(images.discard).toHaveBeenCalledWith('user-avatars/new.png');
+  });
 });
 
 function userRecord(avatarKey: string | null): User {
@@ -57,6 +89,7 @@ function userRecord(avatarKey: string | null): User {
     email: 'member@example.com',
     displayName: 'Member',
     avatarKey,
+    primaryGuildId: null,
     createdAt: new Date('2026-01-01T00:00:00.000Z'),
     updatedAt: new Date('2026-01-01T00:00:00.000Z'),
   };

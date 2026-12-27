@@ -53,6 +53,7 @@ export function AppHomePage(): React.JSX.Element {
   const guildsQuery = useGuilds(Boolean(data));
   const unauthorized = error instanceof ApiError && error.status === 401;
   const guilds = guildsQuery.data ?? noGuilds;
+  const primaryGuildId = data?.primaryGuildId;
   const [selectedGuildId, setSelectedGuildId] = useState('');
   const [selectedChannelId, setSelectedChannelId] = useState<string | null>(
     null,
@@ -139,8 +140,16 @@ export function AppHomePage(): React.JSX.Element {
     if (guilds.some((guild) => guild.id === selectedGuildId)) {
       return;
     }
-    selectGuild(guilds[0].id);
-  }, [guilds, searchParams, selectGuild, selectedGuildId, setSearchParams]);
+    const primary = guilds.find((guild) => guild.id === primaryGuildId);
+    selectGuild((primary ?? guilds[0]).id);
+  }, [
+    guilds,
+    primaryGuildId,
+    searchParams,
+    selectGuild,
+    selectedGuildId,
+    setSearchParams,
+  ]);
 
   // Selecting a guild clears the channel, also when the URL catches up a
   // render later, so the target channel is opened once its guild is in place.

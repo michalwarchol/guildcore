@@ -104,6 +104,14 @@ describe('Account settings (e2e)', () => {
     ).expect(200);
   }
 
+  async function primaryGuildOf(account: Account): Promise<string | null> {
+    const response = await request(server)
+      .get('/api/v1/users/me')
+      .set('Cookie', account.cookies)
+      .expect(200);
+    return response.body.primaryGuildId as string | null;
+  }
+
   async function createChannel(
     owner: Account,
     guildId: string,
@@ -273,6 +281,52 @@ describe('Account settings (e2e)', () => {
         order: { createdAt: 'DESC' },
       });
     expect(audits[0]?.userId).toBeNull();
+  });
+
+  it('sets, changes and clears the primary guild', async () => {
+    const owner = await register('host');
+    const member = await register('member');
+    expect(await primaryGuildOf(member)).toBeNull();
+
+    const first = await createGuild(owner, 'Zephyr');
+    const second = await createGuild(owner, 'Ashen Keep');
+    const foreign = await createGuild(owner, 'Closed Doors');
+    expect(await primaryGuildOf(owner)).toBe(first);
+
+    await join(owner, member, first);
+    await join(owner, member, second);
+    expect(await primaryGuildOf(member)).toBe(first);
+
+    const updated = await mutate(member, 'patch', 'users/me')
+      .field('primaryGuildId', second)
+      .expect(200);
+    expect(updated.body.primaryGuildId).toBe(second);
+    await mutate(member, 'patch', 'users/me')
+      .send({ primaryGuildId: foreign })
+      .expect(400);
+    await mutate(member, 'patch', 'users/me')
+      .send({ primaryGuildId: 'not-a-uuid' })
+      .expect(400);
+    expect(await primaryGuildOf(member)).toBe(second);
+
+    // Removed from it, they still have another guild but nothing is chosen,
+    // and joining one more does not choose for them.
+    await mutate(
+      owner,
+      'delete',
+      `guilds/${second}/members/${member.id}`,
+    ).expect(204);
+    expect(await primaryGuildOf(member)).toBeNull();
+    await join(owner, member, second);
+    expect(await primaryGuildOf(member)).toBeNull();
+
+    // Deleting a guild clears it for everyone who had chosen it.
+    await mutate(member, 'patch', 'users/me')
+      .send({ primaryGuildId: first })
+      .expect(200);
+    await mutate(owner, 'delete', `guilds/${first}`).expect(204);
+    expect(await primaryGuildOf(member)).toBeNull();
+    expect(await primaryGuildOf(owner)).toBeNull();
   });
 
   it('requires a session and a CSRF token', async () => {

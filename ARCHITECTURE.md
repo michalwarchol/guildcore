@@ -227,7 +227,7 @@ All primary keys are UUIDs unless explicitly stated. Use `timestamptz` for times
 
 | Table | Key columns | Constraints / purpose |
 | --- | --- | --- |
-| `users` | `id`, `username`, `display_name`, `avatar_key`, `created_at`, `updated_at` | Unique normalized username; no provider-dependent primary key. `avatar_key` is a private object key; responses sign it as `avatarUrl` |
+| `users` | `id`, `username`, `display_name`, `avatar_key`, `primary_guild_id NULL`, `created_at`, `updated_at` | Unique normalized username; no provider-dependent primary key. `avatar_key` is a private object key; responses sign it as `avatarUrl`. `primary_guild_id` is the guild that opens by default: set by the first guild joined or created, changed in the user settings. FK `(primary_guild_id, id)` to `guild_members`, so it is always a guild the user is in and is cleared when they lose it |
 | `auth_credentials` | `user_id`, `password_hash`, `updated_at` | Only for local password authentication; Argon2id hash |
 | `auth_identities` | `id`, `user_id`, `provider`, `provider_user_id`, `created_at` | Unique `(provider, provider_user_id)`; links external identities |
 | `steam_profiles` | `user_id`, `steam_id`, `persona_name`, `avatar_url`, `profile_url`, `visibility_state`, `last_synced_at` | Optional sync cache; a SteamID64 is a **string** |
@@ -438,7 +438,7 @@ Clients join `guild:{guildId}` with `guild.subscribe` (membership and `VIEW_CHAN
 | `POST` | `/api/v1/auth/login` | Create session |
 | `POST` | `/api/v1/auth/logout` | Revoke session |
 | `GET` | `/api/v1/users/me` | Current user |
-| `PATCH` | `/api/v1/users/me` | Update own profile |
+| `PATCH` | `/api/v1/users/me` | Update own profile, including the primary guild |
 | `POST` | `/api/v1/guilds` | Create guild |
 | `GET` | `/api/v1/guilds/:id` | Guild details |
 | `PATCH` | `/api/v1/guilds/:id` | Update a guild the caller can manage |

@@ -18,6 +18,8 @@ export interface UserProfile {
   email: string;
   displayName: string;
   avatarUrl: string | null;
+  /** The guild that opens by default; null when none is set. */
+  primaryGuildId: string | null;
 }
 
 export interface LoginInput {
@@ -41,6 +43,17 @@ export function useCurrentUser() {
     queryKey: currentUserQueryKey,
     queryFn: fetchCurrentUser,
     staleTime: 30_000,
+  });
+}
+
+/**
+ * Reloads the user after they join or lose a guild, since the API may have
+ * set or cleared their primary guild.
+ */
+export function refreshCurrentUser(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({
+    queryKey: currentUserQueryKey,
+    exact: true,
   });
 }
 

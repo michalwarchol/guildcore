@@ -534,6 +534,7 @@ interface UserResponse {
   username: string;
   displayName: string;
   avatarUrl: string | null;
+  primaryGuildId: string | null; // the guild that opens by default
 }
 ```
 

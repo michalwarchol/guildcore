@@ -11,6 +11,7 @@ import { User } from '../users/user.entity';
 
 const sessions = { removeSocketsFromRoom: jest.fn() };
 const presence = { onlineAmong: jest.fn() };
+const users = { setPrimaryGuildIfUnset: jest.fn() };
 
 describe('GuildsService image keys', () => {
   const guilds = {
@@ -48,6 +49,7 @@ describe('GuildsService image keys', () => {
       notifications as never,
       sessions as never,
       presence as never,
+      users as never,
     );
     jest.spyOn(service, 'assertPermission').mockResolvedValue(undefined);
   });
@@ -157,6 +159,7 @@ describe('GuildsService members', () => {
       notifications as never,
       sessions as never,
       presence as never,
+      users as never,
     );
   });
 
@@ -382,6 +385,7 @@ describe('GuildsService notifications', () => {
   const repositories = {
     member: {
       findOne: jest.fn(),
+      count: jest.fn().mockResolvedValue(1),
       save: jest.fn((value: unknown) => Promise.resolve(value)),
       create: jest.fn((value: unknown) => value),
       createQueryBuilder: jest.fn(),
@@ -428,6 +432,7 @@ describe('GuildsService notifications', () => {
       notifications as never,
       sessions as never,
       presence as never,
+      users as never,
     );
     repositories.guild.findOne.mockResolvedValue(guildRecord(null));
   });
@@ -448,6 +453,29 @@ describe('GuildsService notifications', () => {
     ]);
     expect(notifications.publishCreated).toHaveBeenCalledWith(created);
   });
+
+  it.each([
+    { joined: 1, calls: 1 },
+    { joined: 2, calls: 0 },
+  ])(
+    'sets the primary guild only for the first guild ($joined joined)',
+    async ({ joined, calls }) => {
+      repositories.member.findOne.mockResolvedValue(null);
+      repositories.member.count.mockResolvedValueOnce(joined);
+      repositories.role.findOne.mockResolvedValue({ id: 'everyone' });
+
+      await service.addMember('guild-id', 'ada');
+
+      expect(users.setPrimaryGuildIfUnset).toHaveBeenCalledTimes(calls);
+      if (calls > 0) {
+        expect(users.setPrimaryGuildIfUnset).toHaveBeenCalledWith(
+          manager,
+          'ada',
+          'guild-id',
+        );
+      }
+    },
+  );
 
   it('says nothing to someone who is already a member', async () => {
     repositories.member.findOne.mockResolvedValue({

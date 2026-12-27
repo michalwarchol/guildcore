@@ -33,6 +33,7 @@ function Seeded({
       email: 'ada@example.com',
       displayName: 'Ada Member',
       avatarUrl: null,
+      primaryGuildId: null,
     });
     queryClient.setQueryData(channelTreeQueryKey(guildId), channelTree);
     queryClient.setQueryData(
