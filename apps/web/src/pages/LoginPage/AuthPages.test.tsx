@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DesktopBridge, SteamAnswer } from '../../desktop';
 import { SignupPage } from '../SignupPage/SignupPage';
 import { LoginPage } from './LoginPage';
 
@@ -163,6 +164,103 @@ describe('auth forms', () => {
         body: JSON.stringify({ inviteToken: 'invite-token' }),
       }),
     );
+  });
+
+  describe('in the desktop app', () => {
+    const attempt = { codeChallenge: 'challenge', port: 50000, state: 'state' };
+    const steamUrl = 'https://steamcommunity.com/openid/login';
+
+    function stubDesktop(answers: (SteamAnswer | 'waiting')[]) {
+      const bridge: DesktopBridge = {
+        beginSteam: vi.fn(async () => attempt),
+        openSteam: vi.fn(() => {
+          const answer = answers.shift() ?? 'waiting';
+          return answer === 'waiting'
+            ? new Promise<SteamAnswer>(() => undefined)
+            : Promise.resolve(answer);
+        }),
+      };
+      vi.stubGlobal('guildcoreDesktop', bridge);
+      return bridge;
+    }
+
+    function stubApi(outcome: string) {
+      const mock = vi.fn(async (input: string, _init?: RequestInit) => {
+        if (input.endsWith('/start')) {
+          return Response.json({ redirectUrl: steamUrl });
+        }
+        return Response.json(input.endsWith('/complete') ? { outcome } : user);
+      });
+      vi.stubGlobal('fetch', mock);
+      return mock;
+    }
+
+    function clickSteam(): void {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Sign in through Steam' }),
+      );
+    }
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('signs in through the system browser and keeps the invite token', async () => {
+      const bridge = stubDesktop([{ code: 'code', codeVerifier: 'verifier' }]);
+      const fetchMock = stubApi('signed_in');
+      renderAuth('/login?inviteToken=invite-token');
+
+      clickSteam();
+
+      expect(
+        await screen.findByRole('heading', {
+          name: 'App home ?inviteToken=invite-token',
+        }),
+      ).toBeInTheDocument();
+      expect(bridge.openSteam).toHaveBeenCalledWith(steamUrl);
+      expect(
+        fetchMock.mock.calls.map(([url, init]) => [
+          new URL(url).pathname,
+          init?.body,
+        ]),
+      ).toEqual([
+        ['/api/v1/auth/steam/desktop/start', JSON.stringify(attempt)],
+        [
+          '/api/v1/auth/steam/desktop/complete',
+          JSON.stringify({ code: 'code', codeVerifier: 'verifier' }),
+        ],
+        ['/api/v1/users/me', undefined],
+      ]);
+    });
+
+    it('can start again while Steam is open in the browser', async () => {
+      const bridge = stubDesktop(['waiting', { outcome: 'cancelled' }]);
+      stubApi('signed_in');
+      renderAuth('/login');
+
+      clickSteam();
+      expect(await screen.findByRole('status')).toHaveTextContent(
+        'Finish signing in to Steam in your browser.',
+      );
+      await waitFor(() => expect(bridge.openSteam).toHaveBeenCalledTimes(1));
+      clickSteam();
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Signing in with Steam was cancelled.',
+      );
+      expect(bridge.beginSteam).toHaveBeenCalledTimes(2);
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    });
+
+    it('explains an unlinked Steam account', async () => {
+      stubDesktop([{ code: 'code', codeVerifier: 'verifier' }]);
+      stubApi('not_linked');
+      renderAuth('/login');
+
+      clickSteam();
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'No Guildcore account is connected to this Steam account.',
+      );
+    });
   });
 
   it('explains that a Steam account is not connected to any account', () => {

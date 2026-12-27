@@ -67,6 +67,29 @@ describe('CsrfGuard', () => {
     ).toBe(true);
   });
 
+  it('allows the desktop app, with its session header instead of a CSRF token', () => {
+    const desktop = { origin: 'app://guildcore' };
+    expect(guardFor('origin').canActivate(contextFor(desktop, {}))).toBe(true);
+    expect(
+      guardFor('token').canActivate(
+        contextFor({ ...desktop, authorization: 'Bearer abc' }, {}),
+      ),
+    ).toBe(true);
+    expect(() =>
+      guardFor('token').canActivate(contextFor(desktop, {})),
+    ).toThrow(ForbiddenException);
+  });
+
+  it('checks the origin of requests with a session header', () => {
+    for (const origin of ['https://evil.example', 'app://other', 'null']) {
+      expect(() =>
+        guardFor('token').canActivate(
+          contextFor({ origin, authorization: 'Bearer abc' }, {}),
+        ),
+      ).toThrow(ForbiddenException);
+    }
+  });
+
   it('allows logout when no session or CSRF cookie is present', () => {
     const guard = guardFor('logout');
     expect(

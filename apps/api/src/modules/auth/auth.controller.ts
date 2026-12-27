@@ -33,11 +33,13 @@ import { clientInfo, clientIp } from './client-info';
 import { CsrfGuard, CsrfMode } from './csrf.guard';
 import {
   type AuthenticatedRequest,
-  clearAuthCookies,
   SessionAuthGuard,
-  writeAuthCookies,
 } from './session-auth.guard';
-import { SESSION_COOKIE } from './session-token';
+import {
+  clearSession,
+  readSessionToken,
+  writeSession,
+} from './session-transport';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -62,6 +64,7 @@ export class AuthController {
   ): Promise<UserResponseDto> {
     return this.establish(
       this.auth.register(body, clientInfo(request)),
+      request,
       response,
     );
   }
@@ -80,7 +83,11 @@ export class AuthController {
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<UserResponseDto> {
-    return this.establish(this.auth.login(body, clientInfo(request)), response);
+    return this.establish(
+      this.auth.login(body, clientInfo(request)),
+      request,
+      response,
+    );
   }
 
   @Post('logout')
@@ -94,9 +101,9 @@ export class AuthController {
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<void> {
-    const rawToken = request.cookies?.[SESSION_COOKIE] as string | undefined;
+    const rawToken = readSessionToken(request);
     await this.auth.logout(rawToken, clientIp(request));
-    clearAuthCookies(response, this.config.getOrThrow<string>('apiUrl'));
+    clearSession(request, response, this.config.getOrThrow<string>('apiUrl'));
   }
 
   @Post('password')
@@ -131,10 +138,12 @@ export class AuthController {
 
   private async establish(
     pending: ReturnType<AuthService['register']>,
+    request: Request,
     response: Response,
   ): Promise<UserResponseDto> {
     const result = await pending;
-    writeAuthCookies(
+    writeSession(
+      request,
       response,
       this.config.getOrThrow<string>('apiUrl'),
       result.session.token,

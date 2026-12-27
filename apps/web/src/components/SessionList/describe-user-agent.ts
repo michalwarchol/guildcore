@@ -6,6 +6,7 @@ export type DeviceDescription = {
 };
 
 const BROWSERS: [RegExp, string][] = [
+  [/\bElectron\//, 'Guildcore Desktop'],
   [/\bEdg(?:e|A|iOS)?\//, 'Edge'],
   [/\b(?:OPR|Opera)\//, 'Opera'],
   [/\bSamsungBrowser\//, 'Samsung Internet'],

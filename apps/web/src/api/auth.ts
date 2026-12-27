@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { routes } from '../routes';
 import { leaveVoice } from '../voice/voice-session';
@@ -27,11 +32,23 @@ export interface RegisterInput {
   displayName?: string;
 }
 
+function fetchCurrentUser(): Promise<UserProfile> {
+  return request<UserProfile>('/api/v1/users/me');
+}
+
 export function useCurrentUser() {
   return useQuery({
     queryKey: currentUserQueryKey,
-    queryFn: () => request<UserProfile>('/api/v1/users/me'),
+    queryFn: fetchCurrentUser,
     staleTime: 30_000,
+  });
+}
+
+/** Loads the user of a session that started without a page load. */
+export async function loadCurrentUser(queryClient: QueryClient): Promise<void> {
+  await queryClient.fetchQuery({
+    queryKey: currentUserQueryKey,
+    queryFn: fetchCurrentUser,
   });
 }
 

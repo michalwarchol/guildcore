@@ -87,15 +87,9 @@ export class SteamLinkService {
     if (query['openid.mode'] === 'cancel') {
       return onFailure('cancelled');
     }
-    let steamId: string;
-    try {
-      steamId = await this.openId.verify(query, this.callbackUrl());
-    } catch (error) {
-      if (error instanceof SteamOpenIdError) {
-        this.logger.warn(`Steam OpenID rejected: ${error.message}`);
-        return onFailure('failed');
-      }
-      throw error;
+    const steamId = await this.verifySteamId(query, this.callbackUrl());
+    if (!steamId) {
+      return onFailure('failed');
     }
 
     if (intent.purpose === 'link') {
@@ -109,23 +103,49 @@ export class SteamLinkService {
       ) {
         return { redirectUrl: this.settingsUrl('failed') };
       }
-      const outcome = await this.link(resolved.user.id, steamId, client.ip);
+      const outcome = await this.linkSteamId(
+        resolved.user.id,
+        steamId,
+        client.ip,
+      );
       return { redirectUrl: this.settingsUrl(outcome) };
     }
 
+    const signedIn = await this.signIn(steamId, client);
+    if (!signedIn) {
+      return { redirectUrl: this.loginUrl('not_linked') };
+    }
+    return { redirectUrl: this.appUrl(intent.inviteToken), signedIn };
+  }
+
+  /** The SteamID64 Steam vouches for; null when its answer is not valid. */
+  async verifySteamId(
+    query: OpenIdQuery,
+    expectedReturnTo: string,
+  ): Promise<string | null> {
+    try {
+      return await this.openId.verify(query, expectedReturnTo);
+    } catch (error) {
+      if (error instanceof SteamOpenIdError) {
+        this.logger.warn(`Steam OpenID rejected: ${error.message}`);
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  /** Signs in the owner of a verified Steam account; null when unlinked. */
+  async signIn(
+    steamId: string,
+    client: ClientInfo,
+  ): Promise<AuthenticatedUser | null> {
     const userId = await this.auth.findUserIdByIdentity(
       STEAM_PROVIDER,
       steamId,
     );
-    if (!userId) {
-      return { redirectUrl: this.loginUrl('not_linked') };
-    }
-    const signedIn = await this.auth.signInWithIdentity(
-      userId,
-      'steam_login',
-      client,
-    );
-    return { redirectUrl: this.appUrl(intent.inviteToken), signedIn };
+    return userId
+      ? this.auth.signInWithIdentity(userId, 'steam_login', client)
+      : null;
   }
 
   async updateSettings(userId: string, showOnProfile: boolean): Promise<void> {
@@ -165,7 +185,8 @@ export class SteamLinkService {
     ).toString();
   }
 
-  private async link(
+  /** Links a verified Steam account to the user. */
+  async linkSteamId(
     userId: string,
     steamId: string,
     ip: string | null,
@@ -190,9 +211,13 @@ export class SteamLinkService {
     return 'linked';
   }
 
+  /** Steam's sign-in page, which answers to `returnTo` on this API. */
+  authUrl(returnTo: string): string {
+    return this.openId.buildAuthUrl(returnTo, new URL(returnTo).origin);
+  }
+
   private steamUrl(): string {
-    const callback = this.callbackUrl();
-    return this.openId.buildAuthUrl(callback, new URL(callback).origin);
+    return this.authUrl(this.callbackUrl());
   }
 
   private settingsUrl(outcome: LinkOutcome): string {

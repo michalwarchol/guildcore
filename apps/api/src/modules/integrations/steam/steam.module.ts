@@ -6,6 +6,9 @@ import { SteamApiClient } from './steam-api.client';
 import { SteamAuthController } from './steam-auth.controller';
 import { SteamAuthIntent } from './steam-auth-intent.entity';
 import { SteamDataService } from './steam-data.service';
+import { SteamDesktopAttemptsService } from './steam-desktop-attempts.service';
+import { SteamDesktopController } from './steam-desktop.controller';
+import { SteamDesktopService } from './steam-desktop.service';
 import { SteamIntentsService } from './steam-intents.service';
 import { SteamLinkService } from './steam-link.service';
 import { SteamOpenIdClient } from './steam-openid.client';
@@ -20,13 +23,15 @@ import { SteamController } from './steam.controller';
     GuildsModule,
     TypeOrmModule.forFeature([SteamProfile, SteamOwnedGame, SteamAuthIntent]),
   ],
-  controllers: [SteamController, SteamAuthController],
+  controllers: [SteamController, SteamAuthController, SteamDesktopController],
   providers: [
     SteamOpenIdClient,
     SteamApiClient,
     SteamIntentsService,
     SteamLinkService,
     SteamDataService,
+    SteamDesktopAttemptsService,
+    SteamDesktopService,
   ],
 })
 export class SteamModule {}

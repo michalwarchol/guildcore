@@ -939,13 +939,21 @@ Example package metadata:
 
 Configure `exports` and build output when the package starts shipping consumable TypeScript/JavaScript to multiple workspaces. Add it as a workspace dependency (e.g. `"@guildcore/contracts": "workspace:*"`) in consumers. Public API contracts should be versioned intentionally as the clients may not all update together.
 
-### 13.3 Electron later
+### 13.3 Electron
 
-Electron is **not** the first milestone. When introducing it:
+`apps/desktop` is an Electron shell that carries the UI of `apps/web` and needs only the API (`pnpm dev:desktop` or `pnpm start:desktop`, see the README). Sessions and sign-in are described in section 6.1 of ARCHITECTURE.md. Closing the window quits the app, except on macOS.
+
+Before a release it still needs:
+
+- Installers, signing, updates and an icon for Windows 10/11, Linux and macOS. macOS also needs a microphone usage description.
+- Push-to-talk while another window has focus. Electron's global shortcuts do not report key release, so this needs a native module.
+- Opening invite links in the app; they open in the browser.
+
+Rules:
 
 - Reuse the web UI and the same NestJS API.
-- Perform account sign-in in the **system browser** and return via a carefully validated deep link or equivalent safe protocol.
-- Evaluate OS-protected credential storage and device session revocation.
+- Guildcore's own login form may run in the app. Third-party sign-in always uses the **system browser** and returns through a carefully validated loopback redirect or deep link.
+- Keep the session token in the main process and in OS-protected storage, never in the page.
 - Use `contextIsolation: true`, `nodeIntegration: false`, sandboxing where applicable, minimal preload APIs, and a strict navigation policy.
 - Avoid automatically opening untrusted external URLs with privileged shell APIs.
 - Model an in-game overlay separately; cross-platform window layering, game restrictions, and anti-cheat compatibility are **not** solved by merely packaging the UI in Electron.

@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
+import { createHash, randomBytes } from 'node:crypto';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { DataSource, Like } from 'typeorm';
@@ -9,6 +10,10 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/configure-app';
 import { AuthIdentity } from '../src/modules/auth/auth-identity.entity';
 import { CSRF_COOKIE, SESSION_COOKIE } from '../src/modules/auth/session-token';
+import {
+  DESKTOP_ORIGIN,
+  SESSION_HEADER,
+} from '../src/modules/auth/session-transport';
 import {
   SteamApiClient,
   SteamLibraryGame,
@@ -503,6 +508,242 @@ describe('Steam integration (e2e)', () => {
     await expect(
       dataSource.getRepository(SteamProfile).countBy({ steamId }),
     ).resolves.toBe(0);
+  });
+
+  describe('from the desktop app', () => {
+    const PORT = 51234;
+
+    type Attempt = { verifier: string; state: string; returnTo: string };
+
+    /** Starts signing in, or linking when a session token is given. */
+    async function start(token?: string): Promise<Attempt> {
+      const verifier = randomBytes(32).toString('base64url');
+      const state = randomBytes(32).toString('base64url');
+      const response = await desktop(
+        token ? 'integrations/steam/desktop/start' : 'auth/steam/desktop/start',
+        token,
+      )
+        .send({
+          codeChallenge: createHash('sha256')
+            .update(verifier)
+            .digest('base64url'),
+          port: PORT,
+          state,
+        })
+        .expect(200);
+      const url = new URL(response.body.redirectUrl as string);
+      expect(url.href).toContain(STEAM_LOGIN);
+      return {
+        verifier,
+        state,
+        returnTo: url.searchParams.get('openid.return_to') ?? '',
+      };
+    }
+
+    function desktop(path: string, token?: string): request.Test {
+      const test = request(server)
+        .post(`/api/v1/${path}`)
+        .set('Origin', DESKTOP_ORIGIN);
+      return token ? test.set('Authorization', `Bearer ${token}`) : test;
+    }
+
+    /** Steam sending the system browser back, without any cookies. */
+    function answer(
+      attempt: Attempt,
+      steamId: string,
+      overrides: Record<string, string> = {},
+    ): request.Test {
+      const url = new URL(attempt.returnTo);
+      const claimed = `https://steamcommunity.com/openid/id/${steamId}`;
+      return request(server)
+        .get(url.pathname)
+        .query({
+          attempt: url.searchParams.get('attempt'),
+          'openid.mode': 'id_res',
+          'openid.return_to': attempt.returnTo,
+          'openid.claimed_id': claimed,
+          'openid.identity': claimed,
+          ...overrides,
+        });
+    }
+
+    async function codeFor(attempt: Attempt, steamId: string): Promise<string> {
+      const response = await answer(attempt, steamId).expect(302);
+      const url = new URL(response.headers.location);
+      expect(url.origin).toBe(`http://127.0.0.1:${PORT}`);
+      expect(url.searchParams.get('state')).toBe(attempt.state);
+      expect(response.headers['set-cookie']).toBeUndefined();
+      return url.searchParams.get('code') ?? '';
+    }
+
+    function complete(
+      code: string,
+      codeVerifier: string,
+      token?: string,
+    ): request.Test {
+      return desktop(
+        token
+          ? 'integrations/steam/desktop/complete'
+          : 'auth/steam/desktop/complete',
+        token,
+      )
+        .send({ code, codeVerifier })
+        .expect(200);
+    }
+
+    async function desktopLogin(account: Account): Promise<string> {
+      const response = await desktop('auth/login')
+        .send({ email: account.email, password: 'password123' })
+        .expect(200);
+      return response.headers[SESSION_HEADER.toLowerCase()];
+    }
+
+    async function isLinked(account: Account): Promise<boolean> {
+      const response = await request(server)
+        .get('/api/v1/integrations/steam')
+        .set('Cookie', account.cookies)
+        .expect(200);
+      return response.body.linked as boolean;
+    }
+
+    it('links only once the app trades in the code', async () => {
+      const account = await register('desk-link');
+      const token = await desktopLogin(account);
+      const attempt = await start(token);
+      const code = await codeFor(attempt, uniqueSteamId());
+      expect(await isLinked(account)).toBe(false);
+
+      const response = await complete(code, attempt.verifier, token);
+
+      expect(response.body).toEqual({ outcome: 'linked' });
+      expect(await isLinked(account)).toBe(true);
+    });
+
+    it('signs in with a linked Steam account', async () => {
+      const account = await register('desk-login');
+      const steamId = uniqueSteamId();
+      await link(account, steamId);
+      const attempt = await start();
+      const code = await codeFor(attempt, steamId);
+
+      const response = await complete(code, attempt.verifier);
+
+      expect(response.body).toEqual({ outcome: 'signed_in' });
+      const me = await request(server)
+        .get('/api/v1/users/me')
+        .set(
+          'Authorization',
+          `Bearer ${response.headers[SESSION_HEADER.toLowerCase()]}`,
+        )
+        .expect(200);
+      expect(me.body.id).toBe(account.id);
+      const again = await complete(code, attempt.verifier);
+      expect(again.body).toEqual({ outcome: 'failed' });
+    });
+
+    it('does not sign in with an unlinked Steam account', async () => {
+      const attempt = await start();
+      const code = await codeFor(attempt, uniqueSteamId());
+
+      const response = await complete(code, attempt.verifier);
+
+      expect(response.body).toEqual({ outcome: 'not_linked' });
+      expect(response.headers[SESSION_HEADER.toLowerCase()]).toBeUndefined();
+    });
+
+    it('refuses a code without the secret of the app that started', async () => {
+      const account = await register('desk-steal');
+      const steamId = uniqueSteamId();
+      await link(account, steamId);
+      const attempt = await start();
+      const code = await codeFor(attempt, steamId);
+
+      const stolen = await complete(
+        code,
+        randomBytes(32).toString('base64url'),
+      );
+
+      expect(stolen.body).toEqual({ outcome: 'failed' });
+    });
+
+    it('refuses to link for anyone but the user who started', async () => {
+      const [first, second] = [
+        await register('desk-first'),
+        await register('desk-second'),
+      ];
+      const attempt = await start(await desktopLogin(first));
+      const code = await codeFor(attempt, uniqueSteamId());
+
+      const response = await complete(
+        code,
+        attempt.verifier,
+        await desktopLogin(second),
+      );
+
+      expect(response.body).toEqual({ outcome: 'failed' });
+      expect(await isLinked(first)).toBe(false);
+      expect(await isLinked(second)).toBe(false);
+    });
+
+    it('does not turn a sign-in code into a link, or the reverse', async () => {
+      const account = await register('desk-mix');
+      const token = await desktopLogin(account);
+      const login = await start();
+      const linking = await start(token);
+
+      const linked = await complete(
+        await codeFor(login, uniqueSteamId()),
+        login.verifier,
+        token,
+      );
+      const signedIn = await complete(
+        await codeFor(linking, uniqueSteamId()),
+        linking.verifier,
+      );
+
+      expect(linked.body).toEqual({ outcome: 'failed' });
+      expect(signedIn.body).toEqual({ outcome: 'failed' });
+    });
+
+    it('reports cancelling, and accepts each attempt once', async () => {
+      const attempt = await start();
+
+      const response = await answer(attempt, uniqueSteamId(), {
+        'openid.mode': 'cancel',
+      }).expect(302);
+
+      expect(response.headers.location).toBe(
+        `http://127.0.0.1:${PORT}/steam?state=${attempt.state}&outcome=cancelled`,
+      );
+      await answer(attempt, uniqueSteamId()).expect(400);
+    });
+
+    it('refuses an answer Steam gave to another attempt', async () => {
+      const [mine, other] = [await start(), await start()];
+
+      const response = await answer(mine, uniqueSteamId(), {
+        'openid.return_to': other.returnTo,
+      }).expect(302);
+
+      expect(response.headers.location).toContain('outcome=failed');
+      expect(response.headers.location).not.toContain('code=');
+    });
+
+    it('rejects other origins, privileged ports and linking without a session', async () => {
+      const body = {
+        codeChallenge: 'a'.repeat(43),
+        port: PORT,
+        state: 'b'.repeat(43),
+      };
+      await desktop('auth/steam/desktop/start')
+        .set('Origin', 'https://evil.test')
+        .send(body)
+        .expect(403);
+      await desktop('auth/steam/desktop/start')
+        .send({ ...body, port: 80 })
+        .expect(400);
+      await desktop('integrations/steam/desktop/start').send(body).expect(401);
+    });
   });
 
   it('requires a session for Steam data', async () => {

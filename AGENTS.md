@@ -17,7 +17,7 @@ Before making changes:
 
 ## 2. Product and architecture
 
-- **Web first:** React browser client; Electron desktop client later. Both use the same backend.
+- **Web first:** React browser client; Electron desktop client in `apps/desktop` (no installers yet). Both use the same backend.
 - **Backend:** NestJS + TypeScript, organized as a **modular monolith**. Do not introduce microservices, Kafka, Kubernetes, CQRS/event sourcing, or GraphQL without a concrete approved need.
 - **HTTP:** versioned REST API under `/api/v1`; OpenAPI/Swagger for documentation.
 - **Real-time:** Socket.IO for events such as messages, typing, presence, and membership changes. **Do not transport voice media through Socket.IO.**
@@ -38,7 +38,7 @@ guildcore/
 ├── apps/
 │   ├── api/                    # NestJS API
 │   ├── web/                    # React client (later)
-│   └── desktop/                # Electron shell (later)
+│   └── desktop/                # Electron shell around the web UI
 ├── packages/
 │   ├── contracts/              # Shared DTO/event contracts
 │   └── config/                 # Shared tooling configuration
@@ -104,6 +104,7 @@ Prefer small, reviewable patches. Do not overwrite user changes, rewrite git his
 - Verify session identity and resource permissions **server-side** on every relevant REST request, Socket.IO subscription/action, and LiveKit token request.
 - Check guild membership, role/channel permission overrides, and DM membership before returning content or joining rooms.
 - Revoke or remove LiveKit participants when access is withdrawn; token expiry alone is insufficient for immediate removal.
+- Guildcore's own login form may run inside the desktop app; third-party sign-in always uses the system browser.
 - For Steam linking, verify the OpenID assertion server-side and bind the callback to the initiating authenticated session with anti-CSRF/state protection. Enforce unique `(provider, provider_user_id)`.
 - Apply rate limiting to authentication, message posting, account linking, and other abuse-prone operations; add request size limits and safe upload validation.
 - Use explicit CORS origins and secure cookie settings for deployed domains; never use wildcard origins with credentialed requests.

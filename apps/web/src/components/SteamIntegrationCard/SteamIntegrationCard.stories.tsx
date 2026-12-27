@@ -31,6 +31,10 @@ export const Connecting: Story = {
   args: { connecting: true },
 };
 
+export const WaitingForBrowser: Story = {
+  args: { waitingForBrowser: true },
+};
+
 export const Linked: Story = {
   args: { integration: linkedSteam },
 };

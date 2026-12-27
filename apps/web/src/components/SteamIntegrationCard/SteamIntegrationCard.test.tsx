@@ -38,6 +38,16 @@ describe('SteamIntegrationCard', () => {
     ).toBeDisabled();
   });
 
+  it('can start again while Steam is open in the browser', () => {
+    const { onConnect } = renderCard({ waitingForBrowser: true });
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Finish connecting Steam in your browser.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Connect Steam' }));
+    expect(onConnect).toHaveBeenCalledTimes(1);
+  });
+
   it('shows the linked account with its SteamID as text', () => {
     renderCard({ integration: linkedSteam });
 

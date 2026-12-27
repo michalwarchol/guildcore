@@ -1,10 +1,13 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsBoolean,
+  IsInt,
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
+  Min,
   MinLength,
 } from 'class-validator';
 
@@ -35,6 +38,58 @@ export class SteamLoginRequestDto {
   @IsString()
   @Matches(/^[A-Za-z0-9_-]{1,128}$/)
   inviteToken?: string;
+}
+
+/** 32 random or hashed bytes, as base64url. */
+const TOKEN = /^[A-Za-z0-9_-]{43}$/;
+
+export class SteamDesktopStartRequestDto {
+  @ApiProperty({ description: 'SHA-256 of the code verifier, as base64url' })
+  @Matches(TOKEN)
+  codeChallenge: string;
+
+  @ApiProperty({
+    minimum: 1024,
+    maximum: 65535,
+    description: 'Where the app listens on 127.0.0.1 for the answer',
+  })
+  @IsInt()
+  @Min(1024)
+  @Max(65535)
+  port: number;
+
+  @ApiProperty({ description: 'Random value returned with the answer' })
+  @Matches(TOKEN)
+  state: string;
+}
+
+export class SteamDesktopCompleteRequestDto {
+  @ApiProperty({ description: 'One-time code from the answer' })
+  @Matches(TOKEN)
+  code: string;
+
+  @ApiProperty({ description: 'Secret behind the code challenge' })
+  @Matches(TOKEN)
+  codeVerifier: string;
+}
+
+const LOGIN_OUTCOMES = ['signed_in', 'not_linked', 'failed'] as const;
+
+export class SteamDesktopLoginResponseDto {
+  @ApiProperty({ enum: LOGIN_OUTCOMES })
+  outcome: (typeof LOGIN_OUTCOMES)[number];
+}
+
+const LINK_OUTCOMES = [
+  'linked',
+  'already_linked',
+  'failed',
+  'cancelled',
+] as const;
+
+export class SteamDesktopLinkResponseDto {
+  @ApiProperty({ enum: LINK_OUTCOMES })
+  outcome: (typeof LINK_OUTCOMES)[number];
 }
 
 export class UpdateSteamSettingsRequestDto {

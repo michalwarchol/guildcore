@@ -35,8 +35,8 @@ import { CurrentUser } from '../../auth/current-user.decorator';
 import {
   type AuthenticatedRequest,
   SessionAuthGuard,
-  writeAuthCookies,
 } from '../../auth/session-auth.guard';
+import { writeAuthCookies } from '../../auth/session-transport';
 import { SESSION_COOKIE } from '../../auth/session-token';
 import { User } from '../../users/user.entity';
 import { SteamDataService } from './steam-data.service';

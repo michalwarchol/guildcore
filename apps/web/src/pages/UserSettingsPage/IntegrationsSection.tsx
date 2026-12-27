@@ -13,6 +13,8 @@ export type IntegrationsSectionProps = {
   steam: Loadable<SteamIntegration>;
   notice: IntegrationNotice | null;
   connecting: boolean;
+  /** Steam is open in the system browser, next to the desktop app. */
+  waitingForBrowser: boolean;
   savingVisibility: boolean;
   disconnecting: boolean;
   /** Keep it stable, or the notice starts its timer again. */
@@ -27,6 +29,7 @@ export function IntegrationsSection({
   steam,
   notice,
   connecting,
+  waitingForBrowser,
   savingVisibility,
   disconnecting,
   onDismissNotice,
@@ -53,6 +56,7 @@ export function IntegrationsSection({
         integration={steam.data}
         loadError={steam.failed}
         connecting={connecting}
+        waitingForBrowser={waitingForBrowser}
         savingVisibility={savingVisibility}
         onConnect={onConnect}
         onShowOnProfileChange={onShowOnProfileChange}

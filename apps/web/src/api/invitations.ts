@@ -30,7 +30,9 @@ export function withInviteToken(path: string, token: string | null): string {
 }
 
 export function inviteLink(token: string): string {
-  return `${window.location.origin}${withInviteToken(routes.app, token)}`;
+  // The desktop app's own address means nothing to whoever gets the link.
+  const webUrl = import.meta.env.VITE_WEB_URL ?? window.location.origin;
+  return new URL(withInviteToken(routes.app, token), webUrl).href;
 }
 
 export function useCreateInvitation() {

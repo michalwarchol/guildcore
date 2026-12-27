@@ -20,7 +20,8 @@ export function getMessagesSocket(): Socket {
 export function retainMessagesSocket(): Socket {
   const current = getMessagesSocket();
   subscribers += 1;
-  if (!current.connected) {
+  // Connecting again before the server answers makes it drop the connection.
+  if (!current.active) {
     current.connect();
   }
   return current;

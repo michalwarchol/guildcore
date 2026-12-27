@@ -1,0 +1,25 @@
+{
+  "name": "@guildcore/desktop",
+  "productName": "Guildcore",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "main": "dist/main.js",
+  "scripts": {
+    "dev": "tsc -p tsconfig.build.json && node scripts/dev.mjs",
+    "start": "pnpm run build && electron .",
+    "build": "tsc --noEmit && tsc -p tsconfig.build.json && node scripts/build.mjs",
+    "test": "vitest run",
+    "lint": "oxlint --type-aware src scripts",
+    "format": "prettier --write \"src/**/*.{ts,cts}\" \"scripts/*.mjs\""
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "electron": "^45.8.2",
+    "oxlint": "^1.94.0",
+    "oxlint-tsgolint": "^7.0.2008",
+    "prettier": "^3.10.1",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

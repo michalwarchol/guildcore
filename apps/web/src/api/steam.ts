@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from './errors';
-import { request } from './auth';
+import { desktopBridge, type DesktopBridge } from '../desktop';
+import { loadCurrentUser, request } from './auth';
 import { activityQueryKey } from './sessions';
 
 export const steamIntegrationQueryKey = ['integrations', 'steam'] as const;
@@ -111,28 +112,81 @@ export function useSteamIntegration() {
 }
 
 /** Leaves the app for Steam; the API brings the browser back afterwards. */
-function goToSteam({ redirectUrl }: { redirectUrl: string }): void {
+async function goToSteam(path: string, body?: object): Promise<void> {
+  const { redirectUrl } = await request<{ redirectUrl: string }>(path, {
+    method: 'POST',
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
   window.location.assign(redirectUrl);
 }
 
+/**
+ * The desktop app stays open while the system browser shows Steam, then
+ * trades the answer in at the API.
+ */
+async function askSteamInBrowser<T extends string>(
+  desktop: DesktopBridge,
+  path: string,
+): Promise<T | 'cancelled' | 'failed' | 'superseded'> {
+  const attempt = await desktop.beginSteam();
+  const { redirectUrl } = await request<{ redirectUrl: string }>(
+    `${path}/start`,
+    { method: 'POST', body: JSON.stringify(attempt) },
+  );
+  const answer = await desktop.openSteam(redirectUrl);
+  if ('outcome' in answer) {
+    return answer.outcome;
+  }
+  const { outcome } = await request<{ outcome: T }>(`${path}/complete`, {
+    method: 'POST',
+    body: JSON.stringify(answer),
+  });
+  return outcome;
+}
+
+/**
+ * Resolves with the outcome in the desktop app. In a browser it resolves with
+ * null as the page is left, and the outcome comes back in the address.
+ */
 export function useStartSteamLink() {
   return useMutation({
-    mutationFn: () =>
-      request<{ redirectUrl: string }>('/api/v1/integrations/steam/link', {
-        method: 'POST',
-      }),
-    onSuccess: goToSteam,
+    mutationFn: async (): Promise<SteamLinkOutcome | 'superseded' | null> => {
+      const desktop = desktopBridge();
+      if (desktop) {
+        return askSteamInBrowser<SteamLinkOutcome>(
+          desktop,
+          '/api/v1/integrations/steam/desktop',
+        );
+      }
+      await goToSteam('/api/v1/integrations/steam/link');
+      return null;
+    },
   });
 }
 
+/** Like `useStartSteamLink`; in a browser the API also keeps the invitation. */
 export function useStartSteamLogin() {
+  const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (inviteToken: string | null) =>
-      request<{ redirectUrl: string }>('/api/v1/auth/steam/login', {
-        method: 'POST',
-        body: JSON.stringify(inviteToken ? { inviteToken } : {}),
-      }),
-    onSuccess: goToSteam,
+    mutationFn: async (
+      inviteToken: string | null,
+    ): Promise<SteamLoginOutcome | 'signed_in' | 'superseded' | null> => {
+      const desktop = desktopBridge();
+      if (desktop) {
+        const outcome = await askSteamInBrowser<
+          SteamLoginOutcome | 'signed_in'
+        >(desktop, '/api/v1/auth/steam/desktop');
+        if (outcome === 'signed_in') {
+          await loadCurrentUser(queryClient);
+        }
+        return outcome;
+      }
+      await goToSteam(
+        '/api/v1/auth/steam/login',
+        inviteToken ? { inviteToken } : {},
+      );
+      return null;
+    },
   });
 }
 

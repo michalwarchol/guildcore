@@ -37,7 +37,7 @@ The backend is shared by the browser and future Electron clients: **there is no 
 - **Deployment:** one API instance for the initial release; scale out only as load requires.
 - **Voice:** LiveKit for media and presence inside voice rooms; NestJS controls admission and authorization.
 - **Chat:** HTTP for commands and history, Socket.IO for push updates. A future WebSocket command API is possible without rewriting message services.
-- **Authentication:** opaque server-side sessions in `HttpOnly` cookies for the browser; a separate secure native login strategy will be designed when Electron is built.
+- **Authentication:** opaque server-side sessions in `HttpOnly` cookies for the browser; the same sessions in an `Authorization` header for the desktop app (section 6.1).
 - **Naming:** user-facing “servers” are represented by `guilds` to avoid confusing them with infrastructure servers.
 - **Files:** object storage for attachments; the database stores metadata and access controls, not file blobs. Guild icons and user avatars use a private S3 bucket. PostgreSQL stores `icon_key` and `avatar_key`, and API responses expose those objects as short-lived signed `iconUrl` and `avatarUrl` values.
 
@@ -61,7 +61,7 @@ The backend is shared by the browser and future Electron clients: **there is no 
 | Documentation | OpenAPI/Swagger + typed event contracts | Stable client integration; MVP |
 | Repository | pnpm workspaces | Shared contracts and build tooling; MVP |
 | Infrastructure | Docker Compose (local), reverse proxy + managed services (production) | Minimal operational burden |
-| Frontend | React, later Electron shell | Same backend; clients added after backend foundation |
+| Frontend | React; Electron shell | Same backend; the shell carries the built web app |
 | Testing | Jest + Supertest, integration tests using PostgreSQL | Fast feedback with realistic persistence |
 
 **Not chosen initially:** GraphQL, a document database for messages, independent auth/chat services, or a custom WebRTC infrastructure. Revisit only if a measured requirement justifies the complexity.
@@ -74,7 +74,7 @@ The backend is shared by the browser and future Electron clients: **there is no 
 flowchart TB
   subgraph Clients[Untrusted clients]
     Web[React web app]
-    Desktop[Electron app - later]
+    Desktop[Electron app]
   end
 
   Proxy[HTTPS ingress / reverse proxy]
@@ -160,7 +160,7 @@ guildcore/
 │   │   ├── test/
 │   │   └── .env.example
 │   ├── web/                         # React; later
-│   └── desktop/                     # Electron; later
+│   └── desktop/                     # Electron shell around the web app
 ├── packages/
 │   ├── contracts/                   # Safe public DTO/event schemas
 │   └── config/                      # Shared TS/lint tooling
@@ -326,7 +326,12 @@ Creating an event inserts the event, the creator's participation and an announce
 
 In production, cookies should use `Secure`, `HttpOnly`, an appropriate `SameSite` setting, and ideally a `__Host-` name if the deployment topology permits it. Protect state-changing requests against CSRF using an explicit strategy (for example validated CSRF tokens and Origin checks); `SameSite` alone is not a complete solution. CORS must allow only approved origins with credentials.
 
-Electron will require a deliberate system-browser-based login and safe OS-specific credential handling; **do not** copy a browser cookie/localStorage pattern into a privileged renderer without reviewing the threat model.
+**Desktop app.** The Electron window shows the web app's UI from `app://guildcore`, an address the app answers itself from its built files. No website can have that origin, so the API trusts it for CORS and the CSRF origin check.
+
+- **Session:** browsers do not send `SameSite=Lax` cookies from that origin, so the same opaque session token travels in headers: `Authorization: Bearer` to the API, and `X-Guildcore-Session` back when a session starts, rotates or ends (empty). Such requests need no CSRF token, because no browser adds the header by itself. `session-transport.ts` is the one place that chooses between cookies and headers.
+- **Storage:** Electron's main process adds and removes these headers, so the page never sees the token. It is stored encrypted with a key from the operating system's keychain, together with the API it belongs to. Without a keyring on Linux it stays in memory only.
+- **Sign-in:** Guildcore's own login form runs in the app. Third-party sign-in always uses the system browser, where people can check the address; see section 9 for Steam.
+- **Page:** sandboxed, without Node.js. Its preload bridge offers only the Steam round trip. It cannot navigate away from the app, other http(s) links open in the system browser, and it gets only the microphone and writing to the clipboard. A Content-Security-Policy allows scripts from the app alone.
 
 ### 6.2 Permissions policy
 
@@ -468,6 +473,9 @@ Clients join `guild:{guildId}` with `guild.subscribe` (membership and `VIEW_CHAN
 | `POST` | `/api/v1/integrations/steam/link` | Start linking Steam for the signed-in user (CSRF token); returns the Steam URL |
 | `POST` | `/api/v1/auth/steam/login` | Start signing in with a linked Steam account; returns the Steam URL |
 | `GET` | `/api/v1/integrations/steam/callback` | Verify the Steam OpenID response and redirect to the web app with a `steam` outcome |
+| `POST` | `/api/v1/auth/steam/desktop/start`, `/complete` | Desktop app: start Steam sign-in, trade the code for a session |
+| `POST` | `/api/v1/integrations/steam/desktop/start`, `/complete` | Desktop app: start linking Steam, link with the code |
+| `GET` | `/api/v1/integrations/steam/desktop/callback` | Verify the Steam response and redirect to the app on `127.0.0.1` with a one-time code |
 | `GET` | `/api/v1/integrations/steam` | The caller's Steam link and cached profile |
 | `PATCH` | `/api/v1/integrations/steam` | Show or hide Steam to members of shared guilds |
 | `DELETE` | `/api/v1/integrations/steam` | Unlink Steam, confirmed with the password |
@@ -571,6 +579,7 @@ As implemented (`modules/integrations/steam`):
 
 - Linking starts with a `POST` so a cross-site page cannot start it. Signing in with Steam uses the same round trip with a `login` intent and works only for an already linked SteamID; an unlinked one returns to `/login?steam=not_linked`.
 - An intent (`steam_auth_intents`) stores only the hash of a random token; the raw token is an HttpOnly, `SameSite=Lax` cookie scoped to `/api/v1`, so it is sent on the redirect back from Steam. Consuming it is a single conditional `UPDATE`, so a callback is accepted once, within 10 minutes. A link intent also records the session; the callback must arrive with that same session.
+- **Desktop app:** Steam opens in the system browser, which has no Guildcore session, so its answer changes nothing by itself. The app listens on `127.0.0.1` for the round trip and sends the API the hash of a secret, its port and a random state. The callback redirects there with a one-time code, and only the app holding the secret can trade it in for a session or a link (PKCE and loopback redirect, as in RFC 8252). Someone who is sent another person's Steam address therefore cannot be linked or signed in to that person's account. Attempts (10 minutes) and codes (1 minute) live in Redis under `steam-desktop:*`, hashed, and are deleted when read.
 - The response is confirmed with Steam (`check_authentication`), and the provider, return URL, and `claimed_id === identity` are checked first. The realm is the API origin, and the return URL is `API_URL` + `/api/v1/integrations/steam/callback`.
 - `auth_identities` is unique on `(provider, provider_user_id)` and on `(user_id, provider)`: one Steam account per user and one user per Steam account. A conflict redirects with `steam=already_linked`.
 - Unlinking requires the current password and removes the identity and every cached Steam row. Link, unlink, and Steam sign-in are recorded in the account activity.
