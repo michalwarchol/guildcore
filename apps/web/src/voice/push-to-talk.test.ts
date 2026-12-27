@@ -51,6 +51,58 @@ describe('listenForKey', () => {
     expect(onHeld).toHaveBeenLastCalledWith(false);
   });
 
+  describe('in the desktop app', () => {
+    const stopWatching = vi.fn();
+    let system: (held: boolean) => void;
+
+    beforeEach(() => {
+      stop();
+      stopWatching.mockClear();
+      vi.stubGlobal('guildcoreDesktop', {
+        watchKey: vi.fn((_code: string, report: typeof system) => {
+          system = report;
+          return stopWatching;
+        }),
+      });
+      stop = listenForKey('KeyV', onHeld);
+    });
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('follows the key while another app has focus', () => {
+      expect(window.guildcoreDesktop?.watchKey).toHaveBeenCalledWith(
+        'KeyV',
+        expect.any(Function),
+      );
+      system(true);
+      system(false);
+      expect(onHeld.mock.calls).toEqual([[true], [false]]);
+    });
+
+    it('stays held when the user switches to another app', () => {
+      fireEvent.keyDown(document.body, { code: 'KeyV' });
+      system(true);
+      fireEvent.blur(window);
+      expect(onHeld).toHaveBeenLastCalledWith(true);
+      system(false);
+      expect(onHeld).toHaveBeenLastCalledWith(false);
+    });
+
+    it('works in the page when the system reports nothing', () => {
+      fireEvent.keyDown(document.body, { code: 'KeyV' });
+      expect(onHeld).toHaveBeenLastCalledWith(true);
+      fireEvent.blur(window);
+      expect(onHeld).toHaveBeenLastCalledWith(false);
+    });
+
+    it('stops both', () => {
+      stop();
+      fireEvent.keyDown(document.body, { code: 'KeyV' });
+      expect(stopWatching).toHaveBeenCalledOnce();
+      expect(onHeld).not.toHaveBeenCalled();
+    });
+  });
+
   it('stops listening', () => {
     stop();
     fireEvent.keyDown(document.body, { code: 'KeyV' });

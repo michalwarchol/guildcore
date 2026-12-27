@@ -179,6 +179,9 @@ describe('auth forms', () => {
             ? new Promise<SteamAnswer>(() => undefined)
             : Promise.resolve(answer);
         }),
+        watchKey: vi.fn(() => () => undefined),
+        canWatchKey: vi.fn(async () => true),
+        keyReach: 'everywhere',
       };
       vi.stubGlobal('guildcoreDesktop', bridge);
       return bridge;

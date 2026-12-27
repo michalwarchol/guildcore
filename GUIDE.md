@@ -946,7 +946,8 @@ Configure `exports` and build output when the package starts shipping consumable
 Before a release it still needs:
 
 - Installers, signing, updates and an icon for Windows 10/11, Linux and macOS. macOS also needs a microphone usage description.
-- Push-to-talk while another window has focus. Electron's global shortcuts do not report key release, so this needs a native module.
+- Push-to-talk in native Wayland apps. The key hook (`uiohook-napi`) cannot see them, and under XWayland it confuses keys such as the arrows and the right Ctrl and Alt, so those work only while the app has focus. The `org.freedesktop.portal.GlobalShortcuts` portal can do both and reports the release, but needs an installed `.desktop` file.
+- The license notice of `libuiohook` (LGPL-3.0), which `uiohook-napi` contains, in the installers.
 - Opening invite links in the app; they open in the browser.
 
 Rules:

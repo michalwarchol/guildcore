@@ -84,6 +84,7 @@ An Electron shell that serves the UI of `apps/web` itself, from `app://guildcore
 
 - Sessions use headers, not cookies: the main process (`session-token.ts`) adds the token to API requests and stores it encrypted, so page code never sees it. On the API side this is `auth/session-transport.ts`; use it instead of touching the session cookies directly.
 - `security-policy.ts` decides which links open in the system browser and which permissions the page gets; a web feature that needs a new browser permission must be allowed there. The window never leaves the app.
+- Push-to-talk while another app has focus: `key-watcher.ts` runs a native key hook only during such a call, and the page learns only whether its own key is held. `hook-key.ts` translates `KeyboardEvent.code`.
 - Third-party sign-in (Steam) always uses the system browser (`steam-browser.ts`). The page reaches it through `preload.cts`, typed for the web app in `apps/web/src/desktop.ts`.
 
 ## Key conventions
