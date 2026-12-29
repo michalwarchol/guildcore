@@ -76,7 +76,7 @@ pnpm --filter @guildcore/web storybook   # :6006
 
 ## Web app (`apps/web/src/`)
 
-React 19 + React Router 8 + TanStack Query + react-hook-form + Zod validation. SCSS for styles. Routes defined in `src/routes.ts`. API client functions in `src/api/`. Socket.IO integration in `src/realtime/`. The voice call lives in `src/voice/`.
+React 19 + React Router 8 + TanStack Query + react-hook-form + Zod validation. SCSS for styles. Routes defined in `src/routes.ts`. `app.html` is the React app; `index.html` is the static landing page at `/` (no React, code in `src/landing/`), which the desktop build (Vite mode `desktop`) leaves out. API client functions in `src/api/`. Socket.IO integration in `src/realtime/`. The voice call lives in `src/voice/`.
 
 ## Desktop app (`apps/desktop/src/`)
 
