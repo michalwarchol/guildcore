@@ -1,12 +1,440 @@
 <!doctype html>
+<!-- The landing page. Static on purpose: it loads fast and crawlers can read it
+without JavaScript. The web app itself is app.html. -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Guildcore</title>
+    <title>Guildcore — Voice and chat for gamers</title>
+    <meta
+      name="description"
+      content="Bring your guild together in voice channels, share plans in chat, and schedule raids. Guildcore is voice and text chat for gamers, right in your browser."
+    />
+    <link rel="canonical" href="https://guildcore.gg/" />
+    <meta name="theme-color" content="#101012" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Guildcore" />
+    <meta property="og:title" content="Guildcore — Voice and chat for gamers" />
+    <meta
+      property="og:description"
+      content="Bring your guild together in voice channels, share plans in chat, and schedule raids. Guildcore is voice and text chat for gamers, right in your browser."
+    />
+    <meta property="og:url" content="https://guildcore.gg/" />
+    <meta property="og:image" content="https://guildcore.gg/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="A knight in dark armor before a burning ring of light, with the words Gather your party"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link
+      rel="preload"
+      href="/src/assets/fonts/inter/Inter-Latin-Variable.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/src/assets/fonts/cinzel/Cinzel-SemiBold.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="/src/landing/landing.scss" />
+    <noscript
+      ><style>
+        #menu {
+          display: none;
+        }
+      </style></noscript
+    >
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://guildcore.gg/#organization",
+            "name": "Guildcore",
+            "url": "https://guildcore.gg/",
+            "logo": "https://guildcore.gg/apple-touch-icon.png"
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://guildcore.gg/#website",
+            "name": "Guildcore",
+            "url": "https://guildcore.gg/",
+            "inLanguage": "en",
+            "publisher": { "@id": "https://guildcore.gg/#organization" }
+          },
+          {
+            "@type": "SoftwareApplication",
+            "name": "Guildcore",
+            "url": "https://guildcore.gg/",
+            "description": "Bring your guild together in voice channels, share plans in chat, and schedule raids. Guildcore is voice and text chat for gamers, right in your browser.",
+            "image": "https://guildcore.gg/og-image.jpg",
+            "applicationCategory": "CommunicationApplication",
+            "operatingSystem": "Web browser",
+            "publisher": { "@id": "https://guildcore.gg/#organization" },
+            "featureList": [
+              "Voice channels",
+              "Real-time chat",
+              "Guilds and roles",
+              "Scheduled events",
+              "Presence and alerts",
+              "Steam profiles"
+            ]
+          }
+        ]
+      }
+    </script>
+    <script type="module" src="/src/landing/landing.ts"></script>
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <a class="skip-link" href="#content">Skip to content</a>
+    <svg class="symbols" aria-hidden="true">
+      <symbol id="logo" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          fill-rule="evenodd"
+          d="M12 0 23 4 21 7 12 4 5 7 6 15 12 20 17 16 17.5 13 12 15 9 12 22 8 21 17 12 24 2 17 0 4Z"
+        />
+      </symbol>
+      <symbol id="download-icon" viewBox="0 0 24 24">
+        <path
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          fill="none"
+          d="M12 2v13m-5-5 5 5 5-5M3 15v6h18v-6"
+        />
+      </symbol>
+      <symbol id="windows" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          fill-rule="evenodd"
+          d="M2 2h9v9H2zM13 2h9v9h-9zM2 13h9v9H2zM13 13h9v9h-9z"
+        />
+      </symbol>
+      <symbol id="macos" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          fill-rule="evenodd"
+          d="M16 1Q16 6 11 6Q11 2 16 1M21 8Q16 12 21.5 16Q19 23 16 22Q12 20 9 22C4 23 -1 8 7 7Q9 6 12 8Q18 5 21 8"
+        />
+      </symbol>
+      <symbol id="linux" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          fill-rule="evenodd"
+          d="M7 8Q6 1 12 1Q17 1 17 8C17 11 23 14 20 18L23 21L16 23L14 21H10L8 23L1 21L4 18C1 14 7 11 7 8M9 10Q3 21 12 20Q21 21 15 10L12 12ZM9 8L12 10L15 8L12 7ZM9 6H11V4H9ZM13 6H15V4H13Z"
+        />
+      </symbol>
+      <symbol id="headphones" viewBox="0 0 24 24">
+        <path
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          fill="none"
+          d="M3 16v-4a9 9 0 0 1 18 0v4M3 13h4v8H5q-2 0-2-2zM21 13h-4v8h2q2 0 2-2z"
+        />
+      </symbol>
+    </svg>
+    <header class="bar" id="top">
+      <a class="logo" href="/"
+        ><svg aria-hidden="true"><use href="#logo" /></svg> Guildcore</a
+      >
+      <button
+        type="button"
+        id="menu"
+        aria-label="Menu"
+        aria-controls="nav"
+        aria-expanded="false"
+      >
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <path
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            fill="none"
+            d="M2 6h20M2 12h20M2 18h20"
+          />
+        </svg>
+      </button>
+      <nav id="nav" aria-label="Main">
+        <a href="#features">Features</a><a href="#download">Download</a>
+      </nav>
+      <a class="btn" href="/app"
+        >Open web app
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <path
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            fill="none"
+            d="M6 18 18 6M6 6h12v12"
+          />
+        </svg>
+      </a>
+    </header>
+    <main id="content" tabindex="-1">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="scene" id="scene" aria-hidden="true">
+          <picture>
+            <source
+              media="(max-width: 760px)"
+              type="image/avif"
+              srcset="/src/landing/hero-narrow.avif"
+              width="1181"
+              height="720"
+            />
+            <source
+              media="(max-width: 760px)"
+              type="image/webp"
+              srcset="/src/landing/hero-narrow.webp"
+              width="1181"
+              height="720"
+            />
+            <source type="image/avif" srcset="/src/landing/hero-wide.avif" />
+            <img
+              src="/src/landing/hero-wide.webp"
+              alt=""
+              width="1774"
+              height="887"
+              fetchpriority="high"
+            />
+          </picture>
+        </div>
+        <div class="copy">
+          <p class="label">Voice &amp; chat for gamers</p>
+          <h1 id="hero-title">Gather <br /><em>your party.</em></h1>
+          <p class="lead">
+            Bring your guild together in voice channels, share plans in chat,
+            and see who’s in for the next raid.
+          </p>
+          <div class="actions">
+            <a href="#download" class="btn gold"
+              ><svg aria-hidden="true"><use href="#download-icon" /></svg>
+              Download app</a
+            >
+            <a href="/app" class="btn"
+              ><svg aria-hidden="true" viewBox="0 0 24 24">
+                <path
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  fill="none"
+                  d="M2 4h20v16H2zM2 9h20M6 6.5h.2M9 6.5h.2"
+                />
+              </svg>
+              Open in browser</a
+            >
+          </div>
+          <ul class="platforms" aria-label="Desktop platforms">
+            <li>
+              <a href="#download"
+                ><svg aria-hidden="true"><use href="#windows" /></svg>
+                Windows</a
+              >
+            </li>
+            <li>
+              <a href="#download"
+                ><svg aria-hidden="true"><use href="#macos" /></svg> macOS</a
+              >
+            </li>
+            <li>
+              <a href="#download"
+                ><svg aria-hidden="true"><use href="#linux" /></svg> Linux</a
+              >
+            </li>
+          </ul>
+        </div>
+        <div class="voice" aria-hidden="true">
+          <svg aria-hidden="true"><use href="#headphones" /></svg>
+          <div>
+            <b>Raid Party</b><small><span class="dot"></span>5 in voice</small>
+          </div>
+          <div class="wave">
+            <i style="height: 6px"></i><i style="height: 14px"></i
+            ><i style="height: 24px"></i><i style="height: 11px"></i
+            ><i style="height: 29px"></i><i style="height: 18px"></i
+            ><i style="height: 8px"></i><i style="height: 22px"></i
+            ><i style="height: 32px"></i><i style="height: 14px"></i
+            ><i style="height: 8px"></i><i style="height: 18px"></i
+            ><i style="height: 10px"></i><i style="height: 5px"></i>
+          </div>
+        </div>
+      </section>
+      <section class="features" id="features" aria-labelledby="features-title">
+        <p class="label both">Features</p>
+        <h2 id="features-title">Inside <em>Guildcore</em></h2>
+        <ul class="grid">
+          <li class="card">
+            <svg aria-hidden="true"><use href="#headphones" /></svg>
+            <h3>Voice channels</h3>
+            <p>
+              Stay in the call as you switch guilds. Use push-to-talk or voice
+              activation, test your mic, and set each teammate’s volume.
+            </p>
+          </li>
+          <li class="card">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                fill="none"
+                d="M3 4h18v13H9l-6 5zM7 9h10M7 13h6"
+              />
+            </svg>
+            <h3>Real-time chat</h3>
+            <p>
+              Share files, tag teammates, and see who’s typing. Edit or delete
+              messages and catch up on channel history when you reconnect.
+            </p>
+          </li>
+          <li class="card">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                fill="none"
+                d="M12 2 3 6v5Q3 18 12 22Q21 18 21 11V6Z M8 12l3 3 5-6"
+              />
+            </svg>
+            <h3>Guilds &amp; roles</h3>
+            <p>
+              Invite friends with a 24-hour link. Set up text and voice
+              channels, assign permissions, and give moderators tools to manage
+              calls.
+            </p>
+          </li>
+          <li class="card">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                fill="none"
+                d="M3 5h18v16H3zM3 10h18M8 3v4M16 3v4M8 15h2M14 15h2"
+              />
+            </svg>
+            <h3>Scheduled events</h3>
+            <p>
+              Post a raid in chat with a start time, duration, and party size.
+              Teammates can claim a spot and see who’s joining.
+            </p>
+          </li>
+          <li class="card">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                fill="none"
+                d="M3 18h18q-3-3-3-8a6 6 0 0 0-12 0q0 5-3 8M10 21q2 2 4 0M12 2v2"
+              />
+            </svg>
+            <h3>Presence &amp; alerts</h3>
+            <p>
+              See who’s online, track unread channels and mentions, and get
+              in-app updates when events or roles change.
+            </p>
+          </li>
+          <li class="card">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                fill="none"
+                d="M1 12l7 3 5-7a4.5 4.5 0 1 1 4 4l-5 5a4 4 0 0 1-8 0L1 16M5 17l3 1a1 1 0 0 0 1-2l-2-1M15 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0"
+              />
+            </svg>
+            <h3>Steam profiles</h3>
+            <p>
+              Choose your avatar and link your Steam account to sync your public
+              profile. Your Steam privacy settings still apply. Unlink anytime.
+            </p>
+          </li>
+        </ul>
+      </section>
+      <section class="download" id="download" aria-labelledby="download-title">
+        <p class="label both">Desktop app</p>
+        <h2 id="download-title">Get <em>Guildcore</em></h2>
+        <p id="download-note">
+          Choose your platform. Desktop builds are coming soon.
+        </p>
+        <ul class="choices">
+          <li>
+            <button
+              type="button"
+              class="btn"
+              aria-disabled="true"
+              aria-describedby="download-note"
+            >
+              <svg aria-hidden="true"><use href="#windows" /></svg>
+              <span
+                ><span class="visually-hidden">Download for </span>Windows</span
+              >
+              <svg aria-hidden="true"><use href="#download-icon" /></svg>
+            </button>
+          </li>
+          <li>
+            <button
+              type="button"
+              class="btn"
+              aria-disabled="true"
+              aria-describedby="download-note"
+            >
+              <svg aria-hidden="true"><use href="#macos" /></svg>
+              <span
+                ><span class="visually-hidden">Download for </span>macOS</span
+              >
+              <svg aria-hidden="true"><use href="#download-icon" /></svg>
+            </button>
+          </li>
+          <li>
+            <button
+              type="button"
+              class="btn"
+              aria-disabled="true"
+              aria-describedby="download-note"
+            >
+              <svg aria-hidden="true"><use href="#linux" /></svg>
+              <span
+                ><span class="visually-hidden">Download for </span>Linux</span
+              >
+              <svg aria-hidden="true"><use href="#download-icon" /></svg>
+            </button>
+          </li>
+        </ul>
+      </section>
+    </main>
+    <footer class="bar">
+      <a class="logo" href="/"
+        ><svg aria-hidden="true"><use href="#logo" /></svg> Guildcore</a
+      >
+      <a class="to-top" href="#top"
+        >Back to top <span aria-hidden="true">↑</span></a
+      >
+    </footer>
   </body>
 </html>

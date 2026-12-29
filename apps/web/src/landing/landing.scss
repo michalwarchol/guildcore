@@ -1,0 +1,822 @@
+// The landing page (index.html). It shares only the tokens with the app.
+@use '../styles/tokens';
+
+// The logo.
+@font-face {
+  font-family: 'Cinzel';
+  src: url('../assets/fonts/cinzel/Cinzel-SemiBold.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Inter';
+  src: url('../assets/fonts/inter/Inter-Latin-Variable.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+// Arial with Inter's proportions, so the text does not move when Inter loads.
+@font-face {
+  font-family: 'Inter Fallback';
+  src: local('Arial'), local('Liberation Sans');
+  ascent-override: 90.44%;
+  descent-override: 22.52%;
+  line-gap-override: 0%;
+  size-adjust: 107.12%;
+}
+
+$tablet: 1050px;
+$phone: 760px;
+$tiny: 370px;
+
+:root {
+  --bg: #111113;
+  --bar: #101012;
+  --muted: #b4b4ba;
+  --gutter: 7%;
+
+  scroll-behavior: smooth;
+
+  @media (max-width: $tablet) {
+    --gutter: 5%;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--color-text);
+  font:
+    16px Inter,
+    'Inter Fallback',
+    Arial,
+    sans-serif;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+svg {
+  flex: none;
+  width: 21px;
+  height: 21px;
+  vertical-align: middle;
+}
+
+a:hover {
+  color: #efc97d;
+}
+
+:focus-visible {
+  outline: 2px solid #f3d695;
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+main:focus {
+  outline: none;
+}
+
+.symbols {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip-link {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 4;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--color-primary);
+  color: #211708;
+  font-weight: 700;
+
+  &:not(:focus) {
+    transform: translateY(-200%);
+  }
+}
+
+.bar {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 84px;
+  padding: 0 var(--gutter);
+  border-bottom: 1px solid #ffffff17;
+  background: var(--bar);
+
+  @media (max-width: $tablet) {
+    height: 72px;
+  }
+
+  @media (max-width: $phone) {
+    height: 64px;
+  }
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 600 23px var(--font-brand);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+
+  svg {
+    width: 39px;
+    height: 44px;
+    color: var(--color-primary);
+  }
+
+  @media (max-width: $tablet) {
+    font-size: 19px;
+  }
+
+  @media (max-width: $phone) {
+    gap: 6px;
+    font-size: 16px;
+
+    svg {
+      width: 29px;
+    }
+  }
+
+  @media (max-width: $tiny) {
+    font-size: 14px;
+  }
+}
+
+nav {
+  display: flex;
+  gap: 42px;
+  color: #ceced1;
+  font-size: 14px;
+
+  a {
+    padding: 8px 0;
+  }
+
+  @media (max-width: $tablet) {
+    gap: 22px;
+  }
+
+  @media (max-width: $phone) {
+    display: none;
+
+    &.open {
+      position: absolute;
+      top: 100%;
+      right: 0;
+      left: 0;
+      display: grid;
+      gap: 8px;
+      padding: 16px var(--gutter);
+      background: #171719;
+    }
+  }
+}
+
+// Comes before the links in the HTML, so Tab leads from it into the open menu.
+#menu {
+  display: none;
+  order: 1;
+  margin: 0 -8px 0 6px;
+  padding: 10px;
+  line-height: 0;
+  cursor: pointer;
+
+  @media (max-width: $phone) {
+    display: block;
+  }
+}
+
+.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  height: 52px;
+  padding: 0 23px;
+  border: 1px solid #ffffff40;
+  border-radius: 8px;
+  background: #1a1a1ce6;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: transform 0.3s;
+
+  &:not([aria-disabled='true']):hover {
+    border-color: var(--color-primary);
+    transform: translateY(-2px);
+  }
+
+  &[aria-disabled='true'] {
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    border-radius: 8px;
+  }
+
+  @media (max-width: $tablet) {
+    padding: 0 16px;
+    font-size: 14px;
+  }
+
+  @media (max-width: $phone) {
+    gap: 7px;
+    height: 47px;
+    padding: 0 12px;
+    font-size: 13px;
+
+    svg {
+      width: 17px;
+    }
+  }
+
+  header & {
+    height: 40px;
+    padding: 0 18px;
+    border-color: #cca85e77;
+    background: #cca85e0d;
+    color: #e4c384;
+    font-size: 14px;
+
+    @media (max-width: $phone) {
+      height: 35px;
+      margin-left: auto;
+      padding: 0 11px;
+      font-size: 12px;
+
+      svg {
+        display: none;
+      }
+    }
+  }
+
+  &.gold {
+    border-color: #ffdf9e;
+    background: linear-gradient(115deg, #f3d695, #cca85e);
+    box-shadow:
+      0 0 32px #edae3936,
+      inset 0 1px #fff5;
+    color: #211708;
+  }
+}
+
+.hero {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  min-height: clamp(610px, 49vw, 890px);
+  padding: 0 var(--gutter);
+  overflow: hidden;
+
+  @media (max-width: $tablet) {
+    min-height: 555px;
+  }
+
+  @media (max-width: $phone) {
+    display: block;
+    padding: clamp(285px, 76vw, 410px) var(--gutter) 38px;
+    text-align: center;
+  }
+}
+
+.scene {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+
+  img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 57% top;
+  }
+
+  // Darkens the picture behind the text and fades it into the page.
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background:
+      linear-gradient(0deg, var(--bg), transparent 28%),
+      linear-gradient(90deg, #0d0d10a8, transparent 66%);
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: radial-gradient(circle at 70% 40%, #ffb3312e, transparent 33%);
+    animation: pulse 5s ease-in-out alternate infinite;
+  }
+
+  i {
+    position: absolute;
+    z-index: 1;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: #ffde89;
+    box-shadow: 0 0 7px 2px #ffa322ab;
+    opacity: 0;
+    animation: drift 6s linear infinite;
+  }
+
+  @media (max-width: $tablet) {
+    img {
+      object-position: 49% top;
+    }
+  }
+
+  @media (max-width: $phone) {
+    height: clamp(340px, 88vw, 470px);
+
+    // The narrow file leaves out the left edge of the picture.
+    img {
+      object-position: 90% top;
+    }
+
+    &::before {
+      background: linear-gradient(0deg, var(--bg), transparent 42%);
+    }
+  }
+}
+
+@keyframes pulse {
+  from {
+    opacity: 0.08;
+  }
+}
+
+@keyframes drift {
+  30% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(50px, -168px);
+  }
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin: 0;
+  color: #e0bb70;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 2.6px;
+  text-transform: uppercase;
+
+  &::before,
+  &::after {
+    content: '';
+    width: 42px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--color-primary));
+  }
+
+  &::after {
+    display: none;
+    transform: rotate(180deg);
+  }
+
+  &.both {
+    justify-content: center;
+  }
+
+  &.both::after {
+    display: block;
+  }
+
+  @media (max-width: $phone) {
+    justify-content: center;
+    font-size: 10px;
+    letter-spacing: 2px;
+
+    &::after {
+      display: block;
+    }
+  }
+}
+
+h1,
+h2 {
+  margin: 0;
+  font-family: 'Times New Roman', 'Liberation Serif', Times, serif;
+  font-weight: 400;
+  letter-spacing: -0.048em;
+}
+
+h1 {
+  margin: 27px 0;
+  color: #faf7ed;
+  font-size: clamp(80px, 7.7vw, 154px);
+  line-height: 0.92;
+
+  @media (max-width: $tablet) {
+    font-size: 8.6vw;
+  }
+
+  @media (max-width: $phone) {
+    margin: 19px 0;
+    font-size: min(16.7vw, 92px);
+  }
+}
+
+h2 {
+  margin-top: 16px;
+  font-size: clamp(42px, 4vw, 82px);
+  line-height: 1.1;
+
+  @media (max-width: $phone) {
+    font-size: 39px;
+  }
+}
+
+em {
+  background: linear-gradient(#fff1c6, #cf9c44);
+  background-clip: text;
+  color: transparent;
+  font-style: normal;
+
+  // Without this, high contrast modes would hide the text.
+  @media (forced-colors: active) {
+    background: none;
+    color: inherit;
+  }
+}
+
+.lead {
+  max-width: 25em;
+  margin: 0;
+  color: #d0cfd1;
+  font-size: clamp(17px, 1.3vw, 22px);
+  line-height: 1.65;
+
+  @media (max-width: $tablet) {
+    max-width: 40vw;
+    font-size: 16px;
+  }
+
+  @media (max-width: $phone) {
+    max-width: 370px;
+    margin: auto;
+    font-size: 15px;
+  }
+}
+
+.actions {
+  display: flex;
+  gap: 14px;
+  margin: 32px 0 14px;
+
+  @media (max-width: $tablet) {
+    gap: 10px;
+  }
+
+  @media (max-width: $phone) {
+    justify-content: center;
+    margin: 24px 0 13px;
+  }
+
+  @media (max-width: $tiny) {
+    flex-direction: column;
+  }
+}
+
+.platforms {
+  display: flex;
+  gap: 17px;
+  color: #bab9ba;
+  font-size: 13px;
+
+  a {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 26px;
+  }
+
+  svg {
+    width: 16px;
+    height: 17px;
+  }
+
+  @media (max-width: $phone) {
+    justify-content: center;
+    font-size: 12px;
+  }
+}
+
+.voice {
+  position: absolute;
+  right: 9%;
+  bottom: 12%;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 16px 21px;
+  border: 1px solid #f5d39955;
+  border-radius: 13px;
+  background: #141417f2;
+  box-shadow:
+    0 16px 50px #000b,
+    0 0 28px #ffa42015;
+  font-size: 14px;
+
+  > svg {
+    width: 26px;
+    height: 26px;
+    color: #e3c384;
+  }
+
+  small {
+    display: block;
+    margin-top: 5px;
+    color: #bbb;
+  }
+
+  @media (max-width: $tablet) {
+    right: 5%;
+    bottom: 9%;
+  }
+
+  @media (max-width: $phone) {
+    display: none;
+  }
+}
+
+.dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #8aba69;
+  box-shadow: 0 0 9px #8aba6988;
+}
+
+.wave {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 33px;
+  margin-left: 10px;
+
+  i {
+    width: 3px;
+    border-radius: 4px;
+    background: #e8c072;
+    animation: talk 0.7s ease alternate infinite;
+  }
+
+  @for $i from 1 through 14 {
+    i:nth-child(#{$i}) {
+      animation-delay: #{($i - 1) * -0.27}s;
+    }
+  }
+}
+
+@keyframes talk {
+  to {
+    transform: scaleY(0.25);
+  }
+}
+
+.features {
+  padding: 70px var(--gutter) 90px;
+  background: radial-gradient(ellipse at 50% 65%, #cca85e0a, transparent 70%);
+  text-align: center;
+
+  @media (max-width: $tablet) {
+    padding-block: 58px;
+  }
+
+  @media (max-width: $phone) {
+    padding-block: 42px 52px;
+  }
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+  max-width: 1440px;
+  margin: 48px auto 0;
+  text-align: left;
+
+  @media (max-width: $tablet) {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  @media (max-width: $phone) {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    margin-top: 30px;
+  }
+}
+
+.card {
+  padding: 31px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: linear-gradient(130deg, #222224, #19191b);
+
+  &:hover {
+    border-color: #cca85e88;
+  }
+
+  svg {
+    width: 30px;
+    height: 30px;
+    color: #e5bc6b;
+    filter: drop-shadow(0 0 10px #f4bc4d55);
+  }
+
+  h3 {
+    margin: 22px 0 10px;
+    font-size: 21px;
+    letter-spacing: -0.6px;
+  }
+
+  p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 15px;
+    line-height: 1.65;
+  }
+
+  @media (max-width: $phone) {
+    position: relative;
+    padding: 22px 20px 22px 64px;
+
+    svg {
+      position: absolute;
+      top: 20px;
+      left: 19px;
+      width: 26px;
+    }
+
+    h3 {
+      margin: 0 0 6px;
+      font-size: 18px;
+    }
+
+    p {
+      font-size: 14px;
+    }
+  }
+}
+
+.download {
+  padding: 74px 6%;
+  border-block: 1px solid #cca85e38;
+  background:
+    radial-gradient(ellipse at 50% 110%, #88551955, transparent 68%), #161618;
+  text-align: center;
+
+  > p:not(.label) {
+    margin: 17px auto 30px;
+    color: var(--muted);
+    line-height: 1.65;
+  }
+
+  @media (max-width: $phone) {
+    padding-block: 48px;
+
+    > p:not(.label) {
+      font-size: 14px;
+    }
+  }
+}
+
+.choices {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+
+  .btn {
+    justify-content: space-between;
+    gap: 16px;
+    min-width: 180px;
+  }
+
+  svg:last-child {
+    width: 17px;
+    color: var(--color-primary);
+  }
+
+  @media (max-width: $phone) {
+    display: grid;
+    gap: 10px;
+
+    .btn {
+      width: 76vw;
+      max-width: 320px;
+      padding: 0 20px;
+      font-size: 15px;
+    }
+
+    svg:first-child {
+      width: 20px;
+    }
+  }
+}
+
+footer.bar {
+  height: 100px;
+  border-bottom: 0;
+  color: #aaa;
+  font-size: 13px;
+
+  .logo {
+    color: #ddd;
+    font-size: 17px;
+  }
+
+  svg {
+    max-width: 30px;
+  }
+
+  @media (max-width: $tablet) {
+    height: 72px;
+  }
+
+  @media (max-width: $phone) {
+    font-size: 12px;
+
+    .logo {
+      font-size: 14px;
+    }
+  }
+}
+
+.to-top {
+  padding: 8px 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .scene i {
+    display: none;
+  }
+}

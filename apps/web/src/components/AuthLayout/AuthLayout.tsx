@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
+import { routes } from '../../routes';
 import styles from './AuthLayout.module.scss';
 
 type AuthLayoutProps = {
@@ -24,7 +25,8 @@ export function AuthLayout({
       <main className={styles.shell}>
         <section className={styles.card}>
           <p className={styles.brand}>
-            <Link to="/">Guildcore</Link>
+            {/* Not a Link: the landing page is outside the React app. */}
+            <a href={routes.home}>Guildcore</a>
           </p>
           <h1 id={titleId} className={styles.title}>
             {title}
