@@ -7,6 +7,9 @@ import {
   isPermissionAllowed,
 } from './security-policy.js';
 
+/** On macOS the Dock shows it instead of the window; see main.ts. */
+export const APP_ICON = join(import.meta.dirname, '../assets/icon.png');
+
 export function openWindow(): void {
   const window = new BrowserWindow({
     width: 1280,
@@ -14,6 +17,7 @@ export function openWindow(): void {
     minWidth: 800,
     minHeight: 600,
     show: false,
+    icon: APP_ICON,
     // Hidden so the window looks like the web app; Alt reveals it.
     autoHideMenuBar: true,
     webPreferences: {
