@@ -1,0 +1,19 @@
+# Guildcore
+
+> Guildcore is a voice and chat platform for gamers. Guilds meet in voice channels, share plans in text chat and organize raids with scheduled events.
+
+Guildcore runs in the browser. Desktop apps for Windows, macOS and Linux are coming soon.
+
+## Features
+
+- Voice channels: stay in the call while switching guilds, with push-to-talk or voice activation, a microphone test and a volume setting for each teammate.
+- Real-time chat: file sharing, mentions, typing indicators, editing and deleting messages, and channel history that catches up after reconnecting.
+- Guilds and roles: 24-hour invite links, text and voice channels, permissions, and moderator tools for calls.
+- Scheduled events: raids posted in chat with a start time, duration and party size, where teammates claim a spot.
+- Presence and alerts: who is online, unread channels and mentions, and in-app updates when events or roles change.
+- Steam profiles: link a Steam account to sync its public profile. Steam privacy settings still apply, and it can be unlinked anytime.
+
+## Links
+
+- [Guildcore](https://guildcore.gg/): product overview
+- [Web app](https://guildcore.gg/app): sign in or create an account

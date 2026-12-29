@@ -1,0 +1,6 @@
+# Every crawler is welcome, AI assistants included. The web app needs an
+# account and marks its own pages noindex.
+User-agent: *
+Allow: /
+
+Sitemap: https://guildcore.gg/sitemap.xml

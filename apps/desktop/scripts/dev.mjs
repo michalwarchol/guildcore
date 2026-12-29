@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import electron from 'electron';
-import { configure, desktopRoot, vite, webRoot } from './ui.mjs';
+import { configure, desktopRoot, UI_MODE, vite, webRoot } from './ui.mjs';
 
 async function freePort() {
   const server = createServer().listen(0, 'localhost');
@@ -19,6 +19,7 @@ await configure();
 const port = await freePort();
 const server = await vite.createServer({
   root: webRoot,
+  mode: UI_MODE,
   // Apart from the cache of `pnpm dev:web`, which may run at the same time.
   cacheDir: join(desktopRoot, 'node_modules/.vite'),
   server: {

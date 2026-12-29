@@ -16,7 +16,7 @@ describe('uiFile', () => {
   it.each(['/', '/login', '/app/settings', '/app/guilds/1/settings/'])(
     'starts the web app for the route %s',
     (path) => {
-      expect(uiFile(root, path)).toBe(join(root, 'index.html'));
+      expect(uiFile(root, path)).toBe(join(root, 'app.html'));
     },
   );
 

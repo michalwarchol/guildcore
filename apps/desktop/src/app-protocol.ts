@@ -67,7 +67,7 @@ async function isFile(path: string): Promise<boolean> {
 
 /**
  * The file for a path, or null when it would leave the UI folder. Paths
- * without an extension are routes of the web app, which start at index.html.
+ * without an extension are routes of the web app, which start at app.html.
  */
 export function uiFile(uiRoot: string, pathname: string): string | null {
   let path: string;
@@ -82,9 +82,9 @@ export function uiFile(uiRoot: string, pathname: string): string | null {
   const file = join(uiRoot, path);
   if (file !== uiRoot && !file.startsWith(uiRoot + sep)) {
     // `join` may keep the trailing separator of the folder itself.
-    return file === uiRoot + sep ? join(uiRoot, 'index.html') : null;
+    return file === uiRoot + sep ? join(uiRoot, 'app.html') : null;
   }
-  return extname(file) === '' ? join(uiRoot, 'index.html') : file;
+  return extname(file) === '' ? join(uiRoot, 'app.html') : file;
 }
 
 /** Scripts come only from the app. Voice servers and images can be anywhere. */

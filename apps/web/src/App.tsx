@@ -1,7 +1,6 @@
-import { BrowserRouter, Route, Routes } from 'react-router';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AppHomePage } from './pages/AppHomePage/AppHomePage';
 import { GuildSettingsPage } from './pages/GuildSettingsPage/GuildSettingsPage';
-import { HomePage } from './pages/HomePage/HomePage';
 import { LoginPage } from './pages/LoginPage/LoginPage';
 import { SignupPage } from './pages/SignupPage/SignupPage';
 import { UserSettingsPage } from './pages/UserSettingsPage/UserSettingsPage';
@@ -11,7 +10,11 @@ export function App(): React.JSX.Element {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path={routes.home} element={<HomePage />} />
+        {/* Browsers get the landing page (index.html) here, not this app. */}
+        <Route
+          path={routes.home}
+          element={<Navigate to={routes.app} replace />}
+        />
         <Route path={routes.login} element={<LoginPage />} />
         <Route path={routes.signup} element={<SignupPage />} />
         <Route path={routes.app} element={<AppHomePage />} />

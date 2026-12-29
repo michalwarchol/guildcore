@@ -48,11 +48,18 @@ Installed versions from the lockfile (the range in `package.json` may be wider).
 pnpm dev:web
 ```
 
-Open `http://localhost:5173`. The dev server is a Vite SPA, so client routes such as `/invite/:code` resolve to the same `index.html`.
+Open `http://localhost:5173`. `apps/web` has two pages:
+
+- `index.html` is the landing page at `/`: static HTML without React, so it loads fast and crawlers can read it. Its styles and small script are in `src/landing/`.
+- `app.html` is the React app, and answers every other route, such as `/login` or `/app`.
+
+Vite's dev and preview servers follow this rule through `app-pages.ts`. **Production hosting must do the same:** serve `index.html` for `/`, files as they are, and `app.html` for any other path. The common SPA default of falling back to `index.html` would show the landing page instead of the app.
+
+The landing page's canonical address, `robots.txt`, `sitemap.xml` and `llms.txt` name `https://guildcore.gg`. When a feature changes, update its description in `index.html` and `public/llms.txt`.
 
 ## Local desktop app
 
-The desktop app carries its own copy of the UI from `apps/web`, so it needs only the API:
+The desktop app carries its own copy of the UI from `apps/web`, without the landing page, so it needs only the API:
 
 ```bash
 pnpm dev:desktop     # UI changes show immediately

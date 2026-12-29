@@ -20,7 +20,12 @@ import {
   systemEncryption,
 } from './session-token.js';
 import { SteamBrowser } from './steam-browser.js';
-import { focusWindow, openWindow, restrictPermissions } from './window.js';
+import {
+  APP_ICON,
+  focusWindow,
+  openWindow,
+  restrictPermissions,
+} from './window.js';
 
 async function start(): Promise<void> {
   // Read first, so a bad setting stops the app before a window opens.
@@ -39,6 +44,7 @@ async function start(): Promise<void> {
   });
 
   await app.whenReady();
+  app.dock?.setIcon(APP_ICON);
   installMenu();
   serveApp(join(import.meta.dirname, 'web'), config);
   restrictPermissions(session.defaultSession);

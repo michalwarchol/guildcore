@@ -7,6 +7,9 @@ import { pathToFileURL } from 'node:url';
 export const desktopRoot = join(import.meta.dirname, '..');
 export const webRoot = join(desktopRoot, '../web');
 
+/** Makes apps/web leave out its landing page; see its vite.config.ts. */
+export const UI_MODE = 'desktop';
+
 const vitePath = createRequire(join(webRoot, 'package.json')).resolve('vite');
 export const vite = await import(pathToFileURL(vitePath).href);
 
